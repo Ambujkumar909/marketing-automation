@@ -8,6 +8,8 @@
 import { tenant } from '../../db.mjs'
 import { audit } from '../audit.mjs'
 import { bad, notFound, v } from '../../http.mjs'
+import { savePlan } from './learn.mjs'
+import { slotHour } from './playbook.mjs'
 
 const DAY = 86400_000
 
@@ -45,8 +47,10 @@ export function goalFor(item) {
 }
 
 /**
- * One workspace's daily run. write(tx, { goal, platform, limit }) → { caption, review } (the caption
- * pipeline). limits: platform → character limit; media: platforms that need an image.
+ * One workspace's daily run. write(tx, { goal, platform, limit, day, kind, timeZone, now }) →
+ * { caption, review, plan?, predicted?, problems? }: the planned caption pipeline (learn.planAndWrite).
+ * A draft whose caption misses its plan waits for a person. limits: platform → character limit;
+ * media: platforms that need an image.
  */
 export async function runCalendar(sql, orgId, { now = new Date(), write, limits = {}, media = new Set(), max = 3 } = {}) {
   const made = []
@@ -67,22 +71,35 @@ export async function runCalendar(sql, orgId, { now = new Date(), write, limits 
     const drafted = new Set((await tx`select ref from calendar_drafts where ref = any(${items.map((i) => i.ref)})`).map((r) => r.ref))
     for (const item of dueItems(items, { today, leadDays: org.calendar_lead_days, drafted }).slice(0, max)) {
       const limit = limits[ch.platform] ?? 2200
-      const out = await write(tx, { goal: goalFor(item), platform: ch.platform, limit })
+      const out = await write(tx, { goal: goalFor(item), platform: ch.platform, limit, day: item.day, kind: item.kind, timeZone: org.timezone, now })
       const caption = String(out.caption || '').slice(0, limit)
       if (!caption.trim()) continue
       const needsImage = media.has(ch.platform)
       const reviewed = out.review?.pass !== false
-      const status = needsImage || !reviewed ? 'draft' : 'pending_approval'
-      const note = !reviewed ? 'Review flagged: ' + String(out.review.reason || '').slice(0, 400) : needsImage ? 'Add an image, then submit for approval.' : item.tentative ? 'This date depends on the moon being sighted; check it before approving.' : null
+      const grounded = !(out.problems?.length)
+      const status = needsImage || !reviewed || !grounded ? 'draft' : 'pending_approval'
+      const note = !reviewed
+        ? 'Review flagged: ' + String(out.review.reason || '').slice(0, 400)
+        : !grounded
+          ? 'Plan check: ' + out.problems.join(' ').slice(0, 400)
+          : needsImage
+            ? 'Add an image, then submit for approval.'
+            : item.tentative
+              ? 'This date depends on the moon being sighted; check it before approving.'
+              : null
+      // The playbook's best time of day for that kind of day, once posts show one; otherwise the setting.
+      const slot = out.plan?.picks?.slot
+      const hour = slot && slot.own + slot.competitor > 0 ? slotHour(slot.value) : org.calendar_post_hour
       const [post] = await tx`insert into posts ${tx({
         org_id: orgId,
         channel_id: ch.id,
         caption,
         status,
         source: item.tentative ? 'calendar_review' : 'calendar',
-        scheduled_at: zonedTime(item.day, org.calendar_post_hour, org.timezone),
+        scheduled_at: zonedTime(item.day, hour, org.timezone),
         review_note: note,
       })} returning id, status`
+      if (out.plan) await savePlan(tx, orgId, post.id, out)
       await tx`insert into calendar_drafts ${tx({ org_id: orgId, ref: item.ref, post_id: post.id })}`
       made.push({ ref: item.ref, postId: post.id, status: post.status })
     }

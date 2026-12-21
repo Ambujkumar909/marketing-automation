@@ -33,6 +33,7 @@ On a Linux host, run setup with `sudo` (or run the two `chown` commands it print
 | `ALLOWED_HOSTS` | `localhost:4180` | Extra `Host` values to accept, comma separated. Requests for any other host get 421. |
 | `SIGNUP` | `open` | `invite` closes public sign-up; people join through invitations only. |
 | `ANTHROPIC_API_KEY` | copied from `.env` | Enables AI drafts, replies, post explanations and briefs. Without it those buttons explain that AI is not configured. |
+| `INTEL_ANALYSIS` | `lean` | How each post is analysed: `lean` (504 px image, one Haiku retry; the cost study's pick) or `full` (768 px, all fields, Sonnet on a second failure). Already-analysed posts are not redone when this changes. |
 | `AI_MODEL_FAST` / `AI_MODEL_SMART` | `claude-haiku-5-5` / `claude-sonnet-5-5` | Short tasks (captions, replies) use the fast model, analysis and briefs the smart one. |
 | `ML_URL` | unset | Address of the local ML service (`ml/`), for example `http://ml:8090`. Turns on text embeddings for hybrid search and image shrinking before analysis. Without it, search uses full text alone. |
 | `SMTP_URL`, `MAIL_FROM` | empty | For example `smtps://user:password@smtp.example.com:465` and `Relay <relay@example.com>`. Without SMTP, invitation and reset links are shown in the app and new accounts are verified automatically. The app checks the SMTP login at startup and logs the result; Settings → Workspace → Email sends you a test message. |

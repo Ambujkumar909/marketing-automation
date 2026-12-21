@@ -2628,3 +2628,32 @@ canvas.orbit:active {
     height: 300px;
   }
 }
+
+/* Self-learning: numbers that open their posts, week bars, the brief */
+.linkish {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--accent, inherit);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.linkish:focus-visible {
+  outline: 2px solid var(--accent, currentColor);
+  outline-offset: 2px;
+}
+.pre {
+  white-space: pre-wrap;
+}
+svg .wk {
+  fill: var(--accent, currentColor);
+  opacity: 0.75;
+}
+svg .wk.click {
+  cursor: pointer;
+}
+svg .wk.click:hover {
+  opacity: 1;
+}

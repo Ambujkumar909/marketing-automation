@@ -18,6 +18,9 @@ import { scanAlerts } from './modules/intel/alerts.mjs'
 import { discoverCategories } from './modules/intel/discover.mjs'
 import { processMessages, autoPublish, checkBreakers } from './modules/automation/run.mjs'
 import { runCalendar } from './modules/intel/calendar.mjs'
+import { planAndWrite, settleOutcomes } from './modules/intel/learn.mjs'
+import { DAYPARTS } from './modules/intel/playbook.mjs'
+import { backfill } from './modules/intel/backfill.mjs'
 import { writeCaption } from './modules/ai.mjs'
 import { complete } from './modules/ai.mjs'
 import { config } from './config.mjs'
@@ -178,6 +181,20 @@ async function syncCompetitors(sql, orgId) {
         await recordProfile(tx, orgId, 'competitor', k.id, k.platform, p)
         await tx`update competitors set followers = ${p.followers ?? null}, display_name = ${p.name || null}, last_synced_at = now(), last_error = null where id = ${k.id}`
       })
+      // First sync only: look back up to 90 days, within the workspace's cap. Each page is its own call.
+      if (!k.backfilled_at && a.pagedCompetitors) {
+        const [o] = await tenant(sql, orgId, (tx) => tx`select backfill_cap from orgs where id = ${orgId}`)
+        let older = 0
+        if (o.backfill_cap > 0)
+          older = await backfill({
+            first: p,
+            cap: o.backfill_cap,
+            fetchPage: (after) => a.profile(creds, k.handle, { after }),
+            record: (posts) => tenant(sql, orgId, (tx) => recordProfile(tx, orgId, 'competitor', k.id, k.platform, { ...p, followers: null, posts })),
+          })
+        await tenant(sql, orgId, (tx) => tx`update competitors set backfilled_at = now(), backfill_posts = ${older + p.posts.length} where id = ${k.id}`)
+        await audit(sql, { orgId, action: 'competitor.backfilled', targetType: 'competitor', targetId: k.id, meta: { posts: older + p.posts.length, cap: o.backfill_cap } })
+      }
     } catch (e) {
       const message = e instanceof ProviderError ? e.message : 'Sync failed unexpectedly.'
       await tenant(sql, orgId, (tx) => tx`update competitors set last_error = ${message}, last_synced_at = now() where id = ${k.id}`)
@@ -215,14 +232,24 @@ export async function runInsights(sql, { now = new Date(), call = (orgId, opts) 
     const orgs = await system(sql, (tx) => tx`select id from orgs where calendar_enabled and not paused and id in (select org_id from channels where status = 'active')`)
     for (const o of orgs) {
       try {
-        const w = write ? (tx, opts) => write(o.id, tx, opts) : (tx, opts) => writeCaption(sql, o.id, tx, opts)
+        const caption = write ? (tx, opts) => write(o.id, tx, opts) : (tx, opts) => writeCaption(sql, o.id, tx, opts)
+        // Each draft is planned from the playbook; a festival keeps its own theme and day.
+        const w = (tx, opts) => {
+          const dow = new Date(opts.day + 'T12:00:00Z').getUTCDay()
+          const kind = dow === 0 || dow === 6 ? 'weekend' : 'weekday'
+          return planAndWrite(tx, { ...opts, write: caption, fixed: opts.kind === 'festival' ? { theme: 'festival' } : {}, allowedSlots: DAYPARTS.map(([p]) => `${kind}-${p}`) })
+        }
         drafted += (await runCalendar(sql, o.id, { now, write: w, limits, media })).length
       } catch (e) {
         log({ level: 'warn', task: 'calendar', org: o.id, error: e.message })
       }
     }
   }
-  return { alerts, discovered, drafted }
+  // Close the loop: settled results of planned posts.
+  let settled = 0
+  const planned = await system(sql, (tx) => tx`select distinct org_id id from post_plans where outcome is null`)
+  for (const o of planned) settled += await settleOutcomes(sql, o.id, { now })
+  return { alerts, discovered, drafted, settled }
 }
 
 /**

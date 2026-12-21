@@ -13,7 +13,9 @@ process.env.APP_SECRET ||= randomBytes(32).toString('base64')
 process.env.DATABASE_URL ||= 'postgres://unused@127.0.0.1:1/unused'
 const { buildParams } = await import('../src/modules/ai.mjs')
 const U = await import('../src/modules/intel/understand.mjs')
-const { scoreOnePass, scoreAlerts, scoreIntent, THRESHOLDS } = await import('../src/modules/intel/evals.mjs')
+const { scoreOnePass, scoreAlerts, scoreIntent, simulateLearning, simulateBacktest, THRESHOLDS } = await import('../src/modules/intel/evals.mjs')
+const playbook = await import('../src/modules/intel/playbook.mjs')
+const { spearman } = await import('../src/modules/intel/hooks.mjs')
 const { classify, AUTO_INTENTS } = await import('../src/modules/automation/intent.mjs')
 const { breakout } = await import('../src/modules/intel/alerts.mjs')
 
@@ -26,6 +28,30 @@ const { breakout } = await import('../src/modules/intel/alerts.mjs')
   console.log(JSON.stringify({ commentReader: { tuned: r(t), holdout: r(h) } }, null, 1))
   if (t.precision < THRESHOLDS.intentPrecision || h.precision < THRESHOLDS.intentHoldoutPrecision || t.recall < THRESHOLDS.intentRecall) {
     console.error('Comment reader below threshold')
+    process.exit(1)
+  }
+}
+
+// Self-learning posting, simulated: does the playbook find the brand's best theme when competitors
+// point elsewhere? Code only, no cost.
+{
+  const shares = Array.from({ length: 10 }, (_, i) => simulateLearning({ ...playbook, seed: i + 1 }).bestShare)
+  const avg = shares.reduce((a, b) => a + b, 0) / shares.length
+  console.log(JSON.stringify({ learning: { bestThemeShareLast20: +avg.toFixed(2), randomWouldBe: 0.25, perSeed: shares } }))
+  if (avg < THRESHOLDS.learningBestShare) {
+    console.error('Learning loop below threshold')
+    process.exit(1)
+  }
+}
+
+// Time settings, simulated: which way of weighing old posts ranks the next weeks' posts best, when
+// tastes change and when they do not. The same backtest runs on each workspace's real history (the
+// Playbook panel), and picks the setting there once it has enough posts. Code only, no cost.
+{
+  const bt = simulateBacktest({ backtest: playbook.backtest, settings: playbook.BACKTEST_SETTINGS, spearman, seeded: playbook.seeded })
+  console.log(JSON.stringify({ timeSettings: bt }, null, 1))
+  if (!(bt.shift['14-day half-life, 120-day window'] > bt.shift['no decay, 90-day window'])) {
+    console.error('Recency weighting no better than none after a change in taste')
     process.exit(1)
   }
 }

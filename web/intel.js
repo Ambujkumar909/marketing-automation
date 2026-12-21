@@ -3,6 +3,7 @@
 // and "Ask" call the model, and only when pressed.
 import { h, icon, get, post, put, del, fmt, btn, mod, table, empty, drawer, can, toast, fail, busy, field, input, textarea, tip, onSubmit } from './ui.js'
 import { rotate, project, layout, churn, nearest } from './orbit.js'
+import { suggestModule, trendsModule, playbookModule } from './learn.js'
 
 const KIND = {
   breakout: ['trend', 'Breakout post', 'good'],
@@ -11,20 +12,25 @@ const KIND = {
 }
 
 export async function intel(view, { signal, nav }) {
-  const [alerts, map, gaps, cats, cal] = await Promise.all([
+  const [alerts, map, gaps, cats, cal, trends, playbook, learning] = await Promise.all([
     get('/intel/alerts', { signal }),
     get('/intel/map?days=30', { signal }),
     get('/intel/gaps', { signal }),
     get('/intel/categories', { signal }),
     get('/calendar', { signal }),
+    get('/intel/trends', { signal }),
+    get('/intel/playbook', { signal }),
+    get('/intel/learning', { signal }),
   ])
   const reload = () => nav('/intel?keep=1')
   view.append(
     h('div', { class: 'pagehead' }, h('div', null, h('h1', null, 'Intelligence'), h('p', { class: 'sub' }, 'What tracked competitors are doing, worked out from every post Relay has analysed.'))),
-    h('div', { class: 'sheet' }, movesModule(alerts, reload)),
+    h('div', { class: 'sheet grid2' }, suggestModule(), movesModule(alerts, reload)),
+    h('div', { class: 'sheet' }, trendsModule(trends)),
     h('div', { class: 'sheet' }, mapModule(map, signal)),
     h('div', { class: 'sheet grid2' }, gapsModule(gaps), themesModule(cats, reload)),
     h('div', { class: 'sheet grid2' }, hookModule(), calendarModule(cal, reload)),
+    h('div', { class: 'sheet' }, playbookModule(playbook, learning, reload)),
     h('div', { class: 'sheet' }, askModule()),
   )
 }
@@ -125,6 +131,9 @@ function movesModule(alerts, reload) {
         field('Caption', box),
         out.angle && h('p', { class: 'small' }, h('span', { class: 'strong' }, 'Angle: '), out.angle),
         out.review && h('p', { class: 'small ' + (out.review.pass ? 'muted' : 'bad') }, out.review.pass ? 'Passed the brand and facts review.' : 'Review flagged: ' + out.review.reason),
+        out.plan?.brief?.visual && h('p', { class: 'small' }, h('span', { class: 'strong' }, 'Visual brief: '), [out.plan.brief.visual.scene, out.plan.brief.visual.productShot, out.plan.brief.visual.onScreenText && 'On-screen: ' + out.plan.brief.visual.onScreenText].filter(Boolean).join('. ')),
+        out.plan?.why?.length > 0 && h('ul', { class: 'small' }, out.plan.why.map((w) => h('li', null, w))),
+        out.problems?.length > 0 && h('p', { class: 'small bad' }, 'Plan check: ' + out.problems.join(' ')),
         h('div', { class: 'row' }, btn('Copy caption', { kind: 'primary', ic: 'copy', onclick: () => navigator.clipboard.writeText(box.value).then(() => toast('Copied.'), fail) }), h('a', { class: 'btn', href: '/posts?new=1' }, 'New post'))),
     )
   }

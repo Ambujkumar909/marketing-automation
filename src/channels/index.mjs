@@ -66,11 +66,14 @@ const ig = {
     return { handle: p.handle, externalId: c.id, followers: p.followers }
   },
   tokenInfo: (c) => metaTokenInfo('Instagram', c.version, c.token),
-  async profile(c, handle) {
+  // Older pages of a competitor's posts, for the one-time look back: business discovery pages with after().
+  pagedCompetitors: true,
+  async profile(c, handle, { after } = {}) {
     // Everything about another account's media must come through this one expansion: a direct GET
     // on a returned media id is refused. media_url may be absent (licensed audio, downloads off).
+    if (after != null && !/^[\w=-]{1,400}$/.test(after)) throw new ProviderError('Instagram returned an unexpected page cursor.')
     const f =
-      'username,name,followers_count,media.limit(25){id,caption,like_count,comments_count,media_type,media_product_type,permalink,timestamp,' +
+      `username,name,followers_count,media${after ? `.after(${after})` : ''}.limit(25){id,caption,like_count,comments_count,media_type,media_product_type,permalink,timestamp,` +
       'media_url,thumbnail_url,children{media_type,media_url,thumbnail_url}}'
     const q = handle ? `business_discovery.username(${handle}){${f}}` : f
     const r = await ig.graph(c, `${c.id}?fields=${encodeURIComponent(q)}`)
@@ -80,6 +83,7 @@ const ig = {
       handle: p.username,
       name: p.name || p.username,
       followers: num(p.followers_count),
+      next: p.media?.paging?.next ? p.media?.paging?.cursors?.after || null : null,
       posts: (p.media?.data || []).map((m) => ({
         externalId: m.id,
         permalink: m.permalink,

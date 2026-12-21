@@ -95,20 +95,27 @@ async function brandFor(tx) {
 }
 
 // Caption pipeline: write → independent review → one revision if needed.
-export async function writeCaption(sql, orgId, tx, { goal, facts, platform, limit, asset, angle }) {
+export async function writeCaption(sql, orgId, tx, { goal, facts, platform, limit, asset, angle, plan }) {
   const brand = await brandFor(tx)
   const top = await tx`select caption, format, interactions from media where account_kind = 'channel'
     and published_at > now() - interval '90 days' order by interactions desc nulls last limit 5`
   let image
   if (asset?.bytes && /^image\/(jpeg|png|webp)$/.test(asset.mime) && asset.bytes.length < 4_500_000) image = { mime: asset.mime, bytes: asset.bytes }
-  const base = { brand, goal, approvedFacts: facts || brand.facts, platform, characterLimit: limit, angle, media: asset?.title, ownTopPosts: top }
+  const base = { brand, goal, approvedFacts: facts || brand.facts, platform, characterLimit: limit, angle, media: asset?.title, ownTopPosts: top, ...(plan ? { plan } : {}) }
   const write = (extra) =>
     complete(sql, orgId, {
       task: 'caption',
-      instructions: `Write one original ${platform} post caption for the supplied media and goal. Match the brand voice, include the call to action once, stay within the character limit, and use at most four relevant hashtags. Use only approved facts. Return the caption, the creative angle you chose, and a measurable hypothesis.`,
+      instructions:
+        `Write one original ${platform} post caption for the supplied media and goal. Match the brand voice, include the call to action once, stay within the character limit, and use at most four relevant hashtags. Use only approved facts. Return the caption, the creative angle you chose, and a measurable hypothesis.` +
+        (plan
+          ? ' Follow the plan: open with its hook type (a question ends the first line with "?"; a number hook opens with a number; "none" opens with a plain statement), keep to its theme and medium, and learn from its example posts without copying their words.' +
+            ' Also give the creative brief a person shoots from: the hook line (the opening line or on-screen opener), the call to action, a visual brief (scene, product shot, on-screen text, mood), and for a reel 4 to 6 beats, each with its seconds; for a photo or carousel, beats lists the frames or slides.'
+          : ''),
       data: { ...base, ...extra },
       image,
-      schema: S({ caption: str, angle: str, hypothesis: str }),
+      schema: plan
+        ? S({ caption: str, angle: str, hypothesis: str, hookLine: str, cta: str, visual: S({ scene: str, productShot: str, onScreenText: str, mood: str }), beats: arr(str) })
+        : S({ caption: str, angle: str, hypothesis: str }),
       maxTokens: 1500,
     })
   let draft = await write({})

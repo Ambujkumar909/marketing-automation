@@ -60,7 +60,9 @@ Official API only. Instagram's terms bar "collecting information you aren't supp
 
 ## 5. One-pass analysis (the only per-post model call)
 
-Each post is analysed once, by Haiku 5.5, with its image or cover (shrunk to at most 768 px on the long side by the local ML service when it runs; otherwise sent as received, about 1,900 tokens for a 1080 px post) and caption, into a fixed JSON schema. The record is never regenerated unless the schema version changes.
+Each post is analysed once, by Haiku 5.5, with its image or cover (shrunk to at most 504 px on the long side by the local ML service when it runs; otherwise sent as received) and caption, into a fixed JSON schema. The record is never regenerated, also when the analysis set-up changes.
+
+The lean set-up is the default, from the cost study (PR 3): 504 px images, no `colours` or `language` fields (nothing reads them), and one Haiku retry when a record fails its checks instead of a Sonnet escalation; a record that still fails is dropped and retried later. `products` stays (search reads it) and so does `claims` for now. `INTEL_ANALYSIS=full` switches back to the earlier set-up (768 px, all fields, Sonnet on a second failure or low confidence), so `npm run study -- --live` can confirm or revert the choice with measured accuracy.
 
 Computed in code first, so the model is not asked (zero tokens): posting time and weekday in the workspace's zone, hashtags and mentions, caption length, emoji count, first line, links, format and product type, engagement relative to the account's median at the same post age, cadence shifts per account (posts a week, 4-week vs 12-week), share of formats.
 
@@ -165,21 +167,36 @@ The alert scenarios were labelled by the same person who wrote the rule, so they
 - Content gap map: per theme, own vs competitor share and engagement lift; gap = lift × (1 − own share). Code only.
 - Hook lab, no tokens: a draft's first line (up to 125 characters) gets a hook type from its text (question, offer, number, plain) and is compared with how each type did, relative to each post's own account. Each analysed post's opening also gets its own local embedding, so the lab finds the 20 past openings nearest to the draft. Their median relative engagement is shown as a forecast only after a leave-one-out backtest on the workspace's own posts reaches a Spearman correlation of 0.3 over at least 30 posts; until then the neighbours are shown as examples only.
 - Festival calendar: 2027 dates for 25 occasions from the Government of India's holiday list for central government offices (DoP&T O.M. F. No. 12/2/2023-JCA, 16 July 2026), 13 on by default, each switchable per workspace, plus the brand's own dates with a note. Each day Relay drafts one post per occasion a set number of days ahead (7 by default), scheduled for a set hour (9:00 by default), with one Haiku caption (write, then review). Where it goes next: on a platform that needs an image (Instagram) a draft for a person to finish; a caption the review flagged, or a date that depends on the moon being sighted (the two Eids), waits for a person; anything else is submitted as a calendar post, which automatic calendar publishing may approve after its checks. Each year's dates are added from the next government list.
+- Self-learning posting, in code (no model training, no tokens until the caption):
+  - Lift: each analysed post's engagement ÷ its account's median, counted once a post is 3 days old (the same settled rule as the gap map; alerts use same-age snapshots instead).
+  - Playbook: for each theme, format, hook type and time slot (weekday or weekend × morning, afternoon, evening, night), a belief about the lift on the log scale. Competitors' posts set the starting belief, the brand's own posts move it (normal-normal update; one viral post or a small sample stays near the usual because the belief is shrunk toward it), and each post counts less with age: half as much at 14 days, about 5% at 60, nothing after 120. Dimensions are scored separately and averaged, not as full combinations, because 4-way combinations would each have a handful of posts.
+  - Choosing: Thompson sampling, so the best-supported pattern is used most and an untried one gets an occasional turn. A theme the brand posted within 3 days of the target day is skipped; a festival on that day fixes the theme.
+  - Context for the target day: the festival if any, the brand's posts around it (no repeats), and this week's open competitor moves, all named in the reasons.
+  - Draft: the existing caption pipeline (Haiku write, Haiku review, one rewrite), given the plan and up to 5 cited example records, returns the caption and a creative brief: hook line, call to action, visual brief (scene, product shot, on-screen text, mood) and beats (a reel's shot list, a carousel's slides). Relay does not make the photo or video; the person makes it from the brief. Code checks that the caption opens with the planned hook type and does not copy an example; a draft that fails waits for a person.
+  - Reasons: each pick gets one line with its numbers (competitors' and the brand's post counts and lifts) and a predicted range; every number opens its posts.
+  - Closing the loop: 3 days after a planned post is published, its lift against the brand's previous 30 posts is stored with the prediction. The playbook reads it like any own post, also when the post itself was never analysed. The page shows the typical miss and the rank correlation, overall and per week.
+  - "Suggest a post for <date>" on the Intelligence page; festival and brand-date drafts and counter-posts use the same planner.
+  - Time settings, checked by backtest: for each of the last 4 weeks, the playbook as it stood before that week ranks that week's posts; the rank correlation with what actually happened scores each setting (last 14 days only; 7-, 14- and 30-day half-lives; no decay). On simulated histories (eval): after a change in taste 5 weeks ago, 14 days only scored 0.19, a 14-day half-life 0.04 and no decay −0.15; with no change, 0.30, 0.34 and 0.37. So short memory follows a shift fastest and long memory is steadiest. The default is a 14-day half-life; on each workspace's own history the backtest switches to another setting once 60 posts are ranked and it wins by 0.05 or more (a setting, on by default).
+- Trending now (no model): for competitors and for the brand separately, each theme's, format's and hook's share of posts and lift in the last 14 days (a setting, 7 to 30) against the 14 days before, marked new, rising, steady or falling (a change of 10 points of share, with at least 3 posts), with 8 weekly bars; the posting times that did best over both periods; offers now against before; posts a week per account. Each number opens the posts behind it.
+- Look back for a new competitor: on its first sync Relay pages back through its posts to 90 days, up to 100 posts per competitor (a setting, 0 to 300; 0 turns it off), and analyses them once like any new post. Estimated cost: about $0.025 per competitor at the cap. Later syncs read only the newest page.
 - 3D category view (Intelligence page): each theme sits at a fixed point of a 32-point Fibonacci lattice on a sphere; the last 30 days of analysed posts (up to 400) swirl out from the centre and settle around their best theme, unsorted posts stay near the centre, dot size follows engagement against the account's usual. Drawn on a canvas with Relay's own code (no three.js, CSP unchanged), drag to turn, stops when the page is left, still when reduced motion is set, with a table of the same numbers under it. The same page lists competitor moves, the gap map, themes with approve, retire and restore, and the grounded question box.
 
 ## 12. Data model, APIs, costs
 
-Tables (all with `org_id` under forced row-level security): `media` (extended with file links, product type, capture level), `media_assets` (raw files with expiry), `media_understanding` (the one-pass record), `media_embeddings` (a 384-d vector per post for its record and one for its opening), `categories`, `media_categories`, `jobs` (durable queue), `intel_alerts`, `automation_policies`, `reply_templates`, `automation_runs`, `org_festivals`, `brand_events`, `calendar_drafts`, and the shared `festivals` table. Modules: `src/modules/intel/` (fetch, capture, understand, retrieve, discover, alerts, gaps, hooks, calendar), `src/modules/automation/` (intent, checks, policy, run), `src/jobs.mjs`, and `ml/` for the embedding service.
+Tables (all with `org_id` under forced row-level security): `media` (extended with file links, product type, capture level), `media_assets` (raw files with expiry), `media_understanding` (the one-pass record), `media_embeddings` (a 384-d vector per post for its record and one for its opening), `categories`, `media_categories`, `jobs` (durable queue), `intel_alerts`, `automation_policies`, `reply_templates`, `automation_runs`, `org_festivals`, `brand_events`, `calendar_drafts`, `post_plans` (each planned draft's plan, prediction and settled result), and the shared `festivals` table. Modules: `src/modules/intel/` (fetch, capture, understand, retrieve, discover, alerts, gaps, hooks, calendar, playbook, learn, trends, backfill), `src/modules/automation/` (intent, checks, policy, run), `src/jobs.mjs`, and `ml/` for the embedding service.
 
 | Item | Moomba (~150 posts/month) | 100 brands (~18,000 posts/month) |
 | --- | --- | --- |
-| One-pass analysis (~2,100 in, 250 out, Haiku) | about $0.05 | about $5 |
+| One-pass analysis, lean (~1,550 in, 250 out, Haiku, about $0.00025 a post) | about $0.04 | about $4.50 |
 | Comment intent fallback (about $0.00006 per unclear comment) | about $0.01 | about $1 |
 | Weekly brief and category discovery (Sonnet) | about $0.35 | about $35 |
-| Caption drafts: counter-posts on request, festival and brand-date drafts (Haiku, about $0.001 each) | about $0.01 | about $1 |
+| Suggested posts with brief (Haiku write and review, about $0.001 each; one a day) | about $0.03 | about $3 |
+| Festival, brand-date and counter-post drafts (about $0.001 each) | about $0.01 | about $1 |
 | Grounded questions (Haiku, about $0.0005 each, 50 a month) | about $0.03 | about $3 |
-| Move alerts, gap map, hook lab, comment reader, publishing checks (code) | $0 | $0 |
+| Move alerts, gap map, trends, playbook, backtest, hook lab, comment reader, publishing checks (code) | $0 | $0 |
 | Embedding model (CPU, owner's server) | no API cost | no API cost |
+| **Total a month** | **about $0.47** | **about $47.50** |
+| One-time look back, 5 competitors × 100 posts | about $0.13 once | about $13 once |
 
 Prices: Haiku 5.5 $0.10 / $0.50 and Sonnet 5.5 $2 / $10 per million input / output tokens (Anthropic API, November 2026).
 
@@ -192,6 +209,7 @@ Prices: Haiku 5.5 $0.10 / $0.50 and Sonnet 5.5 $2 / $10 per million input / outp
 | 3 | Move alerts, gap map, weekly categories, 3D view on the Intelligence page | Built and tested; category naming tested with a stand-in model |
 | 4 | Automation policies, comment replies, calendar publishing, private-reply switch, circuit breaker | Built and tested with stand-ins for Meta and Claude |
 | 5 | Hook lab, festival calendar | Built and tested with stand-ins for Claude; the hook forecast stays hidden until it passes on real posts |
+| 6 | Lean analysis by default, self-learning posting with creative briefs, trending now, backtest of time settings, look back for new competitors | Built and tested with stand-ins for Meta and Claude; real-history backtest and prediction error fill in as posts settle |
 
 ## 14. Risks
 
