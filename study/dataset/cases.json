@@ -1,0 +1,5147 @@
+{
+ "about": "Builds the synthetic evaluation set for the post-analysis cost study.",
+ "seed": 20261221,
+ "sizes": {
+  "full": null,
+  "768": 768,
+  "504": 504,
+  "392": 392
+ },
+ "cases": [
+  {
+   "id": "p001",
+   "archetype": "discount",
+   "media_type": "IMAGE",
+   "caption": "Snack more, pay less 😋 Link in bio!",
+   "images": [
+    {
+     "name": "p001_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "discount",
+    "offer_key": "40%",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "FLAT 40% OFF on every pack",
+    "small": "30 Jun",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p002",
+   "archetype": "discount",
+   "media_type": "IMAGE",
+   "caption": "SALE IS LIVE 🎉 Flat 15% off on every pack till Sunday. Shop now.",
+   "images": [
+    {
+     "name": "p002_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": [
+     "offer",
+     "bold-claim"
+    ],
+    "offer": "discount",
+    "offer_key": "15%",
+    "cta": "buy",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "FLAT 15% OFF on every pack",
+    "small": "Sunday",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p003",
+   "archetype": "discount",
+   "media_type": "IMAGE",
+   "caption": "Flat 15% off sitewide! Code not needed, link in bio 🛒",
+   "images": [
+    {
+     "name": "p003_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": [
+     "offer",
+     "bold-claim"
+    ],
+    "offer": "discount",
+    "offer_key": "15%",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "FLAT 15% OFF on every pack",
+    "small": "5 Jan",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p004",
+   "archetype": "discount",
+   "media_type": "IMAGE",
+   "caption": "Aapka favourite Caramel ab aur sasta 😉 Link in bio",
+   "images": [
+    {
+     "name": "p004_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "discount",
+    "offer_key": "15%",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "FLAT 15% OFF on every pack",
+    "small": "31 Oct",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p005",
+   "archetype": "discount",
+   "media_type": "IMAGE",
+   "caption": "Snack more, pay less 😋 Link in bio!",
+   "images": [
+    {
+     "name": "p005_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "discount",
+    "offer_key": "30%",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "FLAT 30% OFF on every pack",
+    "small": "15 Nov",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p006",
+   "archetype": "discount",
+   "media_type": "IMAGE",
+   "caption": "Aapka favourite Pudina ab aur sasta 😉 Link in bio",
+   "images": [
+    {
+     "name": "p006_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "discount",
+    "offer_key": "10%",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "FLAT 10% OFF on every pack",
+    "small": "15 Nov",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p007",
+   "archetype": "discount",
+   "media_type": "IMAGE",
+   "caption": "Flat 10% off sitewide! Code not needed, link in bio 🛒",
+   "images": [
+    {
+     "name": "p007_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": [
+     "offer",
+     "bold-claim"
+    ],
+    "offer": "discount",
+    "offer_key": "10%",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "FLAT 10% OFF on every pack",
+    "small": "31 Oct",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p008",
+   "archetype": "discount",
+   "media_type": "IMAGE",
+   "caption": "Sale shuru! Har pack pe 40% off, sirf Sunday tak. Order now!",
+   "images": [
+    {
+     "name": "p008_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": [
+     "offer",
+     "bold-claim"
+    ],
+    "offer": "discount",
+    "offer_key": "40%",
+    "cta": "buy",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "FLAT 40% OFF on every pack",
+    "small": "Sunday",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p009",
+   "archetype": "discount",
+   "media_type": "IMAGE",
+   "caption": "Sale shuru! Har pack pe 30% off, sirf 5 Jan tak. Order now!",
+   "images": [
+    {
+     "name": "p009_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": [
+     "offer",
+     "bold-claim"
+    ],
+    "offer": "discount",
+    "offer_key": "30%",
+    "cta": "buy",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "FLAT 30% OFF on every pack",
+    "small": "5 Jan",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p010",
+   "archetype": "discount",
+   "media_type": "IMAGE",
+   "caption": "Snack more, pay less 😋 Link in bio!",
+   "images": [
+    {
+     "name": "p010_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "discount",
+    "offer_key": "25%",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "FLAT 25% OFF on every pack",
+    "small": "5 Jan",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p011",
+   "archetype": "festival_greeting",
+   "media_type": "IMAGE",
+   "caption": "Happy Diwali 🎊 Khushiyon bhara tyohaar ho aapka!",
+   "images": [
+    {
+     "name": "p011_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "Diwali",
+    "festival_alts": [
+     "deepavali"
+    ],
+    "themes": [
+     "festival"
+    ],
+    "screen": "दिवाली की शुभकामनाएं",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p012",
+   "archetype": "festival_greeting",
+   "media_type": "IMAGE",
+   "caption": "Sabko dher saari khushiyaan 🎊",
+   "images": [
+    {
+     "name": "p012_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "Holi",
+    "festival_alts": [],
+    "themes": [
+     "festival"
+    ],
+    "screen": "Happy Holi",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p013",
+   "archetype": "festival_greeting",
+   "media_type": "IMAGE",
+   "caption": "Happy Raksha Bandhan from all of us at Makhanauts ✨",
+   "images": [
+    {
+     "name": "p013_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "Raksha Bandhan",
+    "festival_alts": [
+     "rakhi"
+    ],
+    "themes": [
+     "festival"
+    ],
+    "screen": "Happy Raksha Bandhan",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p014",
+   "archetype": "festival_greeting",
+   "media_type": "IMAGE",
+   "caption": "Sabko dher saari khushiyaan 🎊",
+   "images": [
+    {
+     "name": "p014_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "Eid",
+    "festival_alts": [
+     "eid al-fitr",
+     "eid ul-fitr",
+     "eid mubarak"
+    ],
+    "themes": [
+     "festival"
+    ],
+    "screen": "Eid Mubarak",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p015",
+   "archetype": "festival_greeting",
+   "media_type": "IMAGE",
+   "caption": "Merry Christmas! Spread the sweetness, not the calories 😄",
+   "images": [
+    {
+     "name": "p015_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "Christmas",
+    "festival_alts": [
+     "xmas"
+    ],
+    "themes": [
+     "festival"
+    ],
+    "screen": "Merry Christmas",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p016",
+   "archetype": "festival_greeting",
+   "media_type": "IMAGE",
+   "caption": "Celebrate with the ones you love ❤️ #festivevibes",
+   "images": [
+    {
+     "name": "p016_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "Navratri",
+    "festival_alts": [
+     "navaratri"
+    ],
+    "themes": [
+     "festival"
+    ],
+    "screen": "Happy Navratri",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p017",
+   "archetype": "festival_greeting",
+   "media_type": "IMAGE",
+   "caption": "Happy Onam 🎊 Khushiyon bhara tyohaar ho aapka!",
+   "images": [
+    {
+     "name": "p017_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "Onam",
+    "festival_alts": [],
+    "themes": [
+     "festival"
+    ],
+    "screen": "Happy Onam",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p018",
+   "archetype": "festival_greeting",
+   "media_type": "IMAGE",
+   "caption": "Happy Pongal 🎊 Khushiyon bhara tyohaar ho aapka!",
+   "images": [
+    {
+     "name": "p018_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "Pongal",
+    "festival_alts": [],
+    "themes": [
+     "festival"
+    ],
+    "screen": "Happy Pongal",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p019",
+   "archetype": "festival_greeting",
+   "media_type": "IMAGE",
+   "caption": "Wishing you and your family joy and light ✨",
+   "images": [
+    {
+     "name": "p019_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "Independence Day",
+    "festival_alts": [
+     "15 august",
+     "15th august"
+    ],
+    "themes": [
+     "festival"
+    ],
+    "screen": "Happy Independence Day",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p020",
+   "archetype": "festival_greeting",
+   "media_type": "IMAGE",
+   "caption": "Sabko dher saari khushiyaan 🎊",
+   "images": [
+    {
+     "name": "p020_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "New Year",
+    "festival_alts": [
+     "new year's",
+     "2027"
+    ],
+    "themes": [
+     "festival"
+    ],
+    "screen": "Happy New Year",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p021",
+   "archetype": "hamper",
+   "media_type": "IMAGE",
+   "caption": "Combo alert: our New Year hamper, 4 packs at ₹699 🎀 Shop now.",
+   "images": [
+    {
+     "name": "p021_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "bundle",
+    "offer_key": "699",
+    "cta": "buy",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "New Year",
+    "festival_alts": [
+     "new year's",
+     "2027"
+    ],
+    "themes": [
+     "gifting",
+     "festival",
+     "offer"
+    ],
+    "themes_core": [
+     "gifting",
+     "festival"
+    ],
+    "screen": "New Year Gift Hampers Combo of 4 at ₹699",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p022",
+   "archetype": "hamper",
+   "media_type": "IMAGE",
+   "caption": "Combo alert: our Christmas hamper, 4 packs at ₹899 🎀 Shop now.",
+   "images": [
+    {
+     "name": "p022_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "bundle",
+    "offer_key": "899",
+    "cta": "buy",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "Christmas",
+    "festival_alts": [
+     "xmas"
+    ],
+    "themes": [
+     "gifting",
+     "festival",
+     "offer"
+    ],
+    "themes_core": [
+     "gifting",
+     "festival"
+    ],
+    "screen": "Christmas Gift Hampers Combo of 4 at ₹899",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p023",
+   "archetype": "hamper",
+   "media_type": "IMAGE",
+   "caption": "Is Christmas kuch healthy gift karo 🎁 Link in bio",
+   "images": [
+    {
+     "name": "p023_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "bundle",
+    "offer_key": "899",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "Christmas",
+    "festival_alts": [
+     "xmas"
+    ],
+    "themes": [
+     "gifting",
+     "festival",
+     "offer"
+    ],
+    "themes_core": [
+     "gifting",
+     "festival"
+    ],
+    "screen": "Christmas Gift Hampers Combo of 4 at ₹899",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p024",
+   "archetype": "hamper",
+   "media_type": "IMAGE",
+   "caption": "Combo alert: our Raksha Bandhan hamper, 4 packs at ₹499 🎀 Shop now.",
+   "images": [
+    {
+     "name": "p024_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "bundle",
+    "offer_key": "499",
+    "cta": "buy",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "Raksha Bandhan",
+    "festival_alts": [
+     "rakhi"
+    ],
+    "themes": [
+     "gifting",
+     "festival",
+     "offer"
+    ],
+    "themes_core": [
+     "gifting",
+     "festival"
+    ],
+    "screen": "Raksha Bandhan Gift Hampers Combo of 4 at ₹499",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p025",
+   "archetype": "hamper",
+   "media_type": "IMAGE",
+   "caption": "Combo alert: our Raksha Bandhan hamper, 4 packs at ₹499 🎀 Shop now.",
+   "images": [
+    {
+     "name": "p025_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "bundle",
+    "offer_key": "499",
+    "cta": "buy",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "Raksha Bandhan",
+    "festival_alts": [
+     "rakhi"
+    ],
+    "themes": [
+     "gifting",
+     "festival",
+     "offer"
+    ],
+    "themes_core": [
+     "gifting",
+     "festival"
+    ],
+    "screen": "Raksha Bandhan Gift Hampers Combo of 4 at ₹499",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p026",
+   "archetype": "hamper",
+   "media_type": "IMAGE",
+   "caption": "Raksha Bandhan special combo sirf ₹699 mein 🎁 Link in bio",
+   "images": [
+    {
+     "name": "p026_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "bundle",
+    "offer_key": "699",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "Raksha Bandhan",
+    "festival_alts": [
+     "rakhi"
+    ],
+    "themes": [
+     "gifting",
+     "festival",
+     "offer"
+    ],
+    "themes_core": [
+     "gifting",
+     "festival"
+    ],
+    "screen": "Raksha Bandhan Gift Hampers Combo of 4 at ₹699",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p027",
+   "archetype": "hamper",
+   "media_type": "IMAGE",
+   "caption": "The perfect Christmas gift is here 🎁 Order now, link in bio!",
+   "images": [
+    {
+     "name": "p027_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "bundle",
+    "offer_key": "1199",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "Christmas",
+    "festival_alts": [
+     "xmas"
+    ],
+    "themes": [
+     "gifting",
+     "festival",
+     "offer"
+    ],
+    "themes_core": [
+     "gifting",
+     "festival"
+    ],
+    "screen": "Christmas Gift Hampers Combo of 4 at ₹1199",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p028",
+   "archetype": "hamper",
+   "media_type": "IMAGE",
+   "caption": "Gifting season is on 🎀 Shop the hampers on our website.",
+   "images": [
+    {
+     "name": "p028_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "bundle",
+    "offer_key": "699",
+    "cta": "buy",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "Christmas",
+    "festival_alts": [
+     "xmas"
+    ],
+    "themes": [
+     "gifting",
+     "festival",
+     "offer"
+    ],
+    "themes_core": [
+     "gifting",
+     "festival"
+    ],
+    "screen": "Christmas Gift Hampers Combo of 4 at ₹699",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p029",
+   "archetype": "hamper",
+   "media_type": "IMAGE",
+   "caption": "Is Christmas kuch healthy gift karo 🎁 Link in bio",
+   "images": [
+    {
+     "name": "p029_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "bundle",
+    "offer_key": "899",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "Christmas",
+    "festival_alts": [
+     "xmas"
+    ],
+    "themes": [
+     "gifting",
+     "festival",
+     "offer"
+    ],
+    "themes_core": [
+     "gifting",
+     "festival"
+    ],
+    "screen": "Christmas Gift Hampers Combo of 4 at ₹899",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p030",
+   "archetype": "hamper",
+   "media_type": "IMAGE",
+   "caption": "Is Christmas kuch healthy gift karo 🎁 Link in bio",
+   "images": [
+    {
+     "name": "p030_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "bundle",
+    "offer_key": "499",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "Christmas",
+    "festival_alts": [
+     "xmas"
+    ],
+    "themes": [
+     "gifting",
+     "festival",
+     "offer"
+    ],
+    "themes_core": [
+     "gifting",
+     "festival"
+    ],
+    "screen": "Christmas Gift Hampers Combo of 4 at ₹499",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p031",
+   "archetype": "protein",
+   "media_type": "IMAGE",
+   "caption": "Fuel up the smart way 💪 #fitness",
+   "images": [
+    {
+     "name": "p031_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "protein",
+     "health"
+    ],
+    "screen": "8g PROTEIN Roasted, not fried No palm oil Gluten free",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p032",
+   "archetype": "protein",
+   "media_type": "IMAGE",
+   "caption": "Fuel up the smart way 💪 #fitness",
+   "images": [
+    {
+     "name": "p032_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "protein",
+     "health"
+    ],
+    "screen": "6g PROTEIN Roasted, not fried No palm oil Gluten free",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p033",
+   "archetype": "protein",
+   "media_type": "IMAGE",
+   "caption": "Did you know? One pack has 9g of protein. Perfect after the gym 💪",
+   "images": [
+    {
+     "name": "p033_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": [
+     "question"
+    ],
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "protein",
+     "health"
+    ],
+    "screen": "9g PROTEIN Roasted, not fried No palm oil Gluten free",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p034",
+   "archetype": "protein",
+   "media_type": "IMAGE",
+   "caption": "Your post-gym snack is sorted 💪",
+   "images": [
+    {
+     "name": "p034_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "protein",
+     "health"
+    ],
+    "screen": "9g PROTEIN Roasted, not fried No palm oil Gluten free",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p035",
+   "archetype": "protein",
+   "media_type": "IMAGE",
+   "caption": "Fuel up the smart way 💪 #fitness",
+   "images": [
+    {
+     "name": "p035_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "protein",
+     "health"
+    ],
+    "screen": "6g PROTEIN Roasted, not fried No palm oil Gluten free",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p036",
+   "archetype": "protein",
+   "media_type": "IMAGE",
+   "caption": "Your post-gym snack is sorted 💪",
+   "images": [
+    {
+     "name": "p036_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "protein",
+     "health"
+    ],
+    "screen": "8g PROTEIN Roasted, not fried No palm oil Gluten free",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p037",
+   "archetype": "protein",
+   "media_type": "IMAGE",
+   "caption": "Gym ke baad ka perfect snack 💪",
+   "images": [
+    {
+     "name": "p037_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "protein",
+     "health"
+    ],
+    "screen": "10g PROTEIN Roasted, not fried No palm oil Gluten free",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p038",
+   "archetype": "protein",
+   "media_type": "IMAGE",
+   "caption": "Your post-gym snack is sorted 💪",
+   "images": [
+    {
+     "name": "p038_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "protein",
+     "health"
+    ],
+    "screen": "7g PROTEIN Roasted, not fried No palm oil Gluten free",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p039",
+   "archetype": "protein",
+   "media_type": "IMAGE",
+   "caption": "Fuel up the smart way 💪 #fitness",
+   "images": [
+    {
+     "name": "p039_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "protein",
+     "health"
+    ],
+    "screen": "5g PROTEIN Roasted, not fried No palm oil Gluten free",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p040",
+   "archetype": "protein",
+   "media_type": "IMAGE",
+   "caption": "6g protein per pack. Roasted, not fried 💪",
+   "images": [
+    {
+     "name": "p040_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": [
+     "number",
+     "bold-claim"
+    ],
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "protein",
+     "health"
+    ],
+    "screen": "6g PROTEIN Roasted, not fried No palm oil Gluten free",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p041",
+   "archetype": "recipe",
+   "media_type": "CAROUSEL_ALBUM",
+   "caption": "Sirf 15 minute mein Makhana Trail Mix 😋 Save karo, baad mein try karo!",
+   "images": [
+    {
+     "name": "p041_1.jpg",
+     "width": 1080,
+     "height": 1350
+    },
+    {
+     "name": "p041_2.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "recipe",
+     "carousel"
+    ],
+    "hook_type": [
+     "number"
+    ],
+    "offer": "none",
+    "cta": "save",
+    "people": "none",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "recipe"
+    ],
+    "screen": "Makhana Trail Mix in 15 min",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p042",
+   "archetype": "recipe",
+   "media_type": "CAROUSEL_ALBUM",
+   "caption": "Sirf 5 minute mein Makhana Chaat 😋 Save karo, baad mein try karo!",
+   "images": [
+    {
+     "name": "p042_1.jpg",
+     "width": 1080,
+     "height": 1350
+    },
+    {
+     "name": "p042_2.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "recipe",
+     "carousel"
+    ],
+    "hook_type": [
+     "number"
+    ],
+    "offer": "none",
+    "cta": "save",
+    "people": "none",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "recipe"
+    ],
+    "screen": "Makhana Chaat in 5 min",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p043",
+   "archetype": "recipe",
+   "media_type": "CAROUSEL_ALBUM",
+   "caption": "Sirf 10 minute mein Makhana Kheer 😋 Save karo, baad mein try karo!",
+   "images": [
+    {
+     "name": "p043_1.jpg",
+     "width": 1080,
+     "height": 1350
+    },
+    {
+     "name": "p043_2.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "recipe",
+     "carousel"
+    ],
+    "hook_type": [
+     "number"
+    ],
+    "offer": "none",
+    "cta": "save",
+    "people": "none",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "recipe"
+    ],
+    "screen": "Makhana Kheer in 10 min",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p044",
+   "archetype": "recipe",
+   "media_type": "CAROUSEL_ALBUM",
+   "caption": "Weekend recipe: Makhana Trail Mix 🥣 Save this post and try it!",
+   "images": [
+    {
+     "name": "p044_1.jpg",
+     "width": 1080,
+     "height": 1350
+    },
+    {
+     "name": "p044_2.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "recipe",
+     "carousel"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "save",
+    "people": "none",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "recipe"
+    ],
+    "screen": "Makhana Trail Mix in 10 min",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p045",
+   "archetype": "recipe",
+   "media_type": "CAROUSEL_ALBUM",
+   "caption": "Weekend recipe: Makhana Trail Mix 🥣 Save this post and try it!",
+   "images": [
+    {
+     "name": "p045_1.jpg",
+     "width": 1080,
+     "height": 1350
+    },
+    {
+     "name": "p045_2.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "recipe",
+     "carousel"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "save",
+    "people": "none",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "recipe"
+    ],
+    "screen": "Makhana Trail Mix in 15 min",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p046",
+   "archetype": "recipe",
+   "media_type": "CAROUSEL_ALBUM",
+   "caption": "Weekend recipe: Makhana Trail Mix 🥣 Save this post and try it!",
+   "images": [
+    {
+     "name": "p046_1.jpg",
+     "width": 1080,
+     "height": 1350
+    },
+    {
+     "name": "p046_2.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "recipe",
+     "carousel"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "save",
+    "people": "none",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "recipe"
+    ],
+    "screen": "Makhana Trail Mix in 5 min",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p047",
+   "archetype": "recipe",
+   "media_type": "CAROUSEL_ALBUM",
+   "caption": "Weekend recipe: Makhana Kheer 🥣 Save this post and try it!",
+   "images": [
+    {
+     "name": "p047_1.jpg",
+     "width": 1080,
+     "height": 1350
+    },
+    {
+     "name": "p047_2.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "recipe",
+     "carousel"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "save",
+    "people": "none",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "recipe"
+    ],
+    "screen": "Makhana Kheer in 10 min",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p048",
+   "archetype": "recipe",
+   "media_type": "CAROUSEL_ALBUM",
+   "caption": "Sirf 15 minute mein Makhana Kheer 😋 Save karo, baad mein try karo!",
+   "images": [
+    {
+     "name": "p048_1.jpg",
+     "width": 1080,
+     "height": 1350
+    },
+    {
+     "name": "p048_2.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "recipe",
+     "carousel"
+    ],
+    "hook_type": [
+     "number"
+    ],
+    "offer": "none",
+    "cta": "save",
+    "people": "none",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "recipe"
+    ],
+    "screen": "Makhana Kheer in 15 min",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p049",
+   "archetype": "recipe",
+   "media_type": "CAROUSEL_ALBUM",
+   "caption": "Sirf 5 minute mein Makhana Trail Mix 😋 Save karo, baad mein try karo!",
+   "images": [
+    {
+     "name": "p049_1.jpg",
+     "width": 1080,
+     "height": 1350
+    },
+    {
+     "name": "p049_2.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "recipe",
+     "carousel"
+    ],
+    "hook_type": [
+     "number"
+    ],
+    "offer": "none",
+    "cta": "save",
+    "people": "none",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "recipe"
+    ],
+    "screen": "Makhana Trail Mix in 5 min",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p050",
+   "archetype": "recipe",
+   "media_type": "CAROUSEL_ALBUM",
+   "caption": "Weekend recipe: Makhana Chaat 🥣 Save this post and try it!",
+   "images": [
+    {
+     "name": "p050_1.jpg",
+     "width": 1080,
+     "height": 1350
+    },
+    {
+     "name": "p050_2.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "recipe",
+     "carousel"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "save",
+    "people": "none",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "recipe"
+    ],
+    "screen": "Makhana Chaat in 15 min",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p051",
+   "archetype": "giveaway",
+   "media_type": "IMAGE",
+   "caption": "It's giveaway time 🎉 Comment and tag 2 friends to enter. Winners on Friday!",
+   "images": [
+    {
+     "name": "p051_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "offer",
+     "bold-claim"
+    ],
+    "offer": "giveaway",
+    "cta": "comment",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "GIVEAWAY Tag 2 friends Follow us Win a month of snacks",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p052",
+   "archetype": "giveaway",
+   "media_type": "IMAGE",
+   "caption": "GIVEAWAY 🎁 Tag 3 friends who love snacks to win a month of makhana!",
+   "images": [
+    {
+     "name": "p052_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "offer",
+     "bold-claim"
+    ],
+    "offer": "giveaway",
+    "cta": "comment",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "GIVEAWAY Tag 3 friends Follow us Win a month of snacks",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p053",
+   "archetype": "giveaway",
+   "media_type": "IMAGE",
+   "caption": "It's giveaway time 🎉 Comment and tag 2 friends to enter. Winners on Friday!",
+   "images": [
+    {
+     "name": "p053_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "offer",
+     "bold-claim"
+    ],
+    "offer": "giveaway",
+    "cta": "comment",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "GIVEAWAY Tag 2 friends Follow us Win a month of snacks",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p054",
+   "archetype": "giveaway",
+   "media_type": "IMAGE",
+   "caption": "GIVEAWAY 🎁 Tag 2 friends who love snacks to win a month of makhana!",
+   "images": [
+    {
+     "name": "p054_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "offer",
+     "bold-claim"
+    ],
+    "offer": "giveaway",
+    "cta": "comment",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "GIVEAWAY Tag 2 friends Follow us Win a month of snacks",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p055",
+   "archetype": "giveaway",
+   "media_type": "IMAGE",
+   "caption": "It's giveaway time 🎉 Comment and tag 2 friends to enter. Winners on Friday!",
+   "images": [
+    {
+     "name": "p055_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "offer",
+     "bold-claim"
+    ],
+    "offer": "giveaway",
+    "cta": "comment",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "GIVEAWAY Tag 2 friends Follow us Win a month of snacks",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p056",
+   "archetype": "giveaway",
+   "media_type": "IMAGE",
+   "caption": "It's giveaway time 🎉 Comment and tag 2 friends to enter. Winners on Friday!",
+   "images": [
+    {
+     "name": "p056_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "offer",
+     "bold-claim"
+    ],
+    "offer": "giveaway",
+    "cta": "comment",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "GIVEAWAY Tag 2 friends Follow us Win a month of snacks",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p057",
+   "archetype": "giveaway",
+   "media_type": "IMAGE",
+   "caption": "Giveaway alert 🎁 2 doston ko tag karo aur jeeto ek mahine ke snacks!",
+   "images": [
+    {
+     "name": "p057_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "offer",
+     "bold-claim"
+    ],
+    "offer": "giveaway",
+    "cta": "comment",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "GIVEAWAY Tag 2 friends Follow us Win a month of snacks",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p058",
+   "archetype": "giveaway",
+   "media_type": "IMAGE",
+   "caption": "Giveaway alert 🎁 3 doston ko tag karo aur jeeto ek mahine ke snacks!",
+   "images": [
+    {
+     "name": "p058_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "offer",
+     "bold-claim"
+    ],
+    "offer": "giveaway",
+    "cta": "comment",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "GIVEAWAY Tag 3 friends Follow us Win a month of snacks",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p059",
+   "archetype": "giveaway",
+   "media_type": "IMAGE",
+   "caption": "Giveaway alert 🎁 3 doston ko tag karo aur jeeto ek mahine ke snacks!",
+   "images": [
+    {
+     "name": "p059_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "offer",
+     "bold-claim"
+    ],
+    "offer": "giveaway",
+    "cta": "comment",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "GIVEAWAY Tag 3 friends Follow us Win a month of snacks",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p060",
+   "archetype": "giveaway",
+   "media_type": "IMAGE",
+   "caption": "It's giveaway time 🎉 Comment and tag 2 friends to enter. Winners on Friday!",
+   "images": [
+    {
+     "name": "p060_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "offer",
+     "bold-claim"
+    ],
+    "offer": "giveaway",
+    "cta": "comment",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "GIVEAWAY Tag 2 friends Follow us Win a month of snacks",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p061",
+   "archetype": "launch",
+   "media_type": "IMAGE",
+   "caption": "New flavour alert 🧀 Cream & Onion is here. Try it first on our website.",
+   "images": [
+    {
+     "name": "p061_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "launch",
+    "cta": "buy",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer",
+     "taste"
+    ],
+    "themes_core": [
+     "offer"
+    ],
+    "screen": "NEW Cream & Onion flavour",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p062",
+   "archetype": "launch",
+   "media_type": "IMAGE",
+   "caption": "Something new just dropped 👀 Link in bio",
+   "images": [
+    {
+     "name": "p062_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "launch",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer",
+     "taste"
+    ],
+    "themes_core": [
+     "offer"
+    ],
+    "screen": "NEW Caramel flavour",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p063",
+   "archetype": "launch",
+   "media_type": "IMAGE",
+   "caption": "Introducing Himalayan Salt! Our boldest flavour yet 🔥 Shop now.",
+   "images": [
+    {
+     "name": "p063_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "launch",
+    "cta": "buy",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer",
+     "taste"
+    ],
+    "themes_core": [
+     "offer"
+    ],
+    "screen": "NEW Himalayan Salt flavour",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p064",
+   "archetype": "launch",
+   "media_type": "IMAGE",
+   "caption": "New flavour alert 🧀 Chaat Masala is here. Try it first on our website.",
+   "images": [
+    {
+     "name": "p064_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "launch",
+    "cta": "buy",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer",
+     "taste"
+    ],
+    "themes_core": [
+     "offer"
+    ],
+    "screen": "NEW Chaat Masala flavour",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p065",
+   "archetype": "launch",
+   "media_type": "IMAGE",
+   "caption": "Something new just dropped 👀 Link in bio",
+   "images": [
+    {
+     "name": "p065_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "launch",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer",
+     "taste"
+    ],
+    "themes_core": [
+     "offer"
+    ],
+    "screen": "NEW Cream & Onion flavour",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p066",
+   "archetype": "launch",
+   "media_type": "IMAGE",
+   "caption": "New flavour alert 🧀 Peri Peri is here. Try it first on our website.",
+   "images": [
+    {
+     "name": "p066_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "launch",
+    "cta": "buy",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer",
+     "taste"
+    ],
+    "themes_core": [
+     "offer"
+    ],
+    "screen": "NEW Peri Peri flavour",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p067",
+   "archetype": "launch",
+   "media_type": "IMAGE",
+   "caption": "Introducing Tangy Tomato! Our boldest flavour yet 🔥 Shop now.",
+   "images": [
+    {
+     "name": "p067_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "launch",
+    "cta": "buy",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer",
+     "taste"
+    ],
+    "themes_core": [
+     "offer"
+    ],
+    "screen": "NEW Tangy Tomato flavour",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p068",
+   "archetype": "launch",
+   "media_type": "IMAGE",
+   "caption": "Introducing Cream & Onion! Our boldest flavour yet 🔥 Shop now.",
+   "images": [
+    {
+     "name": "p068_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "launch",
+    "cta": "buy",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer",
+     "taste"
+    ],
+    "themes_core": [
+     "offer"
+    ],
+    "screen": "NEW Cream & Onion flavour",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p069",
+   "archetype": "launch",
+   "media_type": "IMAGE",
+   "caption": "Naya kuch aaya hai 👀 Link in bio",
+   "images": [
+    {
+     "name": "p069_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "launch",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer",
+     "taste"
+    ],
+    "themes_core": [
+     "offer"
+    ],
+    "screen": "NEW Himalayan Salt flavour",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p070",
+   "archetype": "launch",
+   "media_type": "IMAGE",
+   "caption": "Naya flavour aa gaya: Caramel 🔥 Link in bio",
+   "images": [
+    {
+     "name": "p070_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "product-close-up"
+    ],
+    "hook_type": null,
+    "offer": "launch",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer",
+     "taste"
+    ],
+    "themes_core": [
+     "offer"
+    ],
+    "screen": "NEW Caramel flavour",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p071",
+   "archetype": "farm",
+   "media_type": "IMAGE",
+   "caption": "Where does makhana come from? A day at the lotus farms in Bihar 🌸",
+   "images": [
+    {
+     "name": "p071_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "question"
+    ],
+    "offer": "none",
+    "cta": "none",
+    "people": "group",
+    "setting": "outdoor",
+    "festival": "",
+    "themes": [
+     "behind-the-scenes"
+    ],
+    "screen": "From the ponds of Bihar",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p072",
+   "archetype": "farm",
+   "media_type": "IMAGE",
+   "caption": "Meet the farmers behind every pack 🌸 Hand-picked from the ponds of Mithila.",
+   "images": [
+    {
+     "name": "p072_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "one",
+    "setting": "outdoor",
+    "festival": "",
+    "themes": [
+     "behind-the-scenes"
+    ],
+    "screen": "From the ponds of Bihar",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p073",
+   "archetype": "farm",
+   "media_type": "IMAGE",
+   "caption": "Har pack ke peeche hain hamare kisaan 🌸 Bihar ke talaab se aapke ghar tak.",
+   "images": [
+    {
+     "name": "p073_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "one",
+    "setting": "outdoor",
+    "festival": "",
+    "themes": [
+     "behind-the-scenes"
+    ],
+    "screen": "From the ponds of Bihar",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p074",
+   "archetype": "farm",
+   "media_type": "IMAGE",
+   "caption": "Where does makhana come from? A day at the lotus farms in Bihar 🌸",
+   "images": [
+    {
+     "name": "p074_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "question"
+    ],
+    "offer": "none",
+    "cta": "none",
+    "people": "group",
+    "setting": "outdoor",
+    "festival": "",
+    "themes": [
+     "behind-the-scenes"
+    ],
+    "screen": "From the ponds of Bihar",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p075",
+   "archetype": "farm",
+   "media_type": "IMAGE",
+   "caption": "Har pack ke peeche hain hamare kisaan 🌸 Bihar ke talaab se aapke ghar tak.",
+   "images": [
+    {
+     "name": "p075_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "group",
+    "setting": "outdoor",
+    "festival": "",
+    "themes": [
+     "behind-the-scenes"
+    ],
+    "screen": "From the ponds of Bihar",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p076",
+   "archetype": "farm",
+   "media_type": "IMAGE",
+   "caption": "Where does makhana come from? A day at the lotus farms in Bihar 🌸",
+   "images": [
+    {
+     "name": "p076_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "question"
+    ],
+    "offer": "none",
+    "cta": "none",
+    "people": "group",
+    "setting": "outdoor",
+    "festival": "",
+    "themes": [
+     "behind-the-scenes"
+    ],
+    "screen": "From the ponds of Bihar",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p077",
+   "archetype": "farm",
+   "media_type": "IMAGE",
+   "caption": "Har pack ke peeche hain hamare kisaan 🌸 Bihar ke talaab se aapke ghar tak.",
+   "images": [
+    {
+     "name": "p077_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "group",
+    "setting": "outdoor",
+    "festival": "",
+    "themes": [
+     "behind-the-scenes"
+    ],
+    "screen": "From the ponds of Bihar",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p078",
+   "archetype": "farm",
+   "media_type": "IMAGE",
+   "caption": "Where does makhana come from? A day at the lotus farms in Bihar 🌸",
+   "images": [
+    {
+     "name": "p078_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "question"
+    ],
+    "offer": "none",
+    "cta": "none",
+    "people": "group",
+    "setting": "outdoor",
+    "festival": "",
+    "themes": [
+     "behind-the-scenes"
+    ],
+    "screen": "From the ponds of Bihar",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p079",
+   "archetype": "farm",
+   "media_type": "IMAGE",
+   "caption": "Where does makhana come from? A day at the lotus farms in Bihar 🌸",
+   "images": [
+    {
+     "name": "p079_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "question"
+    ],
+    "offer": "none",
+    "cta": "none",
+    "people": "group",
+    "setting": "outdoor",
+    "festival": "",
+    "themes": [
+     "behind-the-scenes"
+    ],
+    "screen": "From the ponds of Bihar",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p080",
+   "archetype": "farm",
+   "media_type": "IMAGE",
+   "caption": "Where does makhana come from? A day at the lotus farms in Bihar 🌸",
+   "images": [
+    {
+     "name": "p080_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "question"
+    ],
+    "offer": "none",
+    "cta": "none",
+    "people": "one",
+    "setting": "outdoor",
+    "festival": "",
+    "themes": [
+     "behind-the-scenes"
+    ],
+    "screen": "From the ponds of Bihar",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p081",
+   "archetype": "myth",
+   "media_type": "IMAGE",
+   "caption": "Kya makhana fattening hai? Myth vs fact 👇",
+   "images": [
+    {
+     "name": "p081_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "question"
+    ],
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "education",
+     "health"
+    ],
+    "themes_core": [
+     "education"
+    ],
+    "screen": "MYTH Makhana is fattening FACT It is low in calories",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p082",
+   "archetype": "myth",
+   "media_type": "IMAGE",
+   "caption": "Myth or fact? Swipe your thoughts in the comments 👇",
+   "images": [
+    {
+     "name": "p082_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "question"
+    ],
+    "offer": "none",
+    "cta": "comment",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "education",
+     "health"
+    ],
+    "themes_core": [
+     "education"
+    ],
+    "screen": "MYTH Snacking is always bad FACT Pick high-fibre snacks",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p083",
+   "archetype": "myth",
+   "media_type": "IMAGE",
+   "caption": "Let's bust a snack myth today 🧐 Comment if you believed this!",
+   "images": [
+    {
+     "name": "p083_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "comment",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "education",
+     "health"
+    ],
+    "themes_core": [
+     "education"
+    ],
+    "screen": "MYTH Healthy means tasteless FACT Try our Peri Peri",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p084",
+   "archetype": "myth",
+   "media_type": "IMAGE",
+   "caption": "Myth or fact? Swipe your thoughts in the comments 👇",
+   "images": [
+    {
+     "name": "p084_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "question"
+    ],
+    "offer": "none",
+    "cta": "comment",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "education",
+     "health"
+    ],
+    "themes_core": [
+     "education"
+    ],
+    "screen": "MYTH Makhana is fattening FACT It is low in calories",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p085",
+   "archetype": "myth",
+   "media_type": "IMAGE",
+   "caption": "Myth or fact? Swipe your thoughts in the comments 👇",
+   "images": [
+    {
+     "name": "p085_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "question"
+    ],
+    "offer": "none",
+    "cta": "comment",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "education",
+     "health"
+    ],
+    "themes_core": [
+     "education"
+    ],
+    "screen": "MYTH Healthy means tasteless FACT Try our Peri Peri",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p086",
+   "archetype": "myth",
+   "media_type": "IMAGE",
+   "caption": "Let's bust a snack myth today 🧐 Comment if you believed this!",
+   "images": [
+    {
+     "name": "p086_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "comment",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "education",
+     "health"
+    ],
+    "themes_core": [
+     "education"
+    ],
+    "screen": "MYTH Makhana is fattening FACT It is low in calories",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p087",
+   "archetype": "myth",
+   "media_type": "IMAGE",
+   "caption": "Let's bust a snack myth today 🧐 Comment if you believed this!",
+   "images": [
+    {
+     "name": "p087_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "comment",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "education",
+     "health"
+    ],
+    "themes_core": [
+     "education"
+    ],
+    "screen": "MYTH Healthy means tasteless FACT Try our Peri Peri",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p088",
+   "archetype": "myth",
+   "media_type": "IMAGE",
+   "caption": "Kya makhana fattening hai? Myth vs fact 👇",
+   "images": [
+    {
+     "name": "p088_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "question"
+    ],
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "education",
+     "health"
+    ],
+    "themes_core": [
+     "education"
+    ],
+    "screen": "MYTH Makhana is fattening FACT It is low in calories",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p089",
+   "archetype": "myth",
+   "media_type": "IMAGE",
+   "caption": "Kya makhana fattening hai? Myth vs fact 👇",
+   "images": [
+    {
+     "name": "p089_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "question"
+    ],
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "education",
+     "health"
+    ],
+    "themes_core": [
+     "education"
+    ],
+    "screen": "MYTH Roasted snacks are fried FACT Ours are slow roasted",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p090",
+   "archetype": "myth",
+   "media_type": "IMAGE",
+   "caption": "Kya makhana fattening hai? Myth vs fact 👇",
+   "images": [
+    {
+     "name": "p090_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "question"
+    ],
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "education",
+     "health"
+    ],
+    "themes_core": [
+     "education"
+    ],
+    "screen": "MYTH Roasted snacks are fried FACT Ours are slow roasted",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p091",
+   "archetype": "collab",
+   "media_type": "IMAGE",
+   "caption": "@chefkabir.eats ke saath ek mazedaar collab 🤝 Full video dekho!",
+   "images": [
+    {
+     "name": "p091_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "ugc",
+     "talking-head"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": null,
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "collab"
+    ],
+    "screen": "Makhanauts x @chefkabir.eats",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p092",
+   "archetype": "collab",
+   "media_type": "IMAGE",
+   "caption": "We teamed up with @fitwithriya for a snack swap challenge 🤝 Watch the full video!",
+   "images": [
+    {
+     "name": "p092_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "ugc",
+     "talking-head"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": null,
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "collab"
+    ],
+    "screen": "Lotuskart x @fitwithriya",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p093",
+   "archetype": "collab",
+   "media_type": "IMAGE",
+   "caption": "We teamed up with @fitwithriya for a snack swap challenge 🤝 Watch the full video!",
+   "images": [
+    {
+     "name": "p093_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "ugc",
+     "talking-head"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": null,
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "collab"
+    ],
+    "screen": "Kernelkraft x @fitwithriya",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p094",
+   "archetype": "collab",
+   "media_type": "IMAGE",
+   "caption": "@delhifoodtrail ke saath ek mazedaar collab 🤝 Full video dekho!",
+   "images": [
+    {
+     "name": "p094_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "ugc",
+     "talking-head"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": null,
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "collab"
+    ],
+    "screen": "Kernelkraft x @delhifoodtrail",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p095",
+   "archetype": "collab",
+   "media_type": "IMAGE",
+   "caption": "Our favourite collab is here 🤝 @delhifoodtrail tries every flavour. Follow for part 2!",
+   "images": [
+    {
+     "name": "p095_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "ugc",
+     "talking-head"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "follow",
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "collab"
+    ],
+    "screen": "Crunchwala x @delhifoodtrail",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p096",
+   "archetype": "collab",
+   "media_type": "IMAGE",
+   "caption": "Our favourite collab is here 🤝 @fitwithriya tries every flavour. Follow for part 2!",
+   "images": [
+    {
+     "name": "p096_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "ugc",
+     "talking-head"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "follow",
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "collab"
+    ],
+    "screen": "Makhanauts x @fitwithriya",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p097",
+   "archetype": "collab",
+   "media_type": "IMAGE",
+   "caption": "@fitwithriya ke saath ek mazedaar collab 🤝 Full video dekho!",
+   "images": [
+    {
+     "name": "p097_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "ugc",
+     "talking-head"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": null,
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "collab"
+    ],
+    "screen": "Kernelkraft x @fitwithriya",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p098",
+   "archetype": "collab",
+   "media_type": "IMAGE",
+   "caption": "We teamed up with @fitwithriya for a snack swap challenge 🤝 Watch the full video!",
+   "images": [
+    {
+     "name": "p098_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "ugc",
+     "talking-head"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": null,
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "collab"
+    ],
+    "screen": "Crunchwala x @fitwithriya",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p099",
+   "archetype": "collab",
+   "media_type": "IMAGE",
+   "caption": "Our favourite collab is here 🤝 @snacktime.with.tanu tries every flavour. Follow for part 2!",
+   "images": [
+    {
+     "name": "p099_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "ugc",
+     "talking-head"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "follow",
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "collab"
+    ],
+    "screen": "Crunchwala x @snacktime.with.tanu",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p100",
+   "archetype": "collab",
+   "media_type": "IMAGE",
+   "caption": "@fitwithriya ke saath ek mazedaar collab 🤝 Full video dekho!",
+   "images": [
+    {
+     "name": "p100_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static",
+     "ugc",
+     "talking-head"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": null,
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "collab"
+    ],
+    "screen": "Phoolbite x @fitwithriya",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p101",
+   "archetype": "closeup",
+   "media_type": "IMAGE",
+   "caption": "Shaam ki bhookh ka crunchy jawab 🤤",
+   "images": [
+    {
+     "name": "p101_1.jpg",
+     "width": 1080,
+     "height": 1080
+    }
+   ],
+   "gold": {
+    "format": [
+     "product-close-up",
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "taste"
+    ],
+    "screen": "",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p102",
+   "archetype": "closeup",
+   "media_type": "IMAGE",
+   "caption": "4 pm and the cravings hit 😩 Reach for the crunch, not the samosa.",
+   "images": [
+    {
+     "name": "p102_1.jpg",
+     "width": 1080,
+     "height": 1080
+    }
+   ],
+   "gold": {
+    "format": [
+     "product-close-up",
+     "static"
+    ],
+    "hook_type": [
+     "number"
+    ],
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "taste"
+    ],
+    "screen": "",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p103",
+   "archetype": "closeup",
+   "media_type": "IMAGE",
+   "caption": "4 pm and the cravings hit 😩 Reach for the crunch, not the samosa.",
+   "images": [
+    {
+     "name": "p103_1.jpg",
+     "width": 1080,
+     "height": 1080
+    }
+   ],
+   "gold": {
+    "format": [
+     "product-close-up",
+     "static"
+    ],
+    "hook_type": [
+     "number"
+    ],
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "taste"
+    ],
+    "screen": "",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p104",
+   "archetype": "closeup",
+   "media_type": "IMAGE",
+   "caption": "4 pm and the cravings hit 😩 Reach for the crunch, not the samosa.",
+   "images": [
+    {
+     "name": "p104_1.jpg",
+     "width": 1080,
+     "height": 1080
+    }
+   ],
+   "gold": {
+    "format": [
+     "product-close-up",
+     "static"
+    ],
+    "hook_type": [
+     "number"
+    ],
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "taste"
+    ],
+    "screen": "",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p105",
+   "archetype": "closeup",
+   "media_type": "IMAGE",
+   "caption": "That Pudina crunch though 🤤",
+   "images": [
+    {
+     "name": "p105_1.jpg",
+     "width": 1080,
+     "height": 1080
+    }
+   ],
+   "gold": {
+    "format": [
+     "product-close-up",
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "taste"
+    ],
+    "screen": "",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p106",
+   "archetype": "closeup",
+   "media_type": "IMAGE",
+   "caption": "That Caramel crunch though 🤤",
+   "images": [
+    {
+     "name": "p106_1.jpg",
+     "width": 1080,
+     "height": 1080
+    }
+   ],
+   "gold": {
+    "format": [
+     "product-close-up",
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "taste"
+    ],
+    "screen": "",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p107",
+   "archetype": "closeup",
+   "media_type": "IMAGE",
+   "caption": "Shaam ki bhookh ka crunchy jawab 🤤",
+   "images": [
+    {
+     "name": "p107_1.jpg",
+     "width": 1080,
+     "height": 1080
+    }
+   ],
+   "gold": {
+    "format": [
+     "product-close-up",
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "taste"
+    ],
+    "screen": "",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p108",
+   "archetype": "closeup",
+   "media_type": "IMAGE",
+   "caption": "Shaam ki bhookh ka crunchy jawab 🤤",
+   "images": [
+    {
+     "name": "p108_1.jpg",
+     "width": 1080,
+     "height": 1080
+    }
+   ],
+   "gold": {
+    "format": [
+     "product-close-up",
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "taste"
+    ],
+    "screen": "",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p109",
+   "archetype": "closeup",
+   "media_type": "IMAGE",
+   "caption": "That Chaat Masala crunch though 🤤",
+   "images": [
+    {
+     "name": "p109_1.jpg",
+     "width": 1080,
+     "height": 1080
+    }
+   ],
+   "gold": {
+    "format": [
+     "product-close-up",
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "taste"
+    ],
+    "screen": "",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p110",
+   "archetype": "closeup",
+   "media_type": "IMAGE",
+   "caption": "4 pm and the cravings hit 😩 Reach for the crunch, not the samosa.",
+   "images": [
+    {
+     "name": "p110_1.jpg",
+     "width": 1080,
+     "height": 1080
+    }
+   ],
+   "gold": {
+    "format": [
+     "product-close-up",
+     "static"
+    ],
+    "hook_type": [
+     "number"
+    ],
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "taste"
+    ],
+    "screen": "",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p111",
+   "archetype": "meme",
+   "media_type": "IMAGE",
+   "caption": "Too relatable? 😂 #snacktime",
+   "images": [
+    {
+     "name": "p111_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "meme"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": null,
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "taste"
+    ],
+    "themes_core": [],
+    "screen": "Me at 4 pm Me after one pack",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p112",
+   "archetype": "meme",
+   "media_type": "IMAGE",
+   "caption": "Kaun kaun relate kar raha hai? 😂",
+   "images": [
+    {
+     "name": "p112_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "meme"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": null,
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "taste"
+    ],
+    "themes_core": [],
+    "screen": "Diet starts Monday Me on Monday",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p113",
+   "archetype": "meme",
+   "media_type": "IMAGE",
+   "caption": "Too relatable? 😂 #snacktime",
+   "images": [
+    {
+     "name": "p113_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "meme"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": null,
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "taste"
+    ],
+    "themes_core": [],
+    "screen": "Diet starts Monday Me on Monday",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p114",
+   "archetype": "meme",
+   "media_type": "IMAGE",
+   "caption": "Tag that friend 😂",
+   "images": [
+    {
+     "name": "p114_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "meme"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "comment",
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "taste"
+    ],
+    "themes_core": [],
+    "screen": "Diet starts Monday Me on Monday",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p115",
+   "archetype": "meme",
+   "media_type": "IMAGE",
+   "caption": "Tag that friend 😂",
+   "images": [
+    {
+     "name": "p115_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "meme"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "comment",
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "taste"
+    ],
+    "themes_core": [],
+    "screen": "Me at 4 pm Me after one pack",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p116",
+   "archetype": "meme",
+   "media_type": "IMAGE",
+   "caption": "Tag that friend 😂",
+   "images": [
+    {
+     "name": "p116_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "meme"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "comment",
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "taste"
+    ],
+    "themes_core": [],
+    "screen": "Diet starts Monday Me on Monday",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p117",
+   "archetype": "meme",
+   "media_type": "IMAGE",
+   "caption": "Tag that friend 😂",
+   "images": [
+    {
+     "name": "p117_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "meme"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "comment",
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "taste"
+    ],
+    "themes_core": [],
+    "screen": "When someone says snacks Me",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p118",
+   "archetype": "meme",
+   "media_type": "IMAGE",
+   "caption": "Kaun kaun relate kar raha hai? 😂",
+   "images": [
+    {
+     "name": "p118_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "meme"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": null,
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "taste"
+    ],
+    "themes_core": [],
+    "screen": "Me at 4 pm Me after one pack",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p119",
+   "archetype": "meme",
+   "media_type": "IMAGE",
+   "caption": "Kaun kaun relate kar raha hai? 😂",
+   "images": [
+    {
+     "name": "p119_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "meme"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": null,
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "taste"
+    ],
+    "themes_core": [],
+    "screen": "Me at 4 pm Me after one pack",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p120",
+   "archetype": "meme",
+   "media_type": "IMAGE",
+   "caption": "Too relatable? 😂 #snacktime",
+   "images": [
+    {
+     "name": "p120_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "meme"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": null,
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "taste"
+    ],
+    "themes_core": [],
+    "screen": "When someone says snacks Me",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p121",
+   "archetype": "shipping",
+   "media_type": "IMAGE",
+   "caption": "Free shipping on orders above ₹299 this weekend only 🚚",
+   "images": [
+    {
+     "name": "p121_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "free-shipping",
+    "offer_key": "299",
+    "cta": null,
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "FREE SHIPPING on orders above ₹299",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p122",
+   "archetype": "shipping",
+   "media_type": "IMAGE",
+   "caption": "Free shipping on orders above ₹399 this weekend only 🚚",
+   "images": [
+    {
+     "name": "p122_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "free-shipping",
+    "offer_key": "399",
+    "cta": null,
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "FREE SHIPPING on orders above ₹399",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p123",
+   "archetype": "shipping",
+   "media_type": "IMAGE",
+   "caption": "Stock up this weekend 🚚 Link in bio",
+   "images": [
+    {
+     "name": "p123_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "free-shipping",
+    "offer_key": "599",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "FREE SHIPPING on orders above ₹599",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p124",
+   "archetype": "shipping",
+   "media_type": "IMAGE",
+   "caption": "₹299 se upar free delivery 🚚 Link in bio",
+   "images": [
+    {
+     "name": "p124_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "free-shipping",
+    "offer_key": "299",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "FREE SHIPPING on orders above ₹299",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p125",
+   "archetype": "shipping",
+   "media_type": "IMAGE",
+   "caption": "Weekend pe stock bhar lo 🚚 Link in bio",
+   "images": [
+    {
+     "name": "p125_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "free-shipping",
+    "offer_key": "299",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "FREE SHIPPING on orders above ₹299",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p126",
+   "archetype": "shipping",
+   "media_type": "IMAGE",
+   "caption": "Free shipping on orders above ₹499 this weekend only 🚚",
+   "images": [
+    {
+     "name": "p126_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "free-shipping",
+    "offer_key": "499",
+    "cta": null,
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "FREE SHIPPING on orders above ₹499",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p127",
+   "archetype": "shipping",
+   "media_type": "IMAGE",
+   "caption": "Weekend pe stock bhar lo 🚚 Link in bio",
+   "images": [
+    {
+     "name": "p127_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "free-shipping",
+    "offer_key": "299",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "FREE SHIPPING on orders above ₹299",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p128",
+   "archetype": "shipping",
+   "media_type": "IMAGE",
+   "caption": "Stock up this weekend 🚚 Link in bio",
+   "images": [
+    {
+     "name": "p128_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "free-shipping",
+    "offer_key": "399",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "FREE SHIPPING on orders above ₹399",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p129",
+   "archetype": "shipping",
+   "media_type": "IMAGE",
+   "caption": "Free shipping on orders above ₹599 this weekend only 🚚",
+   "images": [
+    {
+     "name": "p129_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "free-shipping",
+    "offer_key": "599",
+    "cta": null,
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "FREE SHIPPING on orders above ₹599",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p130",
+   "archetype": "shipping",
+   "media_type": "IMAGE",
+   "caption": "Weekend pe stock bhar lo 🚚 Link in bio",
+   "images": [
+    {
+     "name": "p130_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "free-shipping",
+    "offer_key": "999",
+    "cta": "link-in-bio",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "offer"
+    ],
+    "screen": "FREE SHIPPING on orders above ₹999",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p131",
+   "archetype": "reel",
+   "media_type": "VIDEO",
+   "caption": "3 snacks under 100 calories 👀 Watch till the end!",
+   "images": [
+    {
+     "name": "p131_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "reel",
+     "talking-head"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": null,
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "health"
+    ],
+    "screen": "3 snacks under 100 calories Watch till the end",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p132",
+   "archetype": "reel",
+   "media_type": "VIDEO",
+   "caption": "Pre-workout vs post-workout 👀 Watch till the end!",
+   "images": [
+    {
+     "name": "p132_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "reel",
+     "talking-head"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": null,
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "protein"
+    ],
+    "screen": "Pre-workout vs post-workout Watch till the end",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p133",
+   "archetype": "reel",
+   "media_type": "VIDEO",
+   "caption": "3 snacks under 100 calories. Which one is your pick? Comment below 👇",
+   "images": [
+    {
+     "name": "p133_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "reel",
+     "talking-head"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "comment",
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "health"
+    ],
+    "screen": "3 snacks under 100 calories Watch till the end",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p134",
+   "archetype": "reel",
+   "media_type": "VIDEO",
+   "caption": "Pre-workout vs post-workout. Which one is your pick? Comment below 👇",
+   "images": [
+    {
+     "name": "p134_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "reel",
+     "talking-head"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "comment",
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "protein"
+    ],
+    "screen": "Pre-workout vs post-workout Watch till the end",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p135",
+   "archetype": "reel",
+   "media_type": "VIDEO",
+   "caption": "How we roast makhana 👀 Watch till the end!",
+   "images": [
+    {
+     "name": "p135_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "reel",
+     "talking-head"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": null,
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "behind-the-scenes"
+    ],
+    "screen": "How we roast makhana Watch till the end",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p136",
+   "archetype": "reel",
+   "media_type": "VIDEO",
+   "caption": "How we roast makhana 👀 Watch till the end!",
+   "images": [
+    {
+     "name": "p136_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "reel",
+     "talking-head"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": null,
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "behind-the-scenes"
+    ],
+    "screen": "How we roast makhana Watch till the end",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p137",
+   "archetype": "reel",
+   "media_type": "VIDEO",
+   "caption": "I tried every flavour 👀 Watch till the end!",
+   "images": [
+    {
+     "name": "p137_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "reel",
+     "talking-head"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": null,
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "taste"
+    ],
+    "screen": "I tried every flavour Watch till the end",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p138",
+   "archetype": "reel",
+   "media_type": "VIDEO",
+   "caption": "3 snacks under 100 calories 👀 Watch till the end!",
+   "images": [
+    {
+     "name": "p138_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "reel",
+     "talking-head"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": null,
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "health"
+    ],
+    "screen": "3 snacks under 100 calories Watch till the end",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p139",
+   "archetype": "reel",
+   "media_type": "VIDEO",
+   "caption": "3 snacks under 100 calories 👀 Watch till the end!",
+   "images": [
+    {
+     "name": "p139_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "reel",
+     "talking-head"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": null,
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "health"
+    ],
+    "screen": "3 snacks under 100 calories Watch till the end",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p140",
+   "archetype": "reel",
+   "media_type": "VIDEO",
+   "caption": "How we roast makhana. Which one is your pick? Comment below 👇",
+   "images": [
+    {
+     "name": "p140_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "reel",
+     "talking-head"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "comment",
+    "people": "one",
+    "setting": null,
+    "festival": "",
+    "themes": [
+     "behind-the-scenes"
+    ],
+    "screen": "How we roast makhana Watch till the end",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p141",
+   "archetype": "corporate",
+   "media_type": "IMAGE",
+   "caption": "Make your team smile this season 🎁",
+   "images": [
+    {
+     "name": "p141_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "gifting"
+    ],
+    "screen": "Corporate Gifting Custom boxes with your logo Bulk orders: DM us",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p142",
+   "archetype": "corporate",
+   "media_type": "IMAGE",
+   "caption": "Planning gifts for your team? We do custom boxes with your logo. DM us for bulk orders 🎁",
+   "images": [
+    {
+     "name": "p142_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "dm",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "gifting"
+    ],
+    "screen": "Corporate Gifting Custom boxes with your logo Bulk orders: DM us",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p143",
+   "archetype": "corporate",
+   "media_type": "IMAGE",
+   "caption": "Corporate gifting? DM us for bulk orders of custom gift boxes.",
+   "images": [
+    {
+     "name": "p143_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "dm",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "gifting"
+    ],
+    "screen": "Corporate Gifting Custom boxes with your logo Bulk orders: DM us",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p144",
+   "archetype": "corporate",
+   "media_type": "IMAGE",
+   "caption": "Thank your clients the healthy way 🎁",
+   "images": [
+    {
+     "name": "p144_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "gifting"
+    ],
+    "screen": "Corporate Gifting Custom boxes with your logo Bulk orders: DM us",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p145",
+   "archetype": "corporate",
+   "media_type": "IMAGE",
+   "caption": "Make your team smile this season 🎁",
+   "images": [
+    {
+     "name": "p145_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "gifting"
+    ],
+    "screen": "Corporate Gifting Custom boxes with your logo Bulk orders: DM us",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p146",
+   "archetype": "corporate",
+   "media_type": "IMAGE",
+   "caption": "Make your team smile this season 🎁",
+   "images": [
+    {
+     "name": "p146_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "gifting"
+    ],
+    "screen": "Corporate Gifting Custom boxes with your logo Bulk orders: DM us",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p147",
+   "archetype": "corporate",
+   "media_type": "IMAGE",
+   "caption": "Planning gifts for your team? We do custom boxes with your logo. DM us for bulk orders 🎁",
+   "images": [
+    {
+     "name": "p147_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "dm",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "gifting"
+    ],
+    "screen": "Corporate Gifting Custom boxes with your logo Bulk orders: DM us",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p148",
+   "archetype": "corporate",
+   "media_type": "IMAGE",
+   "caption": "Thank your clients the healthy way 🎁",
+   "images": [
+    {
+     "name": "p148_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "gifting"
+    ],
+    "screen": "Corporate Gifting Custom boxes with your logo Bulk orders: DM us",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p149",
+   "archetype": "corporate",
+   "media_type": "IMAGE",
+   "caption": "Thank your clients the healthy way 🎁",
+   "images": [
+    {
+     "name": "p149_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "none",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "gifting"
+    ],
+    "screen": "Corporate Gifting Custom boxes with your logo Bulk orders: DM us",
+    "image_only": true
+   }
+  },
+  {
+   "id": "p150",
+   "archetype": "corporate",
+   "media_type": "IMAGE",
+   "caption": "Corporate gifting? DM us for bulk orders of custom gift boxes.",
+   "images": [
+    {
+     "name": "p150_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "dm",
+    "people": "none",
+    "setting": "graphic",
+    "festival": "",
+    "themes": [
+     "gifting"
+    ],
+    "screen": "Corporate Gifting Custom boxes with your logo Bulk orders: DM us",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p151",
+   "archetype": "store",
+   "media_type": "IMAGE",
+   "caption": "Ab Delhi ke stores mein bhi 🛒 Tag us when you find us!",
+   "images": [
+    {
+     "name": "p151_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "comment",
+    "people": "none",
+    "setting": "store",
+    "festival": "",
+    "themes": [
+     "other"
+    ],
+    "screen": "Now in stores across Delhi",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p152",
+   "archetype": "store",
+   "media_type": "IMAGE",
+   "caption": "Ab Delhi ke stores mein bhi 🛒 Tag us when you find us!",
+   "images": [
+    {
+     "name": "p152_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "comment",
+    "people": "none",
+    "setting": "store",
+    "festival": "",
+    "themes": [
+     "other"
+    ],
+    "screen": "Now in stores across Delhi",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p153",
+   "archetype": "store",
+   "media_type": "IMAGE",
+   "caption": "Ab Bengaluru ke stores mein bhi 🛒 Tag us when you find us!",
+   "images": [
+    {
+     "name": "p153_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "comment",
+    "people": "none",
+    "setting": "store",
+    "festival": "",
+    "themes": [
+     "other"
+    ],
+    "screen": "Now in stores across Bengaluru",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p154",
+   "archetype": "store",
+   "media_type": "IMAGE",
+   "caption": "Ab Delhi ke stores mein bhi 🛒 Tag us when you find us!",
+   "images": [
+    {
+     "name": "p154_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "comment",
+    "people": "none",
+    "setting": "store",
+    "festival": "",
+    "themes": [
+     "other"
+    ],
+    "screen": "Now in stores across Delhi",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p155",
+   "archetype": "store",
+   "media_type": "IMAGE",
+   "caption": "Ab Jaipur ke stores mein bhi 🛒 Tag us when you find us!",
+   "images": [
+    {
+     "name": "p155_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "comment",
+    "people": "none",
+    "setting": "store",
+    "festival": "",
+    "themes": [
+     "other"
+    ],
+    "screen": "Now in stores across Jaipur",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p156",
+   "archetype": "store",
+   "media_type": "IMAGE",
+   "caption": "Ab Delhi ke stores mein bhi 🛒 Tag us when you find us!",
+   "images": [
+    {
+     "name": "p156_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "comment",
+    "people": "none",
+    "setting": "store",
+    "festival": "",
+    "themes": [
+     "other"
+    ],
+    "screen": "Now in stores across Delhi",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p157",
+   "archetype": "store",
+   "media_type": "IMAGE",
+   "caption": "Ab Pune ke stores mein bhi 🛒 Tag us when you find us!",
+   "images": [
+    {
+     "name": "p157_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "comment",
+    "people": "none",
+    "setting": "store",
+    "festival": "",
+    "themes": [
+     "other"
+    ],
+    "screen": "Now in stores across Pune",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p158",
+   "archetype": "store",
+   "media_type": "IMAGE",
+   "caption": "Ab Mumbai ke stores mein bhi 🛒 Tag us when you find us!",
+   "images": [
+    {
+     "name": "p158_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "comment",
+    "people": "none",
+    "setting": "store",
+    "festival": "",
+    "themes": [
+     "other"
+    ],
+    "screen": "Now in stores across Mumbai",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p159",
+   "archetype": "store",
+   "media_type": "IMAGE",
+   "caption": "Spotted us on the shelf yet? 🛒 Now available in stores across Bengaluru.",
+   "images": [
+    {
+     "name": "p159_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": [
+     "question"
+    ],
+    "offer": "none",
+    "cta": null,
+    "people": "none",
+    "setting": "store",
+    "festival": "",
+    "themes": [
+     "other"
+    ],
+    "screen": "Now in stores across Bengaluru",
+    "image_only": false
+   }
+  },
+  {
+   "id": "p160",
+   "archetype": "store",
+   "media_type": "IMAGE",
+   "caption": "Ab Mumbai ke stores mein bhi 🛒 Tag us when you find us!",
+   "images": [
+    {
+     "name": "p160_1.jpg",
+     "width": 1080,
+     "height": 1350
+    }
+   ],
+   "gold": {
+    "format": [
+     "static"
+    ],
+    "hook_type": null,
+    "offer": "none",
+    "cta": "comment",
+    "people": "none",
+    "setting": "store",
+    "festival": "",
+    "themes": [
+     "other"
+    ],
+    "screen": "Now in stores across Mumbai",
+    "image_only": false
+   }
+  }
+ ]
+}
