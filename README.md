@@ -13,7 +13,7 @@ docker compose up -d --build    # http://127.0.0.1:4180
 
 Open the address, create your account and workspace. The first account owns the workspace.
 
-On a Linux host, run setup with `sudo` (or run the two `chown` commands it prints): the database and app containers read their secret files as their own users. Docker Desktop on Windows and macOS needs nothing extra.
+On a Linux host, run setup with `sudo` (or run the two `chown` commands it prints): the database and app containers read their secret files as their own users. Docker Desktop on Windows and macOS needs nothing extra. After updating from a version that used the `postgres:17-alpine` database image, run setup again: the new image runs Postgres as a different user (uid 999, was 70), and setup moves the file to it.
 
 `setup.mjs` writes three files that never leave this machine and are git-ignored:
 
