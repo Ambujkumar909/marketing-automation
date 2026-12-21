@@ -12,10 +12,10 @@ Cache reuse modelled from Relay's sync timing: Moomba 30.8% of calls read the ca
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | current-full (no image service) | 1009 | 2006 | 27 | 186 | $0.000387 | 53.0% | ₹3.72 | $6.69 |
 | current-768 | 1009 | 665 | 27 | 186 | $0.000253 | 0.0% | ₹2.43 | $4.27 |
-| lean-768 | 823 | 665 | 33 | 132 | $0.000210 | -17.1% | ₹2.01 | $3.54 |
-| lean-504 | 823 | 290 | 33 | 132 | $0.000172 | -32.0% | ₹1.65 | $2.86 |
-| lean-392 | 823 | 180 | 33 | 132 | $0.000161 | -36.3% | ₹1.55 | $2.66 |
-| lean-text | 823 | 0 | 38 | 132 | $0.000144 | -43.2% | ₹1.38 | $2.35 |
+| lean-768 | 854 | 665 | 33 | 143 | $0.000218 | -13.9% | ₹2.09 | $3.68 |
+| lean-504 | 854 | 290 | 33 | 143 | $0.000180 | -28.7% | ₹1.73 | $3.00 |
+| lean-392 | 854 | 180 | 33 | 143 | $0.000169 | -33.0% | ₹1.63 | $2.80 |
+| lean-text | 854 | 0 | 38 | 143 | $0.000152 | -40.0% | ₹1.46 | $2.49 |
 
 Prices: Haiku 5.5 $0.1 input, $0.125 cache write, $0.01 cache read, $0.5 output per million tokens; Batch API halves all of it. Source: https://platform.claude.com/docs/en/about-claude/pricing (read 21 Dec 2026), prompts under 100K tokens. Rupees at ₹85 a dollar.
 

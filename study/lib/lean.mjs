@@ -3,8 +3,14 @@
 // passed in (code already knows it) instead of guessed. checkLean() maps the answer back to the exact
 // record shape understand.mjs stores, so alerts, gaps, retrieval and the UI read it unchanged.
 //
-// Dropped, because nothing reads them (grep of src/ and web/ on 21 Dec 2026): products, colours,
-// claims, language. language is computable in code (script + word list) if a feature ever needs it.
+// Kept: products, because search reads it (searchText in understand.mjs puts product and flavour names
+// into the search text; the raw caption is not there).
+// Dropped: colours and language, which nothing reads (language is computable in code if ever needed),
+// and claims. Claims feed only the record checks and the invented-claims test: no screen, alert or
+// answer shows them. The cost of keeping them is a few output tokens plus the check most likely to
+// fail (a claim must match the caption word for word), and every failed check is a retry and possibly
+// a Sonnet call. The trade-off: Relay keeps no list of competitors' health claims. If a feature ever
+// needs one (say, a claims watch), add the field back with that feature and its own test.
 
 const FORMAT = ['static', 'carousel', 'reel', 'ugc', 'recipe', 'meme', 'before-after', 'unboxing', 'talking-head', 'product-close-up']
 const HOOK = ['question', 'bold-claim', 'number', 'visual-surprise', 'trend', 'offer', 'none']
@@ -27,6 +33,7 @@ export function leanSchema(themeSlugs) {
     hook_type: en(HOOK),
     themes: { type: 'array', items: en([...themeSlugs, 'other']) },
     other_label: str,
+    products: { type: 'array', items: str },
     offer: en(OFFER),
     offer_text: str,
     cta: en(CTA),
@@ -44,6 +51,7 @@ export function leanInstructions(taxonomy) {
     'summary: one sentence, at most 20 words, on what the post shows and its angle.',
     'hook: the opening words or visual, at most 10 words; hook_type: its kind, or none.',
     'themes: 1 to 3 workspace themes that clearly apply, most relevant first. If none fits, give only "other" and a label of at most 3 words in other_label; otherwise other_label is "".',
+    'products: product or flavour names shown or written.',
     'offer: the commercial offer, with its exact words (amount, price, code, end date) in offer_text, else "".',
     'cta: the main call to action. screen_text: text visible in the image, at most 15 words, else "".',
     'people: how many people appear; never identify anyone. setting: where it takes place.',
@@ -88,7 +96,7 @@ export function checkLean(raw, { themeSlugs = [] } = {}) {
       hook_type: pick(raw.hook_type, HOOK, 'hook_type'),
       themes,
       other_label: slugs.includes('other') ? capWords(raw.other_label, 3).toLowerCase() : '',
-      products: [],
+      products: [...new Set((Array.isArray(raw.products) ? raw.products : []).map((p) => String(p).trim()).filter(Boolean))].slice(0, 10),
       offer: pick(raw.offer, OFFER, 'offer'),
       offer_text: capWords(raw.offer_text, 20),
       cta: pick(raw.cta, CTA, 'cta'),

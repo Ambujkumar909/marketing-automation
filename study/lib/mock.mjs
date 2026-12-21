@@ -53,7 +53,7 @@ export function mockClient(cases) {
     // Now and then a broken answer, so the retry and Sonnet routing get exercised.
     if (!params.model.startsWith('claude-sonnet') && r() < 0.05) themes = ['not-a-theme']
     const out = lean
-      ? { ...base, format: flip(g.format[0], 'static'), themes, screen_text: screen, festival, confidence: seesImage ? 8 : g.image_only ? 3 : 7 }
+      ? { ...base, format: flip(g.format[0], 'static'), themes, products: [], screen_text: screen, festival, confidence: seesImage ? 8 : g.image_only ? 3 : 7 }
       : { ...base, format_detail: flip(g.format[0], 'static'), themes: themes.map((slug) => ({ slug, confidence: 0.8 })), products: [], on_screen_text: screen, colours: [], festival_or_event: festival, claims: [], language: 'en', confidence: 0.8 }
     const sys = params.system[0].text
     const prefix = estTextTokens(sys) + estTextTokens(JSON.stringify(params.output_config.format.schema))

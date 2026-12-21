@@ -33,7 +33,7 @@ test('cache pricing: below the minimum nothing caches, a miss pays the write, a 
 })
 
 const slugs = ['taste', 'offer', 'festival', 'gifting']
-const lean = { summary: 'A Diwali hamper offer', format: 'static', hook: 'Diwali hampers are live', hook_type: 'offer', themes: ['gifting', 'festival'], other_label: '', offer: 'bundle', offer_text: 'Combo of 4 at ₹699', cta: 'buy', screen_text: 'Diwali Gift Hampers Combo of 4 at ₹699', people: 'none', setting: 'graphic', festival: 'Diwali', confidence: 8 }
+const lean = { summary: 'A Diwali hamper offer', format: 'static', hook: 'Diwali hampers are live', hook_type: 'offer', themes: ['gifting', 'festival'], other_label: '', products: ['Peri Peri', 'Peri Peri'], offer: 'bundle', offer_text: 'Combo of 4 at ₹699', cta: 'buy', screen_text: 'Diwali Gift Hampers Combo of 4 at ₹699', people: 'none', setting: 'graphic', festival: 'Diwali', confidence: 8 }
 
 test('lean answers map to the stored record shape', () => {
   const { record, errors } = checkLean(lean, { themeSlugs: slugs })
@@ -42,7 +42,8 @@ test('lean answers map to the stored record shape', () => {
   assert.equal(record.confidence, 0.8)
   assert.equal(record.on_screen_text, lean.screen_text)
   assert.equal(record.festival_or_event, 'Diwali')
-  assert.deepEqual(Object.keys(leanSchema(slugs).properties).length, 14)
+  assert.deepEqual(Object.keys(leanSchema(slugs).properties).length, 15)
+  assert.deepEqual(record.products, ['Peri Peri'])
   assert.ok(checkLean({ ...lean, themes: ['nope'] }, { themeSlugs: slugs }).errors.length)
   assert.ok(checkLean({ ...lean, themes: ['other', 'taste'] }, { themeSlugs: slugs }).errors.length)
   assert.ok(checkLean({ ...lean, confidence: 0.8 }, { themeSlugs: slugs }).errors.length)

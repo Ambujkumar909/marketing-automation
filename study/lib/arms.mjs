@@ -106,7 +106,7 @@ export function idealRecord(c, schema) {
   const offerText = g.offer === 'none' ? '' : g.screen.split(' ').slice(0, 8).join(' ')
   if (schema === 'lean')
     return {
-      summary: words(18), format: g.format[0], hook, hook_type: g.hook_type?.[0] || 'none', themes: g.themes, other_label: g.themes.includes('other') ? 'availability' : '',
+      summary: words(18), format: g.format[0], hook, hook_type: g.hook_type?.[0] || 'none', themes: g.themes, other_label: g.themes.includes('other') ? 'availability' : '', products: ['Makhana', 'Peri Peri'],
       offer: g.offer, offer_text: offerText, cta: g.cta || 'none', screen_text: g.screen.split(' ').slice(0, 15).join(' '), people: g.people || 'none', setting: g.setting || 'graphic',
       festival: g.festival, confidence: 8,
     }
