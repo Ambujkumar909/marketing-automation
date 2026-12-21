@@ -126,11 +126,23 @@ describe('image sizes and token estimates', () => {
       imageSize(b)
     }
   })
-  test('image tokens follow the 1568 px cap and w×h/750', () => {
-    assert.equal(imageTokens({ width: 1080, height: 1350 }), 1944)
-    assert.equal(imageTokens({ width: 768, height: 960 }), 984)
-    assert.equal(imageTokens({ width: 4000, height: 3000 }), Math.ceil((1568 * 1176) / 750))
-    assert.equal(imageTokens(null), 1600)
+  test('image tokens: 28 px patches, high-resolution tier (matches the examples in Anthropic\'s vision docs)', () => {
+    assert.equal(imageTokens({ width: 1920, height: 1080 }), 2691, 'docs: 69 × 39, not resized')
+    assert.equal(imageTokens({ width: 3840, height: 2160 }), 4784, 'docs: scaled to 2576 × 1449, 92 × 52')
+    assert.equal(imageTokens({ width: 1000, height: 1000 }), 1296, 'docs: 36 × 36')
+    assert.equal(imageTokens({ width: 1080, height: 1350 }), 39 * 49)
+    assert.equal(imageTokens({ width: 1440, height: 1800 }), 52 * 65, "Instagram's largest portrait size")
+    assert.equal(imageTokens({ width: 768, height: 960 }), 28 * 35)
+    assert.equal(imageTokens(null), 4784, 'unknown size counts as the maximum')
+  })
+  test('property: never above 4,784 tokens, never above the unscaled count, shape kept', () => {
+    const r = rng(21)
+    for (let i = 0; i < 300; i++) {
+      const w = 1 + Math.floor(r() * 8000)
+      const h = 1 + Math.floor(r() * 8000)
+      const t = imageTokens({ width: w, height: h })
+      assert.ok(t <= 4784 && t <= Math.ceil(w / 28) * Math.ceil(h / 28), `${w}×${h} → ${t}`)
+    }
   })
 })
 
@@ -268,7 +280,7 @@ describe('request shape and token budgets', () => {
   })
   // Budgets from the design (section 8). Estimated from the request itself; a prompt change that
   // grows a task past its budget fails here.
-  const BUDGET = { onepassResized: 2600, onepassFullSize: 3600, askContext: 2200 }
+  const BUDGET = { onepassResized: 2600, onepassFullSize: 3600, onepassLargest: 5000, askContext: 2200 }
   test(`one-pass with a 768 px image stays under ${BUDGET.onepassResized} input tokens`, () => {
     const n = estimateInputTokens(buildParams(opts([{ mime: 'image/png', bytes: png(768, 960) }])))
     assert.ok(n <= BUDGET.onepassResized, `estimated ${n}`)
@@ -276,6 +288,10 @@ describe('request shape and token budgets', () => {
   test(`one-pass with a full 1080×1350 image stays under ${BUDGET.onepassFullSize}`, () => {
     const n = estimateInputTokens(buildParams(opts([{ mime: 'image/png', bytes: png(1080, 1350) }])))
     assert.ok(n <= BUDGET.onepassFullSize, `estimated ${n}`)
+  })
+  test(`one-pass with Instagram's largest 1440×1800 image (no resize service) stays under ${BUDGET.onepassLargest}`, () => {
+    const n = estimateInputTokens(buildParams(opts([{ mime: 'image/png', bytes: png(1440, 1800) }])))
+    assert.ok(n <= BUDGET.onepassLargest, `estimated ${n}`)
   })
   test(`a grounded answer over 8 records stays under ${BUDGET.askContext}`, () => {
     const rec = { account_kind: 'competitor', handle: 'rival.brand', published_at: new Date(), summary: 'x '.repeat(30), fields: goodRecord(), computed: { engagement: { ratio: 2.1 } }, interactions: 900 }

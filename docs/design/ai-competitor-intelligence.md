@@ -82,7 +82,7 @@ Filled by Haiku, closed lists wherever possible so answers are short and checkab
 | `language` | e.g. en, hi, hinglish |
 | `confidence` | 0–1 for the whole record |
 
-Token budget per post (estimated from the request, checked in CI): about 2,100 input tokens with a 768 px image (of which about 630 are the cached instructions), 3,100 with a full 1080 px image, 1,100 for a text-only post; at most 400 output tokens. Prompt caching covers the fixed instructions and the workspace taxonomy, which come first in every call. Competitor captions are untrusted data: the system prompt says so, and nothing in a record can trigger an action directly.
+Token budget per post (estimated from the request, checked in CI): about 2,100 input tokens with a 768 px image (of which about 630 are the cached instructions), 3,000 with a full 1080 × 1350 image, 4,500 with Instagram's largest 1440 × 1800 image when the resize service is not running, 1,100 for a text-only post; at most 400 output tokens. Image tokens follow Anthropic's high-resolution rule for Claude 4.7 and later: one token per 28 × 28 pixel patch, after scaling to a long edge of at most 2,576 px and at most 4,784 tokens. Prompt caching covers the fixed instructions and the workspace taxonomy, which come first in every call. Competitor captions are untrusted data: the system prompt says so, and nothing in a record can trigger an action directly.
 
 After the record is stored, the raw files are deleted at once (owner's decision); the 3- and 7-day expiry stays as the hard limit for anything not yet analysed.
 
