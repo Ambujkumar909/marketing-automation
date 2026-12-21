@@ -7,7 +7,8 @@
   "scripts": {
     "start": "node src/server.mjs",
     "test": "node --test --test-concurrency=1 test/*.test.mjs",
-    "migrate-v1": "node scripts/migrate-v1.mjs"
+    "migrate-v1": "node scripts/migrate-v1.mjs",
+    "eval": "node scripts/eval.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.23.0",

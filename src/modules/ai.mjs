@@ -18,22 +18,43 @@ const arr = (items) => ({ type: 'array', items })
 
 export const aiAvailable = () => Boolean(client)
 
+/**
+ * Builds the request for one structured call. Pure, so tests and token budgets can inspect it.
+ * The system prompt is split so the stable part comes first and can be cached: SYSTEM, then the
+ * task's fixed instructions (and an optional `cachePrefix`, such as a schema guide or taxonomy),
+ * marked with cache_control; anything per-call goes in the user message. Caching only takes effect
+ * once the marked prefix reaches the model's minimum (512 tokens on Haiku 5.5 and Sonnet 5.5).
+ */
+export function buildParams({ tier = 'fast', model, instructions, cachePrefix, data, text, schema, image, images, maxTokens = 4000, thinking = 'auto' }) {
+  model ||= tier === 'smart' ? config.ai.smart : config.ai.fast
+  const pics = [...(image ? [image] : []), ...(images || [])]
+  const content = [
+    ...pics.map((p) => ({ type: 'image', source: { type: 'base64', media_type: p.mime, data: p.bytes.toString('base64') } })),
+    { type: 'text', text: text ?? JSON.stringify(data) },
+  ]
+  const stable = SYSTEM + ' ' + instructions + (cachePrefix ? '\n\n' + cachePrefix : '')
+  const params = {
+    model,
+    max_tokens: maxTokens,
+    system: [{ type: 'text', text: stable, cache_control: { type: 'ephemeral' } }],
+    messages: [{ role: 'user', content }],
+    output_config: { format: { type: 'json_schema', schema }, effort: tier === 'smart' ? 'medium' : 'low' },
+  }
+  // Haiku 5.5 thinks by default; for extraction it only costs tokens. Sonnet 5.5 cannot disable it.
+  if (thinking === 'off' && model.startsWith('claude-haiku-5')) params.thinking = { type: 'disabled' }
+  return params
+}
+
 // One structured call. tier 'fast' = Haiku for small tasks, 'smart' = Sonnet 5.5 for analysis.
-export async function complete(sql, orgId, { task, tier = 'fast', instructions, data, schema, image, maxTokens = 4000 }) {
+// With withUsage the result is { out, usage, model } so callers can account tokens.
+export async function complete(sql, orgId, opts) {
+  const { task, withUsage = false } = opts
   if (!client) throw new AppError(503, 'ai_unavailable', 'AI is not configured. Add ANTHROPIC_API_KEY to the server settings.')
   const [use] = await sys(sql, (tx) => tx`select count(*)::int n, (select ai_daily_limit from orgs where id = ${orgId}) lim
     from ai_usage where org_id = ${orgId} and created_at > now() - interval '24 hours'`)
   if (use.n >= use.lim) throw new AppError(429, 'ai_limit', `Daily AI limit of ${use.lim} requests reached. It resets on a rolling 24-hour basis.`)
-  const model = tier === 'smart' ? config.ai.smart : config.ai.fast
-  const content = [{ type: 'text', text: JSON.stringify(data) }]
-  if (image) content.unshift({ type: 'image', source: { type: 'base64', media_type: image.mime, data: image.bytes.toString('base64') } })
-  const params = {
-    model,
-    max_tokens: maxTokens,
-    system: SYSTEM + ' ' + instructions,
-    messages: [{ role: 'user', content }],
-    output_config: { format: { type: 'json_schema', schema }, effort: tier === 'smart' ? 'medium' : 'low' },
-  }
+  const params = buildParams(opts)
+  const model = params.model
   let res,
     ok = false
   try {
@@ -46,7 +67,7 @@ export async function complete(sql, orgId, { task, tier = 'fast', instructions, 
     const text = res.content.find((b) => b.type === 'text')?.text
     const out = JSON.parse(text)
     ok = true
-    return out
+    return withUsage ? { out, usage: res.usage || {}, model: res.model || model } : out
   } catch (e) {
     if (e instanceof AppError) throw e
     if (e instanceof Anthropic.RateLimitError) throw new AppError(429, 'ai_busy', 'The AI service is busy. Try again in a minute.')
@@ -61,6 +82,8 @@ export async function complete(sql, orgId, { task, tier = 'fast', instructions, 
       model,
       input_tokens: res?.usage?.input_tokens || 0,
       output_tokens: res?.usage?.output_tokens || 0,
+      cache_read_tokens: res?.usage?.cache_read_input_tokens || 0,
+      cache_write_tokens: res?.usage?.cache_creation_input_tokens || 0,
       ok,
     })}`).catch(() => {})
   }

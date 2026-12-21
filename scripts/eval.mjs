@@ -1,0 +1,78 @@
+// Evaluation runner for competitor intelligence.
+//
+//   node scripts/eval.mjs                 score recorded model outputs (no API calls, no cost)
+//   node scripts/eval.mjs --live          run the one-pass analysis on the golden captions with Claude
+//   node scripts/eval.mjs --live --record also save the outputs to test/evals/recorded/ for CI
+//
+// --live needs ANTHROPIC_API_KEY. It prints accuracy, invented claims, theme F1, tokens per case and
+// latency, and exits non-zero when a threshold is missed. Captions only: the golden set has no images.
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+
+process.env.APP_SECRET ||= randomBytes(32).toString('base64')
+process.env.DATABASE_URL ||= 'postgres://unused@127.0.0.1:1/unused'
+const { buildParams } = await import('../src/modules/ai.mjs')
+const U = await import('../src/modules/intel/understand.mjs')
+const { scoreOnePass, THRESHOLDS } = await import('../src/modules/intel/evals.mjs')
+
+const live = process.argv.includes('--live')
+const record = process.argv.includes('--record')
+const gold = JSON.parse(readFileSync(new URL('../test/evals/onepass.json', import.meta.url)))
+const recordedPath = new URL('../test/evals/recorded/onepass.json', import.meta.url)
+const taxonomy = U.STARTER_THEMES.map(([slug, label, definition]) => ({ slug, label, definition }))
+
+async function liveCall(opts) {
+  const { default: Anthropic } = await import('@anthropic-ai/sdk')
+  const client = new Anthropic()
+  const params = buildParams(opts)
+  const started = performance.now()
+  const res = params.model.startsWith('claude-sonnet-5')
+    ? await client.beta.messages.create({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' })
+    : await client.messages.create(params)
+  const ms = performance.now() - started
+  if (res.stop_reason !== 'end_turn') throw new Error('stopped: ' + res.stop_reason)
+  const out = JSON.parse(res.content.find((b) => b.type === 'text').text)
+  return { out, usage: { ...res.usage, ms }, model: res.model }
+}
+
+let cases
+if (live) {
+  if (!process.env.ANTHROPIC_API_KEY) throw new Error('Set ANTHROPIC_API_KEY for --live.')
+  cases = []
+  for (const c of gold.cases) {
+    const t0 = performance.now()
+    try {
+      const r = await U.analyse({ caption: c.caption, images: [], taxonomy }, liveCall)
+      cases.push({ ...c, record: r.record, model: r.model, usage: r.usage, attempts: r.attempts.length, ms: Math.round(performance.now() - t0) })
+    } catch (e) {
+      cases.push({ ...c, record: null, error: e.message, ms: Math.round(performance.now() - t0) })
+    }
+  }
+  if (record) {
+    mkdirSync(new URL('../test/evals/recorded/', import.meta.url), { recursive: true })
+    writeFileSync(recordedPath, JSON.stringify({ recordedAt: new Date().toISOString(), cases }, null, 1))
+  }
+} else if (existsSync(recordedPath)) {
+  cases = JSON.parse(readFileSync(recordedPath)).cases
+} else {
+  console.log('No recorded outputs yet. Run with --live --record once an API key is available.')
+  process.exit(0)
+}
+
+const s = scoreOnePass(cases)
+const ms = cases.map((c) => c.ms).filter(Boolean).sort((a, b) => a - b)
+const tokens = cases.filter((c) => c.usage).map((c) => c.usage.input + c.usage.output)
+const report = {
+  ...s,
+  escalations: cases.filter((c) => (c.attempts || 1) > 1).length,
+  failures: cases.filter((c) => !c.record).length,
+  tokensPerCaseAvg: tokens.length ? Math.round(tokens.reduce((a, b) => a + b, 0) / tokens.length) : null,
+  latencyMsP50: ms[Math.floor(ms.length / 2)] ?? null,
+  latencyMsP95: ms[Math.min(ms.length - 1, Math.floor(ms.length * 0.95))] ?? null,
+}
+console.log(JSON.stringify(report, null, 1))
+const ok = s.fieldAccuracy >= THRESHOLDS.onepassFieldAccuracy && s.inventedClaims <= THRESHOLDS.onepassInventedClaims && s.themeMacroF1 >= THRESHOLDS.themeMacroF1
+if (!ok) {
+  console.error('Below threshold:', JSON.stringify(THRESHOLDS))
+  process.exit(1)
+}

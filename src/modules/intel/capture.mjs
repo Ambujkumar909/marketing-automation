@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { system, tenant } from '../../db.mjs'
 import { audit } from '../audit.mjs'
 import { fetchImage as defaultFetch, FetchRefused } from './fetch.mjs'
+import { enqueue } from '../../jobs.mjs'
 
 const MAX_FILES = 4
 const VIDEO = new Set(['VIDEO', 'REELS', 'REEL', 'GIFV'])
@@ -80,6 +81,8 @@ export async function processCapture(sql, job, deps) {
           sha256 = excluded.sha256, expires_at = excluded.expires_at`
     }
     await tx`update media set capture_level = ${captureLevel(stored)}, captured_at = now() where id = ${m.id}`
+    // Analysis follows capture, with or without files (the caption alone still says a lot).
+    await enqueue(tx, job.org_id, 'understand', m.id)
   })
   return { planned: plan.length, stored: stored.length, refused }
 }

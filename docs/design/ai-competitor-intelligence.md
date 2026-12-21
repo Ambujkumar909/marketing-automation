@@ -59,7 +59,7 @@ Official API only. Instagram's terms bar "collecting information you aren't supp
 
 ## 5. One-pass analysis (the only per-post model call)
 
-Each post is analysed once, by Haiku 5.5, with its image or cover (resized to at most 768 px on the long side) and caption, into a fixed JSON schema. The record is never regenerated unless the schema version changes.
+Each post is analysed once, by Haiku 5.5, with its image or cover (shrunk to at most 768 px on the long side by the local ML service when it runs; otherwise sent as received, about 1,900 tokens for a 1080 px post) and caption, into a fixed JSON schema. The record is never regenerated unless the schema version changes.
 
 Computed in code first, so the model is not asked (zero tokens): posting time and weekday in the workspace's zone, hashtags and mentions, caption length, emoji count, first line, links, format and product type, engagement relative to the account's median at the same post age, cadence shifts per account (posts a week, 4-week vs 12-week), share of formats.
 
@@ -175,8 +175,8 @@ Prices: Haiku 5.5 $0.10 / $0.50 and Sonnet 5.5 $2 / $10 per million input / outp
 | Phase | Builds | Status |
 | --- | --- | --- |
 | 1 | Schema with RLS, capture of file links, guarded fetch, job queue, retention, pgvector upgrade path | Built and tested |
-| 2 | One-pass analysis, deletion after analysis, computed fields, embedding service, hybrid retrieval, eval harness with golden sets and token budgets | Next |
-| 3 | Move alerts, gap map, categories, 3D view | |
+| 2 | One-pass analysis, deletion after analysis, computed fields, embedding service, hybrid retrieval, eval harness with golden sets and token budgets | Built and tested with a stand-in model; live model eval waits for an API key |
+| 3 | Move alerts, gap map, categories, 3D view | Next |
 | 4 | Automation policies, comment replies, calendar publishing, DM switch, circuit breaker | |
 | 5 | Hook lab, festival calendar | |
 

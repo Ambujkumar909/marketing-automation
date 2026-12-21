@@ -1,10 +1,38 @@
 // HTTP routes for captured competitor intelligence (phase 1: captured posts, files, retention
 // settings). Every query runs inside the workspace's row-level-security context.
-import { bad, notFound, v } from '../../http.mjs'
+import { AppError, bad, notFound, v } from '../../http.mjs'
+import { search, ask, parseFilters } from './retrieve.mjs'
+import { embedderFrom } from './embed.mjs'
+import { complete } from '../ai.mjs'
+import { config } from '../../config.mjs'
 
 const LEVELS = ['none', 'thumbnail', 'image', 'frames']
 
-export function routes(app) {
+export function routes(app, { sql }) {
+  const embedder = () => embedderFrom(config.ml)
+
+  // Hybrid search over analysed posts (no model call).
+  app.route('GET', '/api/v1/intel/search', { perm: 'analytics.view' }, async (ctx) => {
+    const q = String(ctx.query.get('q') || '').slice(0, 300)
+    const k = Math.min(25, Math.max(1, Number(ctx.query.get('k')) || 8))
+    const filters = parseFilters(ctx.query)
+    const rows = await ctx.tx((tx) => search(tx, { q, filters, k }, embedder()))
+    return rows.map(({ computed, ...r }) => ({ ...r, engagement: computed?.engagement ?? null }))
+  })
+
+  // A grounded answer with citations to the posts it rests on.
+  app.route('POST', '/api/v1/intel/ask', { perm: 'ai.use', limit: ['ai', 12, 60_000] }, async (ctx) => {
+    const question = v.str(ctx.body, 'question', { max: 500, label: 'Question' })
+    const deep = v.bool(ctx.body, 'deep', { optional: true }) ?? false
+    const filters = parseFilters(ctx.body.filters && typeof ctx.body.filters === 'object' ? ctx.body.filters : {})
+    try {
+      return await ask(ctx.tx, { question, filters, deep }, { embedder: embedder(), call: (opts) => complete(sql, ctx.org.id, opts) })
+    } catch (e) {
+      if (e.ungrounded) throw new AppError(502, 'ungrounded', e.message)
+      throw e
+    }
+  })
+
   app.route('GET', '/api/v1/intel/posts', { perm: 'analytics.view' }, async (ctx) => {
     const limit = Math.min(100, Math.max(1, Number(ctx.query.get('limit')) || 50))
     const offset = Math.max(0, Number(ctx.query.get('offset')) || 0)

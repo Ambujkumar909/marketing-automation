@@ -37,10 +37,10 @@ export const config = {
     fast: env.AI_MODEL_FAST || 'claude-haiku-5-5',
     smart: env.AI_MODEL_SMART || 'claude-sonnet-5-5',
   },
-  // Embeddings for competitor intelligence. 'sidecar' calls the ml/ service at ML_URL; 'hash' gives
-  // deterministic stand-in vectors for development and tests; 'off' stores none.
+  // Text embeddings for competitor intelligence: set ML_URL to the ml/ service and they are on;
+  // without it, search uses full text alone. EMBEDDER=hash gives meaningless stand-in vectors (tests).
   ml: {
-    backend: ['sidecar', 'hash', 'off'].includes(env.EMBEDDER) ? env.EMBEDDER : env.NODE_ENV === 'production' ? 'off' : 'hash',
+    backend: ['sidecar', 'hash', 'off'].includes(env.EMBEDDER) ? env.EMBEDDER : env.ML_URL ? 'sidecar' : 'off',
     url: env.ML_URL || null,
   },
   workers: env.WORKERS !== 'off',

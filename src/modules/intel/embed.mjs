@@ -57,9 +57,11 @@ function hashVector(input, dims, salt) {
   return normalize(out)
 }
 
+// kind: 'passage' for stored records, 'query' for searches (e5 models expect the prefix).
 const hash = {
   name: 'hash',
-  async text(text) {
+  async text(text, { kind = 'passage' } = {}) {
+    void kind
     return { vec: hashVector(Buffer.from(String(text)), SPACES.text.dims, 'text'), model: 'hash-' + SPACES.text.dims }
   },
 }
@@ -74,9 +76,23 @@ function sidecar(baseUrl, timeoutMs = 60_000) {
       throw new Error('embedding service returned a malformed vector')
     return { vec: normalize(data.vector), model: String(data.model || space.model).slice(0, 120) }
   }
+  // Shrinks an image to at most 768 px on the long side before analysis: about 60% fewer
+  // image tokens for a 1080 px post. Falls back to the original if the service fails.
+  const resize = async (file) => {
+    try {
+      const res = await fetch(new URL('/resize?max=768', baseUrl), { method: 'POST', body: file.bytes, headers: { 'Content-Type': file.mime }, signal: AbortSignal.timeout(15_000) })
+      if (!res.ok) return { mime: file.mime, bytes: file.bytes }
+      const bytes = Buffer.from(await res.arrayBuffer())
+      return bytes.length && bytes[0] === 0xff && bytes[1] === 0xd8 ? { mime: 'image/jpeg', bytes } : { mime: file.mime, bytes: file.bytes }
+    } catch {
+      return { mime: file.mime, bytes: file.bytes }
+    }
+  }
   return {
     name: 'sidecar',
-    text: (text) => call('/embed/text', JSON.stringify({ text: String(text).slice(0, 8000) }), 'application/json'),
+    resize,
+    text: (text, { kind = 'passage' } = {}) =>
+      call('/embed/text', JSON.stringify({ text: String(text).slice(0, 8000), kind: kind === 'query' ? 'query' : 'passage' }), 'application/json'),
   }
 }
 

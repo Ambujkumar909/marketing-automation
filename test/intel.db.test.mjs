@@ -79,19 +79,21 @@ describe('sync records capture fields and queues capture once', () => {
     const c1 = await media(orgA, 'c1')
     assert.equal(c1.children.length, 2)
   })
-  test('one capture job per post with files; none for text posts', async () => {
+  test('one capture job per post with files; text posts go straight to analysis', async () => {
     const js = await jobsFor(orgA)
-    assert.equal(js.length, 3)
-    assert.ok(js.every((j) => j.kind === 'capture' && j.status === 'pending'))
+    const caps = js.filter((j) => j.kind === 'capture')
+    assert.equal(caps.length, 3)
+    assert.ok(caps.every((j) => j.status === 'pending'))
     const t1 = await media(orgA, 't1')
-    assert.ok(!js.some((j) => j.ref_id === t1.id))
+    assert.ok(!caps.some((j) => j.ref_id === t1.id))
+    assert.deepEqual(js.filter((j) => j.ref_id === t1.id).map((j) => j.kind), ['understand'])
   })
   test('a second sync refreshes expiring links without duplicating jobs', async () => {
     currentPosts = rivalPosts().map((p) => (p.externalId === 'p1' ? { ...p, mediaUrl: 'https://cdn.bsky.app/img/p1-fresh' } : p))
     await env.superDb`update competitors set last_synced_at = null`
     assert.equal((await a.post('/api/v1/sync')).status, 200)
     assert.equal((await media(orgA, 'p1')).media_url, 'https://cdn.bsky.app/img/p1-fresh')
-    assert.equal((await jobsFor(orgA)).length, 3)
+    assert.equal((await jobsFor(orgA)).length, 4)
     currentPosts = rivalPosts()
   })
   test('recordProfile tolerates junk media fields from a platform', async () => {
@@ -105,7 +107,7 @@ describe('sync records capture fields and queues capture once', () => {
     const j = await media(orgA, 'junk')
     assert.deepEqual(j.children, [])
     assert.equal(j.media_url, null)
-    assert.ok(!(await jobsFor(orgA)).some((x) => x.ref_id === j.id), 'no files, no job')
+    assert.ok(!(await jobsFor(orgA)).some((x) => x.ref_id === j.id && x.kind === 'capture'), 'no files, no capture job')
   })
 })
 
@@ -177,14 +179,14 @@ describe('job queue', () => {
       for (let i = 0; i < 40; i++) {
         const ref = crypto.randomUUID()
         refs.push(ref)
-        await jobs.enqueue(tx, orgB, 'understand', ref)
+        await jobs.enqueue(tx, orgB, 'embed', ref)
       }
     })
-    const claims = await Promise.all(Array.from({ length: 8 }, () => jobs.claim(env.sql, ['understand'], 7)))
+    const claims = await Promise.all(Array.from({ length: 8 }, () => jobs.claim(env.sql, ['embed'], 7)))
     const ids = claims.flat().map((j) => j.id)
     assert.equal(ids.length, new Set(ids).size, 'no job claimed twice')
     assert.ok(ids.length <= 40)
-    const rest = await jobs.claim(env.sql, ['understand'], 100)
+    const rest = await jobs.claim(env.sql, ['embed'], 100)
     assert.equal(ids.length + rest.length, 40)
     assert.ok(k)
   })

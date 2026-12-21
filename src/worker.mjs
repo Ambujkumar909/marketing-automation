@@ -12,6 +12,10 @@ import { runBrief } from './modules/ai.mjs'
 import { aiAvailable } from './modules/ai.mjs'
 import { enqueue, drain } from './jobs.mjs'
 import { processCapture, purgeExpired } from './modules/intel/capture.mjs'
+import { processUnderstand } from './modules/intel/understand.mjs'
+import { embedderFrom } from './modules/intel/embed.mjs'
+import { complete } from './modules/ai.mjs'
+import { config } from './config.mjs'
 
 const hasFiles = (p) => Boolean(p.mediaUrl || p.thumbnailUrl || p.children?.some?.((c) => c?.mediaUrl || c?.thumbnailUrl))
 
@@ -58,6 +62,7 @@ export async function recordProfile(tx, orgId, kind, accountId, platform, profil
         children = excluded.children
       returning id, likes, comments, shares, saves, reach, views, capture_level`
     if (m.capture_level === 'none' && hasFiles(p)) await enqueue(tx, orgId, 'capture', m.id)
+    else if (m.capture_level === 'none' && String(p.caption || '').trim()) await enqueue(tx, orgId, 'understand', m.id)
     const [last] = await tx`select likes, comments, shares, saves, reach, views from media_metrics where media_id = ${m.id} order by observed_at desc limit 1`
     const same = last && ['likes', 'comments', 'shares', 'saves', 'reach', 'views'].every((k) => last[k] === m[k])
     if (!same) await tx`insert into media_metrics ${tx({ media_id: m.id, org_id: orgId, likes: m.likes, comments: m.comments, shares: m.shares, saves: m.saves, reach: m.reach, views: m.views })}`
@@ -344,8 +349,16 @@ export function startWorker(sql) {
       }
     }),
     loop('tokens', 3600_000, () => checkTokens(sql)),
-    // Competitor intelligence pipeline: capture now; understanding and categories join in later phases.
-    loop('intel', 10_000, () => drain(sql, { capture: (s, j) => processCapture(s, j) })),
+    // Competitor intelligence: capture files, then one-pass analysis (which deletes the files after).
+    loop('intel', 10_000, () => {
+      const embedder = embedderFrom(config.ml)
+      const handlers = { capture: (s, j) => processCapture(s, j) }
+      // Analysis waits in the queue until an API key is configured, instead of failing.
+      if (aiAvailable())
+        handlers.understand = (s, j) =>
+          processUnderstand(s, j, { call: (opts) => complete(s, j.org_id, opts), embedder, resize: embedder.resize })
+      return drain(sql, handlers)
+    }),
     loop('retention', 3600_000, () => purgeExpired(sql)),
     loop('cleanup', 3600_000, () =>
       system(sql, async (tx) => {

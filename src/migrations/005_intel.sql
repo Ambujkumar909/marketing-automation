@@ -44,15 +44,31 @@ create table media_assets (
 create index on media_assets (expires_at);
 create index on media_assets (org_id, media_id);
 
+-- The one-pass analysis record: computed fields (zero tokens) and model fields, kept after the
+-- raw files are gone. search_text is the compact text that full-text search and embeddings use.
 create table media_understanding (
   media_id uuid primary key references media on delete cascade,
   org_id uuid not null references orgs on delete cascade,
   summary text not null default '',
   fields jsonb not null default '{}',
+  computed jsonb not null default '{}',
+  search_text text not null default '',
+  search tsvector generated always as (to_tsvector('simple', search_text)) stored,
+  confidence real not null default 0 check (confidence between 0 and 1),
   model text not null,
   prompt_version text not null,
+  input_tokens int not null default 0,
+  output_tokens int not null default 0,
+  attempts int not null default 1,
   created_at timestamptz not null default now()
 );
+create index media_understanding_search on media_understanding using gin (search);
+create index on media_understanding (org_id, created_at desc);
+
+-- Prompt-cache accounting, so token budgets can be checked against real use.
+alter table ai_usage
+  add column cache_read_tokens int not null default 0,
+  add column cache_write_tokens int not null default 0;
 
 -- One text vector per post: an embedding of its compact structured summary, used for hybrid
 -- retrieval and clustering. Images are not embedded: the one-pass analysis already describes them.
@@ -105,7 +121,7 @@ create index on media_categories (org_id, category_id);
 create table jobs (
   id bigint generated always as identity primary key,
   org_id uuid not null references orgs on delete cascade,
-  kind text not null check (kind in ('capture','understand','categorise')),
+  kind text not null check (kind in ('capture','understand','categorise','embed')),
   ref_id uuid not null,
   status text not null default 'pending' check (status in ('pending','running','done','dead')),
   run_after timestamptz not null default now(),
