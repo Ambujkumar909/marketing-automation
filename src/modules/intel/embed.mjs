@@ -76,11 +76,11 @@ function sidecar(baseUrl, timeoutMs = 60_000) {
       throw new Error('embedding service returned a malformed vector')
     return { vec: normalize(data.vector), model: String(data.model || space.model).slice(0, 120) }
   }
-  // Shrinks an image to at most 768 px on the long side before analysis: about 60% fewer
+  // Shrinks an image to at most `max` px (504 in the lean set-up, 768 in the full one) on the long side before analysis: about 60% fewer
   // image tokens for a 1080 px post. Falls back to the original if the service fails.
-  const resize = async (file) => {
+  const resize = async (file, max = 768) => {
     try {
-      const res = await fetch(new URL('/resize?max=768', baseUrl), { method: 'POST', body: file.bytes, headers: { 'Content-Type': file.mime }, signal: AbortSignal.timeout(15_000) })
+      const res = await fetch(new URL(`/resize?max=${Math.min(1568, Math.max(64, Math.round(max)))}`, baseUrl), { method: 'POST', body: file.bytes, headers: { 'Content-Type': file.mime }, signal: AbortSignal.timeout(15_000) })
       if (!res.ok) return { mime: file.mime, bytes: file.bytes }
       const bytes = Buffer.from(await res.arrayBuffer())
       return bytes.length && bytes[0] === 0xff && bytes[1] === 0xd8 ? { mime: 'image/jpeg', bytes } : { mime: file.mime, bytes: file.bytes }

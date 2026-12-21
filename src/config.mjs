@@ -39,6 +39,8 @@ export const config = {
   },
   // Text embeddings for competitor intelligence: set ML_URL to the ml/ service and they are on;
   // without it, search uses full text alone. EMBEDDER=hash gives meaningless stand-in vectors (tests).
+  // Post analysis set-up: "lean" (default) or "full". See MODES in src/modules/intel/understand.mjs.
+  intel: { analysis: env.INTEL_ANALYSIS === 'full' ? 'full' : 'lean' },
   ml: {
     backend: ['sidecar', 'hash', 'off'].includes(env.EMBEDDER) ? env.EMBEDDER : env.ML_URL ? 'sidecar' : 'off',
     url: env.ML_URL || null,

@@ -12,7 +12,7 @@ import { runBrief } from './modules/ai.mjs'
 import { aiAvailable } from './modules/ai.mjs'
 import { enqueue, drain } from './jobs.mjs'
 import { processCapture, purgeExpired } from './modules/intel/capture.mjs'
-import { processUnderstand } from './modules/intel/understand.mjs'
+import { processUnderstand, modeOf } from './modules/intel/understand.mjs'
 import { embedderFrom } from './modules/intel/embed.mjs'
 import { scanAlerts } from './modules/intel/alerts.mjs'
 import { discoverCategories } from './modules/intel/discover.mjs'
@@ -435,7 +435,7 @@ export function startWorker(sql) {
       // Analysis waits in the queue until an API key is configured, instead of failing.
       if (aiAvailable())
         handlers.understand = (s, j) =>
-          processUnderstand(s, j, { call: (opts) => complete(s, j.org_id, opts), embedder, resize: embedder.resize })
+          processUnderstand(s, j, { call: (opts) => complete(s, j.org_id, opts), embedder, resize: embedder.resize, mode: modeOf(config.intel.analysis) })
       return drain(sql, handlers)
     }),
     loop('retention', 3600_000, () => purgeExpired(sql)),

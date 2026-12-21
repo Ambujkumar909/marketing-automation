@@ -42,9 +42,11 @@ const { breakout } = await import('../src/modules/intel/alerts.mjs')
 }
 
 const live = process.argv.includes('--live')
+// --full scores the original set-up; the default is the lean one production now runs.
+const mode = process.argv.includes('--full') ? U.MODES.full : U.MODES.lean
 const record = process.argv.includes('--record')
 const gold = JSON.parse(readFileSync(new URL('../test/evals/onepass.json', import.meta.url)))
-const recordedPath = new URL('../test/evals/recorded/onepass.json', import.meta.url)
+const recordedPath = new URL(`../test/evals/recorded/onepass${mode === U.MODES.full ? '-full' : ''}.json`, import.meta.url)
 const taxonomy = U.STARTER_THEMES.map(([slug, label, definition]) => ({ slug, label, definition }))
 
 async function liveCall(opts) {
@@ -68,7 +70,7 @@ if (live) {
   for (const c of gold.cases) {
     const t0 = performance.now()
     try {
-      const r = await U.analyse({ caption: c.caption, images: [], taxonomy }, liveCall)
+      const r = await U.analyse({ caption: c.caption, images: [], taxonomy, mode }, liveCall)
       cases.push({ ...c, record: r.record, model: r.model, usage: r.usage, attempts: r.attempts.length, ms: Math.round(performance.now() - t0) })
     } catch (e) {
       cases.push({ ...c, record: null, error: e.message, ms: Math.round(performance.now() - t0) })
