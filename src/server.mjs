@@ -12,6 +12,7 @@ import * as analytics from './modules/analytics.mjs'
 import * as ai from './modules/ai.mjs'
 import * as inbox from './modules/inbox.mjs'
 import { startWorker, syncOrg } from './worker.mjs'
+import { verifyMail } from './mailer.mjs'
 
 export async function build(sql) {
   await migrate(sql)
@@ -53,6 +54,7 @@ if (import.meta.main) {
   const app = await build(sql)
   const server = createServer({ requestTimeout: 120_000, headersTimeout: 15_000, keepAliveTimeout: 65_000 }, app.handle)
   const stopWorker = config.workers ? startWorker(sql) : async () => {}
+  verifyMail()
   server.listen(config.port, config.host, () => console.log(JSON.stringify({ level: 'info', msg: 'Relay listening', port: config.port, origin: config.origin })))
   const shutdown = async () => {
     console.log(JSON.stringify({ level: 'info', msg: 'Shutting down' }))
