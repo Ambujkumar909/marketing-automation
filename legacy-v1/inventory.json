@@ -1,0 +1,72 @@
+{
+  "marketmenow": {
+    "revision": "538bdd047ac648e2869450dc3e7766318288ef68",
+    "tracked": 770,
+    "scanned": 329,
+    "tests": 64,
+    "matchingFiles": {
+      "publishing": 82,
+      "inbox": 16,
+      "analysis": 36,
+      "creation": 60,
+      "automation": 75,
+      "campaigns": 32
+    }
+  },
+  "postiz-app": {
+    "revision": "ed3eeb6df2054dbc9697b2a525967553b471f31b",
+    "tracked": 1109,
+    "scanned": 872,
+    "tests": 0,
+    "matchingFiles": {
+      "publishing": 145,
+      "inbox": 18,
+      "analysis": 71,
+      "creation": 30,
+      "automation": 108,
+      "campaigns": 17
+    }
+  },
+  "postmill-app": {
+    "revision": "28dbf3bccfe7448d74ab8904d038b664fdd67379",
+    "tracked": 6420,
+    "scanned": 5683,
+    "tests": 2179,
+    "matchingFiles": {
+      "publishing": 596,
+      "inbox": 189,
+      "analysis": 505,
+      "creation": 258,
+      "automation": 109,
+      "campaigns": 541
+    }
+  },
+  "social-competitor-report": {
+    "revision": "f67ffb280fb58ea9d157d192f2e747ed5fa8ef53",
+    "tracked": 85,
+    "scanned": 56,
+    "tests": 20,
+    "matchingFiles": {
+      "publishing": 15,
+      "inbox": 0,
+      "analysis": 25,
+      "creation": 16,
+      "automation": 2,
+      "campaigns": 2
+    }
+  },
+  "viral-analyzer": {
+    "revision": "a4a076a3ca461408e11493d72208b5d1c40524b2",
+    "tracked": 33,
+    "scanned": 18,
+    "tests": 9,
+    "matchingFiles": {
+      "publishing": 0,
+      "inbox": 0,
+      "analysis": 6,
+      "creation": 9,
+      "automation": 0,
+      "campaigns": 0
+    }
+  }
+}

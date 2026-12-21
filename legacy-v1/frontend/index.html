@@ -1,0 +1,699 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="icon" href="data:," /><title>Relay • Marketing studio</title>
+  <style>
+    @font-face {
+      font-family: Manrope;
+      src: url(/manrope.woff2);
+      font-weight: 200 800;
+      font-display: swap;
+    }
+    * {
+      box-sizing: border-box;
+      scrollbar-color: #c3c3d2 transparent;
+    }
+    :root {
+      --violet: #6144da;
+      --ink: #202232;
+      --gray: #65687b;
+      --edge: #e6e6ee;
+      --wash: #efecff;
+    }
+    body {
+      margin: 0;
+      background: #f7f8fc;
+      color: var(--ink);
+      font:
+        500 14px/1.55 Manrope,
+        system-ui,
+        sans-serif;
+      font-variant-numeric: tabular-nums;
+    }
+    ::selection {
+      background: #dcd5ff;
+    }
+    :focus-visible {
+      outline: 3px solid #9583f8;
+      outline-offset: 2px;
+    }
+    .ico {
+      width: 19px;
+      height: 19px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex: none;
+    }
+    aside {
+      background: white;
+      position: fixed;
+      inset: 0 auto 0 0;
+      width: 222px;
+      border-right: 1px solid var(--edge);
+      padding: 0 16px;
+      overflow: auto;
+      z-index: 3;
+    }
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      height: 80px;
+      font-size: 25px;
+      font-weight: 800;
+      letter-spacing: -1px;
+      padding-left: 12px;
+    }
+    .logo svg {
+      color: var(--violet);
+      width: 33px;
+    }
+    button,
+    input,
+    textarea,
+    select {
+      color: inherit;
+      background: white;
+      border: 1px solid #dddde7;
+      border-radius: 9px;
+      font: inherit;
+      padding: 10px 13px;
+      max-width: 100%;
+      caret-color: var(--violet);
+    }
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 750;
+      transition:
+        background 0.15s,
+        color 0.15s;
+    }
+    button:hover,
+    .active {
+      background: var(--wash);
+      color: var(--violet);
+    }
+    button:active {
+      transform: translateY(1px);
+    }
+    button:disabled,
+    .busy button.primary {
+      opacity: 0.6;
+      cursor: progress;
+    }
+    .busy:before {
+      content: '';
+      position: fixed;
+      z-index: 8;
+      inset: 0 0 auto;
+      height: 3px;
+      background: var(--violet);
+    }
+    nav {
+      margin-top: 15px;
+    }
+    nav button {
+      justify-content: flex-start;
+      width: 100%;
+      color: #565970;
+      border: 0;
+      font-size: 14px;
+      gap: 13px;
+      margin-bottom: 4px;
+      padding: 12px;
+    }
+    nav button:nth-child(6),
+    nav button:nth-child(10) {
+      margin-top: 22px;
+    }
+    nav .tag {
+      margin-left: auto;
+      background: var(--violet);
+      color: white;
+      padding: 1px 7px;
+    }
+    main {
+      margin-left: 222px;
+    }
+    header,
+    .row,
+    .end,
+    .item,
+    .tabs {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header,
+    .row {
+      justify-content: space-between;
+    }
+    header {
+      height: 80px;
+      padding: 0 3.2vw;
+      background: white;
+      border-bottom: 1px solid var(--edge);
+    }
+    .avatar,
+    .tile {
+      display: inline-grid;
+      place-items: center;
+      background: var(--wash);
+      color: var(--violet);
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      flex-shrink: 0;
+    }
+    .avatar {
+      border-radius: 50%;
+      background: #2d2939;
+      color: white;
+      font-weight: 800;
+    }
+    .content {
+      max-width: 1540px;
+      margin: auto;
+      padding: 27px 3.2vw;
+    }
+    h1,
+    h2 {
+      margin: 0;
+      line-height: 1.3;
+      letter-spacing: -0.035em;
+    }
+    h1 {
+      font-size: 30px;
+    }
+    h2 {
+      font-size: 18px;
+    }
+    #view {
+      margin-top: 22px;
+    }
+    .tag {
+      font-size: 12px;
+      font-weight: 700;
+      background: #f2f3f8;
+      color: #55596d;
+      padding: 4px 9px;
+      border-radius: 7px;
+      white-space: nowrap;
+    }
+    .green {
+      background: #def8ee;
+      color: #13664b;
+    }
+    .demo {
+      background: #fff1da;
+      color: #82500e;
+    }
+    .primary {
+      color: white;
+      background: var(--violet);
+      border-color: transparent;
+      padding-inline: 17px;
+    }
+    .primary:hover {
+      background: #4c32ba;
+      color: white;
+    }
+    .link,
+    a {
+      color: #583dcd;
+      background: none;
+      border-color: transparent;
+      text-underline-offset: 4px;
+    }
+    .link {
+      padding: 7px;
+    }
+    .link svg {
+      width: 16px;
+    }
+    .wide {
+      width: 100%;
+      margin-top: 10px;
+      color: var(--violet);
+    }
+    article,
+    dialog,
+    .stats button {
+      background: white;
+      border: 1px solid var(--edge);
+      border-radius: 16px;
+      padding: 22px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    article,
+    section,
+    .stats {
+      margin-bottom: 20px;
+    }
+    section,
+    .stats,
+    .pair {
+      display: grid;
+      gap: 20px;
+      grid-template-columns: 1.6fr 1fr;
+    }
+    section article {
+      margin-bottom: 0;
+    }
+    .stats {
+      grid-template-columns: repeat(4, 1fr);
+      gap: 16px;
+    }
+    .stats button {
+      display: block;
+      text-align: left;
+      color: var(--gray);
+      padding: 18px 20px;
+    }
+    .stats button:hover {
+      border-color: #bdb0fe;
+    }
+    .stats .tile {
+      vertical-align: middle;
+      margin-right: 10px;
+    }
+    .stats button:nth-child(2) .tile {
+      background: #fff0f3;
+      color: #c43563;
+    }
+    .stats button:nth-child(3) .tile {
+      background: #e3f8f3;
+      color: #11796a;
+    }
+    .stats button:nth-child(4) .tile {
+      background: #fff1de;
+      color: #ae6212;
+    }
+    .stats strong {
+      display: block;
+      font-size: 30px;
+      letter-spacing: -1px;
+      color: var(--ink);
+      margin-top: 8px;
+      line-height: 1.25;
+    }
+    .item {
+      padding: 16px 0;
+      border-bottom: 1px solid #efeff6;
+    }
+    .item:last-child {
+      border: none;
+    }
+    .grow {
+      flex: 1;
+      min-width: 100px;
+      white-space: pre-line;
+    }
+    small,
+    p {
+      color: var(--gray);
+      display: block;
+    }
+    small {
+      font-size: 13px;
+      margin-top: 3px;
+    }
+    .plot {
+      width: 100%;
+      margin-top: 25px;
+    }
+    .plot text {
+      font: 500 13px Manrope;
+      fill: #696b81;
+    }
+    .plot circle:hover {
+      r: 7;
+      fill: #6144da;
+    }
+    select {
+      font-size: 13px;
+    }
+    form {
+      margin-top: 16px;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    input:not([type='checkbox']),
+    textarea,
+    label select {
+      width: 100%;
+      margin: 5px 0 16px;
+      font-weight: 500;
+      font-size: 14px;
+    }
+    textarea {
+      min-height: 105px;
+      resize: vertical;
+    }
+    .pair {
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .end {
+      justify-content: flex-end;
+      margin-top: 12px;
+    }
+    dialog {
+      width: min(94%, 530px);
+      margin: auto;
+      color: inherit;
+      max-height: 92dvh;
+    }
+    dialog::backdrop {
+      background: #17142b66;
+    }
+    dialog .end {
+      position: sticky;
+      bottom: -22px;
+      background: white;
+      padding: 14px 0;
+    }
+    details {
+      margin: 16px 0;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 700;
+    }
+    #toast:not(:empty) {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #252333;
+      color: white;
+      padding: 14px 20px;
+      border-radius: 10px;
+      z-index: 6;
+    }
+    #problem {
+      color: #ae243c;
+    }
+    .mobile {
+      display: none;
+    }
+    .empty {
+      padding: 20px 0;
+    }
+    @media (max-width: 1160px) {
+      aside {
+        width: 190px;
+        padding: 0 8px;
+      }
+      main {
+        margin-left: 190px;
+      }
+      .stats button {
+        padding: 13px;
+      }
+      .stats .tile {
+        display: flex;
+        margin-bottom: 6px;
+      }
+      section {
+        grid-template-columns: 1.3fr 1fr;
+      }
+      article {
+        padding: 16px;
+      }
+    }
+    @media (max-width: 920px) {
+      aside {
+        display: none;
+        top: 68px;
+        width: 230px;
+      }
+      aside.show {
+        display: block;
+      }
+      .mobile {
+        display: inline-flex;
+      }
+      .desktop,
+      .logo {
+        display: none;
+      }
+      main {
+        margin: 0;
+      }
+      header {
+        position: sticky;
+        top: 0;
+        z-index: 4;
+        height: 68px;
+        padding: 0 14px;
+      }
+      .content {
+        padding: 20px 15px;
+      }
+      section {
+        grid-template-columns: 1fr;
+      }
+      .stats .tile {
+        display: inline-grid;
+      }
+      .stats {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 10px;
+      }
+      .row,
+      .item,
+      .tabs {
+        gap: 7px;
+      }
+      button {
+        min-height: 42px;
+      }
+      .grow {
+        min-width: 155px;
+      }
+      input:not([type='checkbox']),
+      textarea,
+      label select {
+        font-size: 16px;
+      }
+    }
+    @media (max-width: 550px) {
+      header .avatar,
+      header .row b {
+        display: none;
+      }
+      h1 {
+        font-size: 24px;
+      }
+      .stats button {
+        font-size: 12px;
+        padding: 12px;
+      }
+      .stats strong {
+        font-size: 25px;
+      }
+      .stats .tile {
+        margin-right: 5px;
+        height: 27px;
+        width: 27px;
+      }
+      .tile .ico {
+        width: 16px;
+      }
+      .stats {
+        margin-bottom: 12px;
+      }
+      section {
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+      .plot text {
+        font-size: 17px;
+      }
+      .tabs {
+        gap: 0;
+      }
+      .tabs button {
+        font-size: 12px;
+        padding: 6px;
+      }
+      .pair {
+        grid-template-columns: 1fr;
+        gap: 0;
+      }
+      dialog {
+        padding: 16px;
+      }
+      dialog .end {
+        bottom: -16px;
+      }
+      .item .tag {
+        font-size: 11px;
+      }
+      header .primary {
+        padding: 8px 11px;
+      }
+      .content > .row {
+        gap: 4px;
+      }
+    }
+  </style>
+  <body>
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-layout-dashboard" viewBox="0 0 24 24">
+        <rect width="7" height="9" x="3" y="3" rx="1" />
+        <rect width="7" height="5" x="14" y="3" rx="1" />
+        <rect width="7" height="9" x="14" y="12" rx="1" />
+        <rect width="7" height="5" x="3" y="16" rx="1" />
+      </symbol>
+      <symbol id="i-calendar-days" viewBox="0 0 24 24">
+        <path d="M8 2v3" />
+        <path d="M16 2v3" />
+        <rect x="3" y="3" width="18" height="18" rx="2" />
+        <path d="M3 9h18" />
+        <path d="M8 13h.01" />
+        <path d="M12 13h.01" />
+        <path d="M16 13h.01" />
+        <path d="M8 17h.01" />
+        <path d="M12 17h.01" />
+        <path d="M16 17h.01" />
+      </symbol>
+      <symbol id="i-megaphone" viewBox="0 0 24 24">
+        <path
+          d="M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"
+        />
+        <path d="M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14" />
+        <path d="M8 6v8" />
+      </symbol>
+      <symbol id="i-images" viewBox="0 0 24 24">
+        <path d="m22 11-1.296-1.296a2.4 2.4 0 0 0-3.408 0L11 16" />
+        <path d="M4 8a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2" />
+        <circle cx="13" cy="7" r="1" fill="currentColor" />
+        <rect x="8" y="2" width="14" height="14" rx="2" />
+      </symbol>
+      <symbol id="i-inbox" viewBox="0 0 24 24">
+        <polyline points="22 12 16 12 14 15 10 15 8 12 2 12" />
+        <path
+          d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11"
+        />
+      </symbol>
+      <symbol id="i-users" viewBox="0 0 24 24">
+        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+        <path d="M16 3.128a4 4 0 0 1 0 7.744" />
+        <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+        <circle cx="9" cy="7" r="4" />
+      </symbol>
+      <symbol id="i-scan-search" viewBox="0 0 24 24">
+        <path d="M3 7V5a2 2 0 0 1 2-2h2" />
+        <path d="M17 3h2a2 2 0 0 1 2 2v2" />
+        <path d="M21 17v2a2 2 0 0 1-2 2h-2" />
+        <path d="M7 21H5a2 2 0 0 1-2-2v-2" />
+        <circle cx="12" cy="12" r="3" />
+        <path d="m16 16-1.9-1.9" />
+      </symbol>
+      <symbol id="i-chart-no-axes-combined" viewBox="0 0 24 24">
+        <path d="M12 16v5" />
+        <path d="M16 14.639V21" />
+        <path d="M20 10.656V21" />
+        <path
+          d="m22 3-8.646 8.646a.5.5 0 0 1-.708 0L9.354 8.354a.5.5 0 0 0-.707 0L2 15"
+        />
+        <path d="M4 18.463V21" />
+        <path d="M8 14.656V21" />
+      </symbol>
+      <symbol id="i-zap" viewBox="0 0 24 24">
+        <path
+          d="M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z"
+        />
+      </symbol>
+      <symbol id="i-settings-2" viewBox="0 0 24 24">
+        <path d="M14 17H5" />
+        <path d="M19 7h-9" />
+        <circle cx="17" cy="17" r="3" />
+        <circle cx="7" cy="7" r="3" />
+      </symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24">
+        <path
+          d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"
+        />
+        <path d="M20 2v4" />
+        <path d="M22 4h-4" />
+        <circle cx="4" cy="20" r="2" />
+      </symbol>
+      <symbol id="i-arrow-right" viewBox="0 0 24 24">
+        <path d="M5 12h14" />
+        <path d="m12 5 7 7-7 7" />
+      </symbol>
+      <symbol id="i-clapperboard" viewBox="0 0 24 24">
+        <path d="m12.296 3.464 3.02 3.956" />
+        <path
+          d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3z"
+        />
+        <path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+        <path d="m6.18 5.276 3.1 3.899" />
+      </symbol>
+      <symbol id="i-align-left" viewBox="0 0 24 24">
+        <path d="M21 5H3" />
+        <path d="M15 12H3" />
+        <path d="M17 19H3" />
+      </symbol>
+      <symbol id="i-image" viewBox="0 0 24 24">
+        <rect width="18" height="18" x="3" y="3" rx="2" ry="2" />
+        <circle cx="9" cy="9" r="2" />
+        <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" />
+      </symbol>
+      <symbol id="i-heart" viewBox="0 0 24 24">
+        <path
+          d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"
+        />
+      </symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24">
+        <path d="M5 12h14" />
+        <path d="M12 5v14" />
+      </symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24">
+        <path d="M4 5h16" />
+        <path d="M4 12h16" />
+        <path d="M4 19h16" />
+      </symbol>
+    </svg>
+    <aside>
+      <div class="logo">
+        <svg viewBox="0 0 36 36" fill="currentColor">
+          <path
+            d="M2 15 12 3h11L13 15zm0 17L26 3h8L10 32zm13 0 10-12h10L25 32z"
+          /></svg
+        >Relay
+      </div>
+      <nav aria-label="Workspace"></nav>
+    </aside>
+    <main>
+      <header></header>
+      <div class="content">
+        <div class="row">
+          <h1>Overview</h1>
+          <div id="actions"></div>
+        </div>
+        <div id="view">Loading workspace…</div>
+      </div>
+    </main>
+    <dialog></dialog>
+    <div role="status" id="toast"></div>
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

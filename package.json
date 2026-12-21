@@ -1,0 +1,17 @@
+{
+  "name": "relay",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test --test-concurrency=1 test/*.test.mjs",
+    "migrate-v1": "node scripts/migrate-v1.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "nodemailer": "^10.6.8",
+    "postgres": "^3.4.7"
+  }
+}

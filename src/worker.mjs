@@ -1,0 +1,272 @@
+// Background work: publishing due posts, syncing channels and competitors, inbox automation and
+// weekly AI briefs. Every claim uses FOR UPDATE SKIP LOCKED, so several replicas can run safely.
+import { system, tenant } from './db.mjs'
+import { decrypt } from './security.mjs'
+import { adapters } from './channels/index.mjs'
+import { ProviderError } from './channels/net.mjs'
+import { mediaFor } from './modules/channels.mjs'
+import { captureLead, sendReply } from './modules/inbox.mjs'
+import { audit } from './modules/audit.mjs'
+import { runBrief } from './modules/ai.mjs'
+import { aiAvailable } from './modules/ai.mjs'
+
+const log = (o) => console.log(JSON.stringify({ t: new Date().toISOString(), worker: true, ...o }))
+const SYNC_EVERY = '30 minutes'
+const COMPETITOR_EVERY = 6 * 3600_000
+
+// Record what we observed for one account; only store a new metrics row when numbers changed.
+export async function recordProfile(tx, orgId, kind, accountId, platform, profile, postIdByExternal = new Map()) {
+  const day = new Date().toISOString().slice(0, 10)
+  if (profile.followers != null)
+    await tx`insert into audience_daily ${tx({ org_id: orgId, account_kind: kind, account_id: accountId, day, followers: profile.followers })}
+      on conflict (org_id, account_kind, account_id, day) do update set followers = excluded.followers`
+  for (const p of profile.posts) {
+    if (!p.externalId || isNaN(p.publishedAt)) continue
+    const row = {
+      org_id: orgId,
+      account_kind: kind,
+      account_id: accountId,
+      platform,
+      external_id: String(p.externalId),
+      permalink: p.permalink || null,
+      caption: (p.caption || '').slice(0, 5000),
+      format: p.format || 'IMAGE',
+      published_at: p.publishedAt,
+      post_id: postIdByExternal.get(String(p.externalId)) || null,
+      likes: p.likes ?? null,
+      comments: p.comments ?? null,
+      shares: p.shares ?? null,
+      views: p.views ?? null,
+      observed_at: new Date(),
+    }
+    const [m] = await tx`insert into media ${tx(row)}
+      on conflict (org_id, platform, account_id, external_id) do update set caption = excluded.caption, permalink = excluded.permalink,
+        likes = coalesce(excluded.likes, media.likes), comments = coalesce(excluded.comments, media.comments),
+        shares = coalesce(excluded.shares, media.shares), views = coalesce(excluded.views, media.views),
+        post_id = coalesce(media.post_id, excluded.post_id), observed_at = excluded.observed_at
+      returning id, likes, comments, shares, saves, reach, views`
+    const [last] = await tx`select likes, comments, shares, saves, reach, views from media_metrics where media_id = ${m.id} order by observed_at desc limit 1`
+    const same = last && ['likes', 'comments', 'shares', 'saves', 'reach', 'views'].every((k) => last[k] === m[k])
+    if (!same) await tx`insert into media_metrics ${tx({ media_id: m.id, org_id: orgId, likes: m.likes, comments: m.comments, shares: m.shares, saves: m.saves, reach: m.reach, views: m.views })}`
+  }
+}
+
+async function syncChannel(sql, orgId, ch, paused) {
+  const a = adapters[ch.platform]
+  const creds = decrypt(ch.credentials)
+  try {
+    const profile = await a.profile(creds)
+    await tenant(sql, orgId, async (tx) => {
+      const ours = await tx`select id, external_id from posts where channel_id = ${ch.id} and external_id is not null`
+      await recordProfile(tx, orgId, 'channel', ch.id, ch.platform, profile, new Map(ours.map((p) => [p.external_id, p.id])))
+      await tx`update channels set followers = ${profile.followers ?? null}, last_synced_at = now(), status = 'active', last_error = null where id = ${ch.id}`
+    })
+    // Deeper metrics for recent posts only: older posts rarely change and cost API quota.
+    if (a.insights) {
+      const recent = await tenant(sql, orgId, (tx) => tx`select id, external_id from media where account_id = ${ch.id}
+        and published_at > now() - interval '30 days' order by published_at desc limit 12`)
+      for (const m of recent) {
+        try {
+          const x = await a.insights(creds, m.external_id)
+          await tenant(sql, orgId, async (tx) => {
+            await tx`update media set reach = coalesce(${x.reach ?? null}, reach), saves = coalesce(${x.saves ?? null}, saves),
+              shares = coalesce(${x.shares ?? null}, shares), views = coalesce(${x.views ?? null}, views),
+              likes = coalesce(${x.likes ?? null}, likes), comments = coalesce(${x.comments ?? null}, comments) where id = ${m.id}`
+            const [cur] = await tx`select likes, comments, shares, saves, reach, views from media where id = ${m.id}`
+            const [last] = await tx`select likes, comments, shares, saves, reach, views from media_metrics where media_id = ${m.id} order by observed_at desc limit 1`
+            if (!last || Object.keys(cur).some((k) => cur[k] !== last[k])) await tx`insert into media_metrics ${tx({ media_id: m.id, org_id: orgId, ...cur })}`
+          })
+        } catch (e) {
+          if (e instanceof ProviderError && e.auth) throw e
+        }
+      }
+    }
+    if (a.inbox) await syncInbox(sql, orgId, ch, a, creds, paused)
+  } catch (e) {
+    const message = e instanceof ProviderError ? e.message : 'Sync failed unexpectedly.'
+    if (!(e instanceof ProviderError)) log({ level: 'error', task: 'sync', channel: ch.id, error: e.message })
+    await tenant(sql, orgId, (tx) => tx`update channels set status = ${e.auth ? 'error' : ch.status}, last_error = ${message} where id = ${ch.id}`)
+  }
+}
+
+async function syncInbox(sql, orgId, ch, a, creds, paused) {
+  let incoming = []
+  try {
+    incoming = await a.inbox(creds)
+  } catch (e) {
+    if (!(e instanceof ProviderError)) throw e
+    return
+  }
+  const recentMedia = a.comments
+    ? await tenant(sql, orgId, (tx) => tx`select external_id from media where account_id = ${ch.id} order by published_at desc limit 5`)
+    : []
+  for (const m of recentMedia) {
+    try {
+      incoming.push(...(await a.comments(creds, m.external_id)).map((c) => ({ ...c, kind: 'comment' })))
+    } catch {}
+  }
+  await tenant(sql, orgId, async (tx) => {
+    const rules = await tx`select keyword, reply from rules where enabled order by created_at`
+    for (const x of incoming) {
+      const [m] = await tx`insert into messages ${tx({
+        org_id: orgId,
+        channel_id: ch.id,
+        kind: x.kind || 'dm',
+        external_id: String(x.externalId),
+        sender_id: x.senderId || null,
+        sender_name: String(x.senderName).slice(0, 120),
+        body: String(x.body).slice(0, 5000),
+        received_at: x.receivedAt,
+      })} on conflict (org_id, kind, external_id) do nothing returning *`
+      if (!m) continue
+      await captureLead(tx, orgId, m)
+      // Auto-reply only to fresh DMs, one per sender per day, when automation is running.
+      const rule = m.kind === 'dm' && rules.find((r) => m.body.toLowerCase().includes(r.keyword))
+      if (!rule || paused || Date.now() - m.received_at > 3600_000) continue
+      const [recent] = await tx`select 1 from messages where sender_id = ${m.sender_id} and reply_attempted and received_at > now() - interval '24 hours' limit 1`
+      if (recent) continue
+      try {
+        await sendReply(tx, m, rule.reply, null)
+        await audit(sql, { orgId, action: 'message.auto_replied', targetType: 'message', targetId: m.id, meta: { keyword: rule.keyword } })
+      } catch (e) {
+        log({ level: 'warn', task: 'auto_reply', error: e.message })
+      }
+    }
+  })
+}
+
+async function syncCompetitors(sql, orgId) {
+  const due = await tenant(sql, orgId, (tx) => tx`select * from competitors where last_synced_at is null or last_synced_at < ${new Date(Date.now() - COMPETITOR_EVERY)}`)
+  for (const k of due) {
+    const a = adapters[k.platform]
+    try {
+      let creds = {}
+      if (!a.publicCompetitors) {
+        const [ch] = await tenant(sql, orgId, (tx) => tx`select credentials from channels where platform = ${k.platform} and status = 'active' limit 1`)
+        if (!ch) throw new ProviderError(`Connect a ${a.label} channel to track this competitor.`)
+        creds = decrypt(ch.credentials)
+      }
+      const p = await a.profile(creds, k.handle)
+      await tenant(sql, orgId, async (tx) => {
+        await recordProfile(tx, orgId, 'competitor', k.id, k.platform, p)
+        await tx`update competitors set followers = ${p.followers ?? null}, display_name = ${p.name || null}, last_synced_at = now(), last_error = null where id = ${k.id}`
+      })
+    } catch (e) {
+      const message = e instanceof ProviderError ? e.message : 'Sync failed unexpectedly.'
+      await tenant(sql, orgId, (tx) => tx`update competitors set last_error = ${message}, last_synced_at = now() where id = ${k.id}`)
+    }
+  }
+}
+
+export async function syncOrg(sql, orgId) {
+  const [org] = await system(sql, (tx) => tx`select paused from orgs where id = ${orgId}`)
+  const channels = await tenant(sql, orgId, (tx) => tx`select * from channels where status <> 'disconnected'`)
+  for (const ch of channels) await syncChannel(sql, orgId, ch, org.paused)
+  await syncCompetitors(sql, orgId)
+}
+
+export async function publishOne(sql, post) {
+  const orgId = post.org_id
+  const result = await tenant(sql, orgId, async (tx) => {
+    const [ch] = await tx`select * from channels where id = ${post.channel_id}`
+    const [asset] = post.asset_id ? await tx`select id, title, kind, url, mime from assets where id = ${post.asset_id}` : []
+    return { ch, asset }
+  })
+  const a = adapters[result.ch.platform]
+  const checkpoint = (fields) => tenant(sql, orgId, (tx) => tx`update posts set ${tx(fields)} where id = ${post.id}`)
+  try {
+    const out = await a.publish(decrypt(result.ch.credentials), post, mediaFor(sql, result.asset), checkpoint)
+    await tenant(sql, orgId, async (tx) => {
+      await tx`update posts set status = 'published', published_at = now(), external_id = ${out.externalId}, permalink = ${out.permalink},
+        error = null, locked_until = null, version = version + 1, updated_at = now() where id = ${post.id}`
+      await tx`insert into media ${tx({
+        org_id: orgId,
+        account_kind: 'channel',
+        account_id: result.ch.id,
+        platform: result.ch.platform,
+        external_id: String(out.externalId),
+        permalink: out.permalink,
+        caption: post.caption,
+        format: result.asset ? result.asset.kind.toUpperCase() : 'TEXT',
+        published_at: new Date(),
+        post_id: post.id,
+      })} on conflict do nothing`
+    })
+    await audit(sql, { orgId, action: 'post.published', targetType: 'post', targetId: post.id, meta: { platform: result.ch.platform } })
+    log({ task: 'publish', post: post.id, ok: true })
+  } catch (e) {
+    const known = e instanceof ProviderError
+    const [cur] = await tenant(sql, orgId, (tx) => tx`select container_id from posts where id = ${post.id}`)
+    // Anything that may have reached the platform goes to review, never to an automatic retry.
+    const status = !known || e.uncertain || cur.container_id ? 'needs_review' : 'failed'
+    const message = known ? e.message : 'Publishing stopped unexpectedly. Check the platform before retrying.'
+    await tenant(sql, orgId, (tx) => tx`update posts set status = ${status}, error = ${message}, locked_until = null, version = version + 1, updated_at = now() where id = ${post.id}`)
+    if (e.auth) await tenant(sql, orgId, (tx) => tx`update channels set status = 'error', last_error = ${message} where id = ${post.channel_id}`)
+    await audit(sql, { orgId, action: 'post.publish_failed', targetType: 'post', targetId: post.id, meta: { status, error: message } })
+    log({ level: 'warn', task: 'publish', post: post.id, status, error: e.message })
+  }
+}
+
+export function startWorker(sql) {
+  let stopped = false
+  const running = new Set()
+  const loop = (name, ms, fn) => {
+    const tick = async () => {
+      if (stopped || running.has(name)) return
+      running.add(name)
+      try {
+        await fn()
+      } catch (e) {
+        log({ level: 'error', task: name, error: e.message })
+      } finally {
+        running.delete(name)
+      }
+    }
+    const t = setInterval(tick, ms)
+    setTimeout(tick, 1000)
+    return t
+  }
+
+  const timers = [
+    loop('publish', 5000, async () => {
+      // Posts left mid-publish by a crash cannot be confirmed: send them to review.
+      await system(sql, (tx) => tx`update posts set status = 'needs_review', error = 'Publishing was interrupted. Check the platform before retrying.'
+        where status = 'publishing' and locked_until < now()`)
+      const due = await system(sql, (tx) => tx`update posts set status = 'publishing', attempts = attempts + 1, locked_until = now() + interval '10 minutes'
+        where id in (select p.id from posts p join orgs o on o.id = p.org_id join channels c on c.id = p.channel_id
+          where p.status = 'scheduled' and p.scheduled_at <= now() and not o.paused and c.status = 'active'
+          order by p.scheduled_at limit 5 for update of p skip locked)
+        returning *`)
+      await Promise.all(due.map((p) => publishOne(sql, p)))
+    }),
+    loop('sync', 60_000, async () => {
+      const orgs = await system(sql, (tx) => tx`update orgs set next_sync_at = now() + ${SYNC_EVERY}::interval
+        where id in (select id from orgs where next_sync_at <= now() order by next_sync_at limit 3 for update skip locked) returning id`)
+      for (const o of orgs) await syncOrg(sql, o.id)
+    }),
+    loop('reports', 300_000, async () => {
+      if (!aiAvailable()) return
+      // Reports stuck from a crash are marked failed so the UI does not spin forever.
+      await system(sql, (tx) => tx`update reports set data = ${tx.json({ status: 'failed', error: 'Generation was interrupted. Try again.' })}
+        where data->>'status' = 'running' and created_at < now() - interval '15 minutes'`)
+      const orgs = await system(sql, (tx) => tx`update orgs set next_report_at = now() + interval '7 days'
+        where id in (select id from orgs where weekly_report and not paused and next_report_at <= now() limit 2 for update skip locked) returning id`)
+      for (const o of orgs) {
+        const [r] = await tenant(sql, o.id, (tx) => tx`insert into reports ${tx({ org_id: o.id, kind: 'weekly', data: { status: 'running' } })} returning id`)
+        await runBrief(sql, o.id, r.id)
+      }
+    }),
+    loop('cleanup', 3600_000, () =>
+      system(sql, async (tx) => {
+        await tx`delete from sessions where expires_at < now()`
+        await tx`delete from auth_tokens where expires_at < now() - interval '7 days'`
+        await tx`delete from rate_buckets where at < now() - interval '1 day'`
+      }),
+    ),
+  ]
+  return async () => {
+    stopped = true
+    timers.forEach(clearInterval)
+    while (running.size) await new Promise((r) => setTimeout(r, 200))
+  }
+}

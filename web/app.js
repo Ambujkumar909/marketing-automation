@@ -1,0 +1,488 @@
+// Relay client: boot, router, app shell and authentication screens.
+import {
+  h, icon, state, can, api, get, post, put, fmt, btn, field, input, onSubmit, toast, fail, menu, drawer, closeDrawer,
+  applyTheme, avatar, setUnauthorized, confirmBox, busy, skeleton,
+} from './ui.js'
+
+applyTheme()
+const root = document.getElementById('app')
+
+const PAGES = {
+  '/overview': ['Overview', 'dashboard', () => import('./dash.js'), 'overview', 'analytics.view'],
+  '/posts': ['Posts', 'calendar', () => import('./posts.js'), 'posts', 'content.view'],
+  '/campaigns': ['Campaigns', 'megaphone', () => import('./posts.js'), 'campaigns', 'content.view'],
+  '/planner': ['Planner', 'compass', () => import('./insight.js'), 'planner', 'analytics.view'],
+  '/analytics': ['Post analytics', 'chart', () => import('./insight.js'), 'analytics', 'analytics.view'],
+  '/competitors': ['Competitors', 'eye', () => import('./insight.js'), 'competitors', 'content.view'],
+  '/reports': ['AI briefs', 'report', () => import('./insight.js'), 'reports', 'analytics.view'],
+  '/inbox': ['Inbox', 'inbox', () => import('./engage.js'), 'inbox', 'inbox.view'],
+  '/leads': ['Leads', 'kanban', () => import('./engage.js'), 'leads', 'inbox.view'],
+  '/media': ['Media', 'image', () => import('./admin.js'), 'media', 'content.view'],
+  '/channels': ['Channels', 'plug', () => import('./admin.js'), 'channels', 'content.view'],
+  '/team': ['Team', 'users', () => import('./admin.js'), 'team', 'content.view'],
+  '/audit': ['Audit log', 'shield', () => import('./admin.js'), 'audit', 'audit.view'],
+  '/settings': ['Settings', 'sliders', () => import('./admin.js'), 'settings', null],
+}
+const GROUPS = [
+  [null, ['/overview']],
+  ['Publish', ['/posts', '/campaigns', '/planner']],
+  ['Measure', ['/analytics', '/competitors', '/reports']],
+  ['Engage', ['/inbox', '/leads']],
+  ['Workspace', ['/media', '/channels', '/team', '/audit', '/settings']],
+]
+// The browser's own region seeds a new workspace's time zone, number format and currency.
+const CURRENCY = { IN: 'INR', US: 'USD', GB: 'GBP', AE: 'AED', SA: 'SAR', JP: 'JPY', CN: 'CNY', SG: 'SGD', AU: 'AUD', NZ: 'NZD', CA: 'CAD', BR: 'BRL', MX: 'MXN', ID: 'IDR', MY: 'MYR', TH: 'THB', PH: 'PHP', ZA: 'ZAR', NG: 'NGN', KR: 'KRW', CH: 'CHF', SE: 'SEK', NO: 'NOK', DK: 'DKK', PL: 'PLN', TR: 'TRY', BD: 'BDT', PK: 'PKR', LK: 'LKR', NP: 'NPR' }
+const EURO = /^(AT|BE|CY|DE|EE|ES|FI|FR|GR|HR|IE|IT|LT|LU|LV|MT|NL|PT|SI|SK)$/
+function regional() {
+  let timezone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  if (timezone === 'Asia/Calcutta') timezone = 'Asia/Kolkata'
+  const locale = navigator.language || 'en-US'
+  let region = new Intl.Locale(locale).maximize().region
+  if (timezone === 'Asia/Kolkata' || timezone === 'Asia/Calcutta') region = 'IN'
+  return { timezone, locale, currency: CURRENCY[region] || (EURO.test(region) ? 'EUR' : 'USD') }
+}
+const AUTH = ['/signin', '/signup', '/forgot', '/reset', '/verify', '/invite', '/mfa', '/welcome']
+const TAB = ['/overview', '/posts', '/inbox', '/analytics']
+
+export function nav(path, { replace } = {}) {
+  if (location.pathname + location.search === path) return route()
+  history[replace ? 'replaceState' : 'pushState'](null, '', path)
+  route()
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[href^="/"]')
+  if (!a || a.target || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return
+  e.preventDefault()
+  nav(a.getAttribute('href'))
+})
+addEventListener('popstate', () => route())
+setUnauthorized(() => {
+  if (!AUTH.includes(location.pathname)) {
+    state.session = null
+    nav('/signin?next=' + encodeURIComponent(location.pathname + location.search), { replace: true })
+  }
+})
+
+async function loadSession() {
+  state.session = await get('/session')
+  if (!state.session?.user) state.session = null
+}
+
+const home = () => (can('analytics.view') ? '/overview' : '/posts')
+
+let pageCtl
+let shell
+async function route() {
+  closeDrawer()
+  pageCtl?.abort()
+  pageCtl = new AbortController()
+  const path = location.pathname.replace(/\/+$/, '') || '/'
+  const q = new URLSearchParams(location.search)
+  const s = state.session
+  if (AUTH.includes(path)) {
+    if (s && !s.mfaPending && !['/verify', '/invite', '/reset'].includes(path) && s.org) return nav(q.get('next') || home(), { replace: true })
+    return authScreen(path, q)
+  }
+  if (!s) return nav('/signin' + (path !== '/' ? '?next=' + encodeURIComponent(path + location.search) : ''), { replace: true })
+  if (s.mfaPending) return nav('/mfa', { replace: true })
+  if (!s.org) return nav('/welcome', { replace: true })
+  if (path === '/') return nav(home(), { replace: true })
+  const page = PAGES[path]
+  shell ||= buildShell()
+  if (!root.contains(shell.el)) root.replaceChildren(shell.el)
+  shell.mark(path)
+  const view = shell.view
+  if (!page) {
+    document.title = 'Not found · Relay'
+    return view.replaceChildren(h('div', { class: 'empty' }, h('div', { class: 'art' }), h('h3', null, 'This page does not exist'), h('p', null, 'Check the address, or go back to the overview.'), h('a', { class: 'btn', href: home() }, 'Go to overview')))
+  }
+  const [title, , load, fn, perm] = page
+  document.title = `${title} · ${s.org.name} · Relay`
+  if (perm && !can(perm)) return view.replaceChildren(h('div', { class: 'empty' }, h('div', { class: 'art' }), h('h3', null, 'Your role cannot open this page'), h('p', null, `Ask an owner or admin of ${s.org.name} for access.`)))
+  const old = view.firstChild
+  if (old) old.classList?.add('loading-frame')
+  // First paint of a page: a skeleton only if data takes long enough to notice, so fast loads never flash.
+  const slow = old ? 0 : setTimeout(() => view.firstChild || view.replaceChildren(h('div', { class: 'sheet', 'aria-busy': 'true' }, h('div', { class: 'mod' }, h('div', { class: 'mb' }, skeleton(6))))), 120)
+  try {
+    const mod = await load()
+    if (pageCtl.signal.aborted) return
+    const page = h('div')
+    await mod[fn](page, { q, signal: pageCtl.signal, nav, refreshCounts: shell.counts }).finally(() => clearTimeout(slow))
+    if (pageCtl.signal.aborted) return
+    view.replaceChildren(page)
+    if (!q.has('keep')) window.scrollTo({ top: 0 })
+  } catch (e) {
+    if (e.name === 'AbortError' || pageCtl.signal.aborted) return
+    view.replaceChildren(h('div', { class: 'empty' }, h('div', { class: 'art' }), h('h3', null, 'This page could not load'), h('p', null, e.message), btn('Try again', { kind: 'primary', ic: 'refresh', onclick: () => route() })))
+  }
+}
+
+// ---------- Shell ----------
+function buildShell() {
+  const s = state.session
+  const links = new Map()
+  const badges = {}
+  const navEl = h('nav', { class: 'nav', 'aria-label': 'Main' })
+  for (const [label, paths] of GROUPS) {
+    const visible = paths.filter((p) => !PAGES[p][4] || can(PAGES[p][4]))
+    if (!visible.length) continue
+    if (label) navEl.append(h('h4', null, label))
+    for (const p of visible) {
+      const count = h('span', { class: 'count', hidden: true })
+      const dot = h('span', { class: 'dot-count', hidden: true })
+      const a = h('a', { href: p, title: PAGES[p][0] }, icon(PAGES[p][1]), h('span', null, PAGES[p][0]), count, dot)
+      links.set(p, [a])
+      badges[p] = [[count, dot]]
+      navEl.append(a)
+    }
+  }
+  const tabbar = h('nav', { class: 'tabbar', 'aria-label': 'Main' })
+  for (const p of TAB.filter((p) => !PAGES[p][4] || can(PAGES[p][4]))) {
+    const dot = h('span', { class: 'dot-count', hidden: true })
+    const a = h('a', { href: p }, icon(PAGES[p][1]), PAGES[p][0].replace('Post analytics', 'Analytics'), dot)
+    links.get(p).push(a)
+    badges[p].push([null, dot])
+    tabbar.append(a)
+  }
+  const moreBtn = h('button', { type: 'button', onclick: () => moreSheet() }, icon('grid'), 'More')
+  tabbar.append(moreBtn)
+
+  const orgBtn = h('button', { class: 'orgpick', type: 'button', 'aria-haspopup': 'menu', onclick: (e) => orgMenu(e.currentTarget) }, icon('building', 'sm'), h('span', { class: 'clip' }, s.org.name), icon('down', 'sm'))
+  const syncBtn = btn('', { kind: 'ghost', ic: 'refresh', title: 'Sync channels and competitors now', onclick: (e) => sync(e.currentTarget) })
+  const themeBtn = btn('', { kind: 'ghost', ic: document.documentElement.dataset.theme === 'dark' || (state.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches) ? 'sun' : 'moon', title: 'Switch light or dark', onclick: () => {
+    const dark = document.documentElement.dataset.theme === 'dark' || (state.theme === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)
+    applyTheme(dark ? 'light' : 'dark')
+    themeBtn.replaceChildren(icon(dark ? 'moon' : 'sun'))
+  } })
+  const userBtn = h('button', { class: 'btn ghost icon show-sm', type: 'button', 'aria-label': 'Account', onclick: (e) => userMenu(e.currentTarget) }, avatar(s.user.name))
+  const top = h('header', { class: 'top' }, orgBtn, h('span', { class: 'spacer' }), syncBtn, themeBtn, userBtn)
+  const view = h('main', { class: 'content', id: 'main', tabindex: -1 })
+  const banner = h('div')
+  if (s.mail && !s.user.verified)
+    banner.append(h('div', { class: 'content', style: null }, h('div', { class: 'banner warn' }, icon('alert', 'sm'), h('span', null, `Confirm ${s.user.email} to invite teammates and secure account recovery.`), btn('Resend email', { sm: true, onclick: (e) => busy(e.currentTarget, () => post('/auth/verify/resend').then(() => toast('Confirmation email sent.'))).catch(fail) }))))
+  if (s.org.paused)
+    banner.append(h('div', { class: 'content' }, h('div', { class: 'banner warn' }, icon('pause', 'sm'), h('span', null, 'Publishing and auto-replies are paused for this workspace.'), can('automation.manage') && h('a', { class: 'btn sm', href: '/settings' }, 'Resume in settings'))))
+  const rail = h(
+    'aside',
+    { class: 'rail' },
+    h('div', { class: 'brand' }, h('span', { class: 'mark', 'aria-hidden': 'true' }, h('i')), h('span', null, 'Relay')),
+    navEl,
+    h('div', { class: 'rail-foot' }, h('button', { class: 'who', type: 'button', 'aria-haspopup': 'menu', onclick: (e) => userMenu(e.currentTarget) }, avatar(s.user.name), h('span', { class: 'clip' }, h('div', { class: 'strong clip' }, s.user.name), h('div', { class: 'tiny faint clip' }, roleName(s.org.role))))),
+  )
+  const el = h('div', { class: 'shell' }, h('a', { class: 'sr', href: '#main' }, 'Skip to content'), rail, h('div', { class: 'main' }, top, banner, view), tabbar)
+
+  async function counts() {
+    try {
+      const c = await get('/counts')
+      const set = (p, n) =>
+        badges[p]?.forEach(([count, dot]) => {
+          if (count) {
+            count.textContent = n > 99 ? '99+' : n
+            count.hidden = !n
+          }
+          dot.hidden = !n
+        })
+      set('/posts', c.approvals + c.attention)
+      set('/inbox', c.inbox)
+      const total = c.approvals + c.attention + c.inbox
+      document.title = document.title.replace(/^\(\d+\) /, '')
+      if (total) document.title = `(${total}) ${document.title}`
+    } catch {}
+  }
+  counts()
+  setInterval(() => document.visibilityState === 'visible' && counts(), 60_000)
+  return {
+    el,
+    view,
+    counts,
+    mark(path) {
+      for (const [p, as] of links) as.forEach((a) => (p === path ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')))
+      const inTabs = TAB.includes(path)
+      moreBtn.toggleAttribute('aria-current', !inTabs)
+      if (!inTabs) moreBtn.setAttribute('aria-current', 'page')
+    },
+  }
+}
+
+const roleName = (r) => ({ owner: 'Owner', admin: 'Admin', manager: 'Manager', creator: 'Creator', analyst: 'Analyst', viewer: 'Viewer' })[r] || r
+
+function moreSheet() {
+  const d = drawer('All pages')
+  for (const [label, paths] of GROUPS) {
+    const visible = paths.filter((p) => !PAGES[p][4] || can(PAGES[p][4]))
+    if (!visible.length) continue
+    d.body.append(
+      h('div', { class: 'sheet' }, h('div', { class: 'mod' }, label && h('header', { class: 'mh' }, h('h2', null, label)), h('div', { class: 'list' }, visible.map((p) => h('a', { class: 'li click', href: p, onclick: () => d.close() }, icon(PAGES[p][1]), h('span', { class: 'grow strong' }, PAGES[p][0]), icon('right', 'sm')))))),
+    )
+  }
+}
+
+function orgMenu(anchor) {
+  const s = state.session
+  menu(anchor, [
+    { label: 'Workspaces' },
+    ...s.orgs.map((o) => ({ label: o.name, on: o.id === s.org.id, ic: 'building', onclick: () => o.id !== s.org.id && switchOrg(o.id) })),
+    '-',
+    { label: 'New workspace', ic: 'plus', onclick: newOrg },
+  ])
+}
+async function switchOrg(id) {
+  try {
+    state.session = await put('/session/org', { orgId: id })
+    shell = null
+    nav(home())
+  } catch (e) {
+    fail(e)
+  }
+}
+function newOrg() {
+  const d = drawer('New workspace')
+  const f = onSubmit(
+    h('form', { class: 'stack' }, h('p', { class: 'muted' }, 'A workspace holds one brand: its channels, content, competitors and team.'), field('Workspace name', input({ name: 'name', required: true, maxlength: 120, autocomplete: 'organization' })), btn('Create workspace', { kind: 'primary', type: 'submit' })),
+    async (v) => {
+      state.session = await post('/orgs', { ...v, ...regional() })
+      shell = null
+      d.close()
+      nav('/channels')
+    },
+  )
+  d.body.append(f)
+}
+function userMenu(anchor) {
+  const s = state.session
+  menu(anchor, [
+    { label: s.user.email },
+    { label: 'Account and security', ic: 'lock', href: '/settings?tab=account' },
+    { label: 'Light theme', ic: 'sun', on: state.theme === 'light', onclick: () => applyTheme('light') },
+    { label: 'Dark theme', ic: 'moon', on: state.theme === 'dark', onclick: () => applyTheme('dark') },
+    { label: 'Match system', ic: 'sliders', on: state.theme === 'system', onclick: () => applyTheme('system') },
+    '-',
+    { label: 'Sign out', ic: 'logout', onclick: signOut },
+  ])
+}
+export async function signOut() {
+  try {
+    await post('/auth/signout')
+  } catch {}
+  state.session = null
+  shell = null
+  nav('/signin', { replace: true })
+}
+async function sync(b) {
+  try {
+    await busy(b, () => post('/sync'))
+    toast('Channels and competitors are up to date.')
+    route()
+  } catch (e) {
+    fail(e)
+  }
+}
+
+// ---------- Authentication ----------
+function authArt() {
+  const sheet = h('div', { class: 'plan-sheet', 'aria-hidden': 'true' })
+  const days = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+  days.forEach((d) => sheet.append(h('div', null, d)))
+  const rows = [
+    ['IG', [[1, 0.2, 0.6, ''], [3, 0.1, 0.8, 'p'], [5, 0.3, 0.5, '']]],
+    ['LI', [[2, 0.2, 0.7, 'h'], [4, 0.1, 0.6, '']]],
+    ['X', [[1, 0.5, 0.4, 'p'], [3, 0.2, 0.5, ''], [6, 0.1, 0.7, '']]],
+    ['BS', [[2, 0.3, 0.5, ''], [5, 0.1, 0.8, 'h']]],
+  ]
+  for (const [ch, bars] of rows) {
+    sheet.append(h('div', null, ch))
+    for (let d = 1; d <= 7; d++) {
+      const cell = h('div')
+      for (const [day, left, width, kind] of bars)
+        if (day === d) {
+          const b = h('span', { class: 'b ' + kind })
+          b.style.left = left * 100 + '%'
+          b.style.width = width * 100 + '%'
+          cell.append(b)
+        }
+      sheet.append(cell)
+    }
+  }
+  return h(
+    'div',
+    { class: 'auth-art' },
+    h('div', { class: 'brand' }, h('span', { class: 'mark' }, h('i')), 'Relay'),
+    h('div', { class: 'stack loose' }, sheet, h('div', null, h('h1', null, 'Plan, approve and measure every post in one place.'), h('p', null, 'Relay schedules across seven networks, benchmarks you against competitors, and tells you what to post next and when.'))),
+    h('p', { class: 'tiny' }, 'Sessions are HttpOnly, two-factor ready, and every change is written to a tamper-evident audit log.'),
+  )
+}
+function authLayout(...kids) {
+  root.replaceChildren(h('div', { class: 'auth' }, authArt(), h('main', { class: 'auth-form' }, h('div', { class: 'brand show-sm' }, h('span', { class: 'mark' }, h('i')), 'Relay'), ...kids)))
+  root.querySelector('input')?.focus()
+}
+const pw = (name = 'password', ac = 'new-password') => {
+  const i = input({ name, type: 'password', required: true, minlength: 12, maxlength: 256, autocomplete: ac })
+  if (ac !== 'new-password') return i
+  const meter = h('div', { class: 'pw-meter', dataset: { s: '0' } }, h('i'), h('i'), h('i'), h('i'))
+  i.addEventListener('input', () => {
+    const v = i.value
+    let s = 0
+    if (v.length >= 12) s++
+    if (v.length >= 16) s++
+    if (/[a-z]/i.test(v) && /\d|[^\w]/.test(v)) s++
+    if (new Set(v).size >= 10) s++
+    meter.dataset.s = String(v ? Math.max(1, s) : 0)
+  })
+  i.meter = meter
+  return i
+}
+const after = async () => {
+  await loadSession()
+  shell = null
+  const q = new URLSearchParams(location.search)
+  const next = q.get('next')
+  nav(state.session?.mfaPending ? '/mfa' + (next ? '?next=' + encodeURIComponent(next) : '') : next && next.startsWith('/') && !next.startsWith('//') ? next : home(), { replace: true })
+}
+
+function authScreen(path, q) {
+  document.title = 'Relay'
+  const token = q.get('token') || ''
+  if (path === '/signin') {
+    document.title = 'Sign in · Relay'
+    authLayout(
+      h('h1', null, 'Sign in'),
+      onSubmit(
+        h('form', { novalidate: false }, field('Work email', input({ name: 'email', type: 'email', required: true, autocomplete: 'username', maxlength: 254 })), field('Password', pw('password', 'current-password')), h('div', { class: 'row' }, h('span', { class: 'spacer' }), h('a', { href: '/forgot', class: 'small' }, 'Forgot password?')), btn('Sign in', { kind: 'primary', type: 'submit' })),
+        async (v) => {
+          const r = await post('/auth/signin', v)
+          if (r.mfaRequired) {
+            await loadSession()
+            return nav('/mfa' + (q.get('next') ? '?next=' + encodeURIComponent(q.get('next')) : ''), { replace: true })
+          }
+          await after()
+        },
+      ),
+      h('p', { class: 'auth-alt' }, 'New to Relay? ', h('a', { href: '/signup' }, 'Create a workspace')),
+    )
+  } else if (path === '/signup') {
+    document.title = 'Create account · Relay'
+    const p = pw()
+    authLayout(
+      h('h1', null, 'Create your workspace'),
+      onSubmit(
+        h('form', null, field('Your name', input({ name: 'name', required: true, maxlength: 120, autocomplete: 'name' })), field('Work email', input({ name: 'email', type: 'email', required: true, autocomplete: 'email', maxlength: 254 })), h('div', { class: 'field', dataset: { field: 'password' } }, h('span', null, 'Password'), p, p.meter, h('span', { class: 'hint' }, 'At least 12 characters. A short phrase works well.'), Object.assign(h('span', { class: 'err', role: 'alert' }), { hidden: true })), field('Brand or company', input({ name: 'orgName', required: true, maxlength: 120, autocomplete: 'organization' }), { name: 'orgName' }), btn('Create workspace', { kind: 'primary', type: 'submit' })),
+        async (v) => {
+          await post('/auth/signup', { ...v, ...regional() })
+          await after()
+        },
+      ),
+      h('p', { class: 'auth-alt' }, 'Already have an account? ', h('a', { href: '/signin' }, 'Sign in')),
+    )
+  } else if (path === '/forgot') {
+    const box = h('div', { class: 'stack' })
+    authLayout(
+      h('h1', null, 'Reset your password'),
+      box,
+      h('p', { class: 'auth-alt' }, h('a', { href: '/signin' }, 'Back to sign in')),
+    )
+    box.append(
+      onSubmit(h('form', null, h('p', { class: 'muted' }, 'Enter your account email. If it exists, we send a reset link valid for 30 minutes.'), field('Email', input({ name: 'email', type: 'email', required: true, autocomplete: 'username' })), btn('Send reset link', { kind: 'primary', type: 'submit' })), async () => {
+        await post('/auth/forgot', values(box.querySelector('form')))
+        box.replaceChildren(h('div', { class: 'banner' }, icon('check', 'sm'), 'If that address has an account, a reset link is on its way. Check your inbox.'))
+      }),
+    )
+  } else if (path === '/reset') {
+    const p = pw()
+    authLayout(
+      h('h1', null, 'Choose a new password'),
+      onSubmit(h('form', null, h('div', { class: 'field', dataset: { field: 'password' } }, h('span', null, 'New password'), p, p.meter, Object.assign(h('span', { class: 'err', role: 'alert' }), { hidden: true })), btn('Save password', { kind: 'primary', type: 'submit' })), async (v) => {
+        await post('/auth/reset', { token, password: v.password })
+        toast('Password updated. Sign in with your new password.')
+        nav('/signin', { replace: true })
+      }),
+    )
+  } else if (path === '/verify') {
+    const box = h('div', { class: 'stack' }, h('p', { class: 'muted' }, 'Confirming your email…'))
+    authLayout(h('h1', null, 'Confirm email'), box)
+    post('/auth/verify', { token })
+      .then(async () => {
+        box.replaceChildren(h('div', { class: 'banner' }, icon('check', 'sm'), 'Email confirmed.'), h('a', { class: 'btn primary', href: '/' }, 'Continue'))
+        await loadSession().catch(() => {})
+        shell = null
+      })
+      .catch((e) => box.replaceChildren(h('div', { class: 'form-error' }, icon('stop', 'sm'), e.message), h('a', { href: '/signin' }, 'Back to sign in')))
+  } else if (path === '/invite') {
+    const box = h('div', { class: 'stack' }, h('p', { class: 'muted' }, 'Checking your invitation…'))
+    authLayout(h('h1', null, 'Join workspace'), box)
+    post('/invites/preview', { token })
+      .then((inv) => {
+        const p = inv.existing ? pw('password', 'current-password') : pw()
+        box.replaceChildren(
+          h('p', null, 'You are invited to ', h('b', null, inv.org), ' as ', h('b', null, roleName(inv.role)), ' with ', h('b', null, inv.email), '.'),
+          onSubmit(
+            h('form', null, !inv.existing && field('Your name', input({ name: 'name', required: true, maxlength: 120, autocomplete: 'name' })), h('div', { class: 'field', dataset: { field: 'password' } }, h('span', null, inv.existing ? 'Your Relay password' : 'Create a password'), p, p.meter, Object.assign(h('span', { class: 'err', role: 'alert' }), { hidden: true })), btn('Accept and join', { kind: 'primary', type: 'submit' })),
+            async (v) => {
+              const r = await post('/invites/accept', { token, ...v })
+              if (r?.mfaRequired) {
+                await loadSession()
+                return nav('/mfa', { replace: true })
+              }
+              await after()
+            },
+          ),
+        )
+      })
+      .catch((e) => box.replaceChildren(h('div', { class: 'form-error' }, icon('stop', 'sm'), e.message), h('a', { href: '/signin' }, 'Go to sign in')))
+  } else if (path === '/mfa') {
+    if (!state.session?.mfaPending) return nav('/signin', { replace: true })
+    let recovery = false
+    const code = input({ name: 'code', required: true, inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, pattern: '[0-9]{6}' })
+    const lab = h('span', null, 'Six-digit code from your authenticator app')
+    const toggle = h('button', { type: 'button', class: 'btn ghost sm' }, 'Use a recovery code instead')
+    toggle.onclick = () => {
+      recovery = !recovery
+      lab.textContent = recovery ? 'Recovery code' : 'Six-digit code from your authenticator app'
+      code.inputMode = recovery ? 'text' : 'numeric'
+      code.maxLength = recovery ? 32 : 6
+      code.pattern = recovery ? '.+' : '[0-9]{6}'
+      code.autocomplete = recovery ? 'off' : 'one-time-code'
+      toggle.textContent = recovery ? 'Use authenticator code' : 'Use a recovery code instead'
+      code.value = ''
+      code.focus()
+    }
+    authLayout(
+      h('h1', null, 'Two-step verification'),
+      onSubmit(h('form', null, h('label', { class: 'field', dataset: { field: 'code' } }, lab, code, Object.assign(h('span', { class: 'err', role: 'alert' }), { hidden: true })), btn('Verify', { kind: 'primary', type: 'submit' }), toggle), async (v) => {
+        await post('/auth/mfa', { code: v.code })
+        await after()
+      }),
+      h('p', { class: 'auth-alt' }, h('a', { href: '#', onclick: (e) => (e.preventDefault(), signOut()) }, 'Sign in as someone else')),
+    )
+  } else if (path === '/welcome') {
+    if (!state.session) return nav('/signin', { replace: true })
+    authLayout(
+      h('h1', null, 'Create a workspace'),
+      h('p', { class: 'muted' }, 'You are not a member of any workspace yet. Create one, or ask a teammate to invite you.'),
+      onSubmit(h('form', null, field('Brand or company', input({ name: 'name', required: true, maxlength: 120 })), btn('Create workspace', { kind: 'primary', type: 'submit' })), async (v) => {
+        state.session = await post('/orgs', { ...v, ...regional() })
+        shell = null
+        nav('/channels', { replace: true })
+      }),
+      h('p', { class: 'auth-alt' }, h('a', { href: '#', onclick: (e) => (e.preventDefault(), signOut()) }, 'Sign out')),
+    )
+  }
+}
+const values = (form) => Object.fromEntries(new FormData(form))
+
+// Session refresh when returning to the tab after a long absence.
+let hiddenAt = 0
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') hiddenAt = Date.now()
+  else if (state.session && Date.now() - hiddenAt > 30 * 60_000) loadSession().then(() => !state.session && route()).catch(() => {})
+})
+
+// Boot
+;(async () => {
+  try {
+    await loadSession()
+  } catch (e) {
+    root.replaceChildren(h('div', { class: 'boot' }, h('div', { class: 'empty' }, h('h3', null, 'Relay is not reachable'), h('p', null, e.message), btn('Retry', { kind: 'primary', ic: 'refresh', onclick: () => location.reload() }))))
+    return
+  }
+  route()
+})()

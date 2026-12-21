@@ -1,0 +1,12 @@
+*
+!Dockerfile
+!server.mjs
+!frontend/
+!frontend/*.js
+!frontend/index.html
+!frontend/manrope.woff2
+!*-LICENSE
+!modules/
+!modules/*.mjs
+
+!contract.mjs

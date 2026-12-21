@@ -1,0 +1,12 @@
+.env*
+*.sqlite*
+edge-test/
+demo.png
+backups/
+*.sqlite-*
+
+post-ready/
+Owner-Setup.txt
+library/
+deploy/secrets/
+node_modules/

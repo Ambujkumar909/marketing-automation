@@ -1,0 +1,69 @@
+# Relay v2. First run: node scripts/setup.mjs, then docker compose up -d --build
+name: relay
+
+services:
+  db:
+    image: postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_root
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+    secrets: [db_root, db_app]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/initdb:/docker-entrypoint-initdb.d:ro
+    # No published port, and the network has no route out.
+    networks: [internal]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "relay"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    shm_size: 128m
+    mem_limit: 1g
+    pids_limit: 200
+    stop_grace_period: 60s
+    logging: &logs
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  app:
+    build: .
+    image: relay:2
+    restart: unless-stopped
+    init: true
+    depends_on:
+      db:
+        condition: service_healthy
+    secrets: [relay_config]
+    # Bound to this machine only; put a TLS reverse proxy in front to serve it publicly.
+    ports: ["127.0.0.1:4180:4180"]
+    networks: [internal, egress]
+    read_only: true
+    tmpfs: ["/tmp:size=64m"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 512m
+    pids_limit: 200
+    stop_grace_period: 60s
+    logging: *logs
+
+networks:
+  internal:
+    internal: true
+  egress: {}
+
+volumes:
+  pgdata:
+
+secrets:
+  relay_config:
+    file: .env.relay
+  db_root:
+    file: deploy/secrets/db_root
+  db_app:
+    file: deploy/secrets/db_app

@@ -1,0 +1,483 @@
+// Platform adapters. Each one maps a network's API onto the same small interface:
+// connect, profile (own or public competitor), publish, insights and, where offered, inbox.
+import { call, ProviderError } from './net.mjs'
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+const num = (x) => (Number.isFinite(x) ? x : null)
+const tags = (s) => s.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim()
+
+// ---------- Instagram (Graph API, professional accounts) ----------
+const ig = {
+  label: 'Instagram',
+  limit: 2200,
+  formats: ['image', 'video'],
+  needsMedia: true,
+  competitors: true,
+  inbox: true,
+  fields: [
+    { key: 'id', label: 'Instagram professional account ID', pattern: '^\\d+$' },
+    { key: 'token', label: 'Access token', secret: true },
+    { key: 'version', label: 'Graph API version', placeholder: 'v24.0', pattern: '^v\\d+\\.\\d+$' },
+    { key: 'pageId', label: 'Linked Facebook Page ID (for DMs)', optional: true, pattern: '^\\d+$' },
+  ],
+  graph(c, path, opts = {}) {
+    return call('Instagram', `https://graph.facebook.com/${c.version}/${path}`, {
+      ...opts,
+      headers: { Authorization: 'Bearer ' + (opts.token || c.token) },
+    }).then((r) => r.data)
+  },
+  async connect(c) {
+    const p = await ig.profile(c)
+    return { handle: p.handle, externalId: c.id, followers: p.followers }
+  },
+  async profile(c, handle) {
+    const f = 'username,name,followers_count,media.limit(25){id,caption,like_count,comments_count,media_type,permalink,timestamp}'
+    const q = handle ? `business_discovery.username(${handle}){${f}}` : f
+    const r = await ig.graph(c, `${c.id}?fields=${encodeURIComponent(q)}`)
+    const p = handle ? r.business_discovery : r
+    if (!p?.username) throw new ProviderError('Instagram profile unavailable. Check the handle is a public professional account.')
+    return {
+      handle: p.username,
+      name: p.name || p.username,
+      followers: num(p.followers_count),
+      posts: (p.media?.data || []).map((m) => ({
+        externalId: m.id,
+        permalink: m.permalink,
+        caption: m.caption || '',
+        format: m.media_type === 'CAROUSEL_ALBUM' ? 'CAROUSEL' : m.media_type || 'IMAGE',
+        publishedAt: new Date(m.timestamp),
+        likes: num(m.like_count),
+        comments: num(m.comments_count),
+      })),
+    }
+  },
+  async insights(c, id) {
+    const r = await ig.graph(c, `${id}/insights?metric=reach,saved,shares,views`)
+    const out = {}
+    for (const m of r.data || []) out[m.name === 'saved' ? 'saves' : m.name] = m.values?.[0]?.value ?? m.total_value?.value ?? null
+    return out
+  },
+  async publish(c, post, media, checkpoint) {
+    if (!media) throw new ProviderError('Instagram posts need an image or video.')
+    let container = post.container_id
+    let link
+    try {
+      if (!container) {
+        link = await media.link()
+        const body = media.kind === 'video' ? { media_type: 'REELS', video_url: link.url } : { image_url: link.url }
+        container = (await ig.graph(c, `${c.id}/media`, { method: 'POST', json: { ...body, caption: post.caption } })).id
+        if (!container) throw new ProviderError('Instagram did not return a media container.', { uncertain: true })
+        await checkpoint({ container_id: container })
+      }
+      let status = 'IN_PROGRESS'
+      for (let i = 0; i < 30 && status === 'IN_PROGRESS'; i++) {
+        status = (await ig.graph(c, `${container}?fields=status_code`)).status_code
+        if (status === 'IN_PROGRESS') await wait(3000)
+      }
+      if (status !== 'FINISHED') throw new ProviderError(`Instagram could not process the media (${status}).`)
+    } finally {
+      link?.close()
+    }
+    const r = await ig.graph(c, `${c.id}/media_publish`, { method: 'POST', json: { creation_id: container } })
+    if (!r.id) throw new ProviderError('Instagram did not confirm publication.', { uncertain: true })
+    const m = await ig.graph(c, `${r.id}?fields=permalink`).catch(() => ({}))
+    return { externalId: r.id, permalink: m.permalink || null }
+  },
+  async messagingToken(c) {
+    if (!c.pageId) return c.token
+    const pages = await ig.graph(c, 'me/accounts?fields=id,access_token,instagram_business_account&limit=100')
+    const t = pages.data?.find((p) => p.id === c.pageId)?.access_token
+    if (!t) throw new ProviderError('Reconnect the Facebook Page linked to this Instagram account.', { auth: true })
+    return t
+  },
+  async inbox(c) {
+    const token = await ig.messagingToken(c)
+    const r = await ig.graph(c, `${c.id}/conversations?platform=instagram&fields=messages.limit(10){id,message,from,created_time}&limit=20`, { token })
+    return (r.data || []).flatMap((conv) =>
+      (conv.messages?.data || [])
+        .filter((m) => m.id && m.message && m.from?.id && String(m.from.id) !== String(c.id))
+        .map((m) => ({
+          externalId: m.id,
+          senderId: m.from.id,
+          senderName: m.from.username || m.from.id,
+          body: m.message,
+          receivedAt: new Date(m.created_time),
+        })),
+    )
+  },
+  async reply(c, msg, text) {
+    const token = await ig.messagingToken(c)
+    const r = await ig.graph(c, `${c.id}/messages`, { method: 'POST', token, json: { recipient: { id: msg.sender_id }, message: { text } } })
+    if (!r.message_id) throw new ProviderError('Check delivery on Instagram.', { uncertain: true })
+  },
+  async comments(c, mediaId) {
+    const r = await ig.graph(c, `${mediaId}/comments?fields=id,text,username,timestamp&limit=50`)
+    return (r.data || [])
+      .filter((x) => x.id && x.text)
+      .map((x) => ({ externalId: x.id, senderName: x.username || 'instagram', body: x.text, receivedAt: new Date(x.timestamp) }))
+  },
+  async commentReply(c, msg, text) {
+    const r = await ig.graph(c, `${msg.external_id}/replies`, { method: 'POST', json: { message: text } })
+    if (!r.id) throw new ProviderError('Check the reply on Instagram.', { uncertain: true })
+  },
+}
+
+// ---------- Facebook Page ----------
+const fb = {
+  label: 'Facebook Page',
+  limit: 63206,
+  formats: ['text', 'image'],
+  fields: [
+    { key: 'id', label: 'Page ID', pattern: '^\\d+$' },
+    { key: 'token', label: 'Page access token', secret: true },
+    { key: 'version', label: 'Graph API version', placeholder: 'v24.0', pattern: '^v\\d+\\.\\d+$' },
+  ],
+  graph: (c, path, opts = {}) =>
+    call('Facebook', `https://graph.facebook.com/${c.version}/${path}`, { ...opts, headers: { Authorization: 'Bearer ' + c.token } }).then((r) => r.data),
+  async connect(c) {
+    const p = await fb.profile(c)
+    return { handle: p.handle, externalId: c.id, followers: p.followers }
+  },
+  async profile(c) {
+    const p = await fb.graph(c, `${c.id}?fields=name,followers_count,posts.limit(25){id,message,permalink_url,created_time,shares,reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)}`)
+    return {
+      handle: p.name,
+      name: p.name,
+      followers: num(p.followers_count),
+      posts: (p.posts?.data || []).map((m) => ({
+        externalId: m.id,
+        permalink: m.permalink_url,
+        caption: m.message || '',
+        format: 'POST',
+        publishedAt: new Date(m.created_time),
+        likes: num(m.reactions?.summary?.total_count),
+        comments: num(m.comments?.summary?.total_count),
+        shares: num(m.shares?.count ?? 0),
+      })),
+    }
+  },
+  async publish(c, post, media) {
+    let link
+    try {
+      let r
+      if (media?.kind === 'image') {
+        link = await media.link()
+        r = await fb.graph(c, `${c.id}/photos`, { method: 'POST', json: { url: link.url, caption: post.caption } })
+      } else r = await fb.graph(c, `${c.id}/feed`, { method: 'POST', json: { message: post.caption } })
+      const id = r.post_id || r.id
+      if (!id) throw new ProviderError('Facebook did not confirm publication.', { uncertain: true })
+      return { externalId: id, permalink: `https://www.facebook.com/${id}` }
+    } finally {
+      link?.close()
+    }
+  },
+}
+
+// ---------- Threads ----------
+const threads = {
+  label: 'Threads',
+  limit: 500,
+  formats: ['text', 'image'],
+  fields: [
+    { key: 'id', label: 'Threads user ID', pattern: '^\\d+$' },
+    { key: 'token', label: 'Access token', secret: true },
+  ],
+  api: (c, path, opts = {}) =>
+    call('Threads', `https://graph.threads.com/v1.0/${path}`, { ...opts, headers: { Authorization: 'Bearer ' + c.token } }).then((r) => r.data),
+  async connect(c) {
+    const p = await threads.profile(c)
+    return { handle: p.handle, externalId: c.id, followers: p.followers }
+  },
+  async profile(c) {
+    const [me, list, ins] = await Promise.all([
+      threads.api(c, `${c.id}?fields=username,name`),
+      threads.api(c, `${c.id}/threads?fields=id,text,permalink,timestamp,media_type&limit=25`),
+      threads.api(c, `${c.id}/threads_insights?metric=followers_count`).catch(() => ({})),
+    ])
+    return {
+      handle: me.username,
+      name: me.name || me.username,
+      followers: num(ins.data?.[0]?.total_value?.value),
+      posts: (list.data || []).map((m) => ({
+        externalId: m.id,
+        permalink: m.permalink,
+        caption: m.text || '',
+        format: m.media_type === 'TEXT_POST' ? 'TEXT' : m.media_type || 'TEXT',
+        publishedAt: new Date(m.timestamp),
+      })),
+    }
+  },
+  async insights(c, id) {
+    const r = await threads.api(c, `${id}/insights?metric=views,likes,replies,reposts,quotes`)
+    const o = {}
+    for (const m of r.data || []) o[m.name] = m.values?.[0]?.value ?? m.total_value?.value ?? null
+    return { views: o.views, likes: o.likes, comments: o.replies, shares: (o.reposts || 0) + (o.quotes || 0) }
+  },
+  async publish(c, post, media, checkpoint) {
+    let container = post.container_id
+    let link
+    try {
+      if (!container) {
+        const body = { text: post.caption, media_type: 'TEXT' }
+        if (media?.kind === 'image') {
+          link = await media.link()
+          Object.assign(body, { media_type: 'IMAGE', image_url: link.url })
+        }
+        container = (await threads.api(c, `${c.id}/threads`, { method: 'POST', form: body })).id
+        await checkpoint({ container_id: container })
+        if (media) await wait(30000) // Threads asks for ~30 s of processing before publishing media.
+      }
+      const r = await threads.api(c, `${c.id}/threads_publish`, { method: 'POST', form: { creation_id: container } })
+      const m = await threads.api(c, `${r.id}?fields=permalink`).catch(() => ({}))
+      return { externalId: r.id, permalink: m.permalink || null }
+    } finally {
+      link?.close()
+    }
+  },
+}
+
+// ---------- Mastodon ----------
+function mastoAccount(handle) {
+  const m = /^@?([\w.]+)@([a-z0-9.-]+\.[a-z]{2,})$/i.exec(handle || '')
+  if (!m) throw new ProviderError('Use the full Mastodon handle, like name@mastodon.social.')
+  return { user: m[1], host: m[2].toLowerCase() }
+}
+const mastodon = {
+  label: 'Mastodon',
+  limit: 500,
+  formats: ['text', 'image'],
+  competitors: true,
+  publicCompetitors: true,
+  fields: [
+    { key: 'server', label: 'Server URL', placeholder: 'https://mastodon.social' },
+    { key: 'token', label: 'Access token', secret: true },
+  ],
+  origin(c) {
+    const u = new URL(c.server)
+    if (u.protocol !== 'https:') throw new ProviderError('Use an https:// Mastodon server.')
+    return u.origin
+  },
+  api: (c, path, opts = {}) =>
+    call('Mastodon', mastodon.origin(c) + path, { ...opts, headers: { Authorization: 'Bearer ' + c.token, ...opts.headers } }).then((r) => r.data),
+  async connect(c) {
+    const me = await mastodon.api(c, '/api/v1/accounts/verify_credentials')
+    return { handle: `${me.acct}@${new URL(mastodon.origin(c)).host}`, externalId: me.id, followers: me.followers_count }
+  },
+  map(s) {
+    return {
+      externalId: s.id,
+      permalink: s.url,
+      caption: tags(s.content || ''),
+      format: s.media_attachments?.length ? s.media_attachments[0].type.toUpperCase() : 'TEXT',
+      publishedAt: new Date(s.created_at),
+      likes: num(s.favourites_count),
+      comments: num(s.replies_count),
+      shares: num(s.reblogs_count),
+    }
+  },
+  async profile(c, handle) {
+    let acct, base
+    if (handle) {
+      const { user, host } = mastoAccount(handle)
+      base = 'https://' + host
+      acct = (await call('Mastodon', `${base}/api/v1/accounts/lookup?acct=${encodeURIComponent(user)}`)).data
+    } else {
+      base = mastodon.origin(c)
+      acct = await mastodon.api(c, '/api/v1/accounts/verify_credentials')
+    }
+    const statuses = (await call('Mastodon', `${base}/api/v1/accounts/${acct.id}/statuses?limit=25&exclude_reblogs=true&exclude_replies=true`)).data
+    return {
+      handle: handle || `${acct.acct}@${new URL(base).host}`,
+      name: acct.display_name || acct.acct,
+      followers: num(acct.followers_count),
+      posts: statuses.map(mastodon.map),
+    }
+  },
+  async publish(c, post, media) {
+    const body = { status: post.caption, visibility: 'public' }
+    if (media?.kind === 'image') {
+      const form = new FormData()
+      form.append('file', new Blob([await media.bytes()], { type: media.mime }), 'image')
+      const up = await mastodon.api(c, '/api/v2/media', { method: 'POST', body: form, timeout: 60000 })
+      body.media_ids = [up.id]
+    }
+    const r = await mastodon.api(c, '/api/v1/statuses', { method: 'POST', json: body, headers: { 'Idempotency-Key': post.id } })
+    return { externalId: r.id, permalink: r.url }
+  },
+}
+
+// ---------- Bluesky ----------
+const BSKY_PUBLIC = 'https://public.api.bsky.app/xrpc/'
+const bluesky = {
+  label: 'Bluesky',
+  limit: 300,
+  formats: ['text', 'image'],
+  competitors: true,
+  publicCompetitors: true,
+  fields: [
+    { key: 'handle', label: 'Handle', placeholder: 'brand.bsky.social' },
+    { key: 'password', label: 'App password', secret: true },
+  ],
+  async session(c) {
+    const r = await call('Bluesky', 'https://bsky.social/xrpc/com.atproto.server.createSession', {
+      method: 'POST',
+      json: { identifier: c.handle, password: c.password },
+    })
+    return r.data
+  },
+  async connect(c) {
+    const s = await bluesky.session(c)
+    const p = await bluesky.profile(c, s.handle)
+    return { handle: s.handle, externalId: s.did, followers: p.followers }
+  },
+  async profile(c, handle) {
+    const actor = encodeURIComponent(handle || c.handle)
+    const [p, feed] = await Promise.all([
+      call('Bluesky', `${BSKY_PUBLIC}app.bsky.actor.getProfile?actor=${actor}`).then((r) => r.data),
+      call('Bluesky', `${BSKY_PUBLIC}app.bsky.feed.getAuthorFeed?actor=${actor}&limit=30&filter=posts_no_replies`).then((r) => r.data),
+    ])
+    return {
+      handle: p.handle,
+      name: p.displayName || p.handle,
+      followers: num(p.followersCount),
+      posts: (feed.feed || [])
+        .filter((f) => !f.reason && f.post?.author?.did === p.did)
+        .map(({ post }) => ({
+          externalId: post.uri,
+          permalink: `https://bsky.app/profile/${p.handle}/post/${post.uri.split('/').pop()}`,
+          caption: post.record?.text || '',
+          format: post.embed?.images ? 'IMAGE' : post.embed?.$type?.includes('video') ? 'VIDEO' : 'TEXT',
+          publishedAt: new Date(post.record?.createdAt || post.indexedAt),
+          likes: num(post.likeCount),
+          comments: num(post.replyCount),
+          shares: num((post.repostCount || 0) + (post.quoteCount || 0)),
+        })),
+    }
+  },
+  async publish(c, post, media) {
+    const s = await bluesky.session(c)
+    const auth = { Authorization: 'Bearer ' + s.accessJwt }
+    const record = { $type: 'app.bsky.feed.post', text: post.caption, createdAt: new Date().toISOString() }
+    const url = /https?:\/\/[^\s]+/.exec(post.caption)
+    if (url) {
+      const start = Buffer.byteLength(post.caption.slice(0, url.index))
+      record.facets = [{ index: { byteStart: start, byteEnd: start + Buffer.byteLength(url[0]) }, features: [{ $type: 'app.bsky.richtext.facet#link', uri: url[0] }] }]
+    }
+    if (media?.kind === 'image') {
+      const up = await call('Bluesky', 'https://bsky.social/xrpc/com.atproto.repo.uploadBlob', {
+        method: 'POST',
+        headers: { ...auth, 'Content-Type': media.mime },
+        body: await media.bytes(),
+        timeout: 60000,
+      })
+      record.embed = { $type: 'app.bsky.embed.images', images: [{ alt: media.title || '', image: up.data.blob }] }
+    }
+    const r = await call('Bluesky', 'https://bsky.social/xrpc/com.atproto.repo.createRecord', {
+      method: 'POST',
+      headers: auth,
+      json: { repo: s.did, collection: 'app.bsky.feed.post', record },
+    })
+    return { externalId: r.data.uri, permalink: `https://bsky.app/profile/${s.handle}/post/${r.data.uri.split('/').pop()}` }
+  },
+}
+
+// ---------- LinkedIn (organization pages) ----------
+const linkedin = {
+  label: 'LinkedIn Page',
+  limit: 3000,
+  formats: ['text'],
+  fields: [
+    { key: 'orgId', label: 'Organization ID', pattern: '^\\d+$' },
+    { key: 'token', label: 'Access token (w_organization_social)', secret: true },
+    { key: 'name', label: 'Page name' },
+  ],
+  async connect(c) {
+    return { handle: c.name, externalId: c.orgId, followers: null }
+  },
+  async profile(c) {
+    return { handle: c.name, name: c.name, followers: null, posts: [] }
+  },
+  async publish(c, post) {
+    const r = await call('LinkedIn', 'https://api.linkedin.com/v2/ugcPosts', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + c.token, 'X-Restli-Protocol-Version': '2.0.0' },
+      json: {
+        author: `urn:li:organization:${c.orgId}`,
+        lifecycleState: 'PUBLISHED',
+        specificContent: { 'com.linkedin.ugc.ShareContent': { shareCommentary: { text: post.caption }, shareMediaCategory: 'NONE' } },
+        visibility: { 'com.linkedin.ugc.MemberNetworkVisibility': 'PUBLIC' },
+      },
+    })
+    const id = r.headers.get('x-restli-id')
+    if (!id) throw new ProviderError('LinkedIn did not confirm publication.', { uncertain: true })
+    return { externalId: id, permalink: `https://www.linkedin.com/feed/update/${id}` }
+  },
+}
+
+// ---------- X ----------
+const x = {
+  label: 'X',
+  limit: 280,
+  formats: ['text'],
+  fields: [{ key: 'token', label: 'OAuth 2.0 user access token (tweet.write)', secret: true }],
+  api: (c, path, opts = {}) => call('X', 'https://api.x.com/2/' + path, { ...opts, headers: { Authorization: 'Bearer ' + c.token } }).then((r) => r.data),
+  async connect(c) {
+    const r = await x.api(c, 'users/me?user.fields=public_metrics')
+    return { handle: r.data.username, externalId: r.data.id, followers: r.data.public_metrics?.followers_count ?? null }
+  },
+  async profile(c) {
+    const me = await x.api(c, 'users/me?user.fields=public_metrics')
+    const t = await x.api(c, `users/${me.data.id}/tweets?max_results=25&exclude=replies,retweets&tweet.fields=created_at,public_metrics`)
+    return {
+      handle: me.data.username,
+      name: me.data.name,
+      followers: me.data.public_metrics?.followers_count ?? null,
+      posts: (t.data || []).map((p) => ({
+        externalId: p.id,
+        permalink: `https://x.com/${me.data.username}/status/${p.id}`,
+        caption: p.text,
+        format: 'TEXT',
+        publishedAt: new Date(p.created_at),
+        likes: num(p.public_metrics?.like_count),
+        comments: num(p.public_metrics?.reply_count),
+        shares: num((p.public_metrics?.retweet_count || 0) + (p.public_metrics?.quote_count || 0)),
+        views: num(p.public_metrics?.impression_count),
+      })),
+    }
+  },
+  async publish(c, post) {
+    const r = await x.api(c, 'tweets', { method: 'POST', json: { text: post.caption } })
+    return { externalId: r.data.id, permalink: `https://x.com/i/status/${r.data.id}` }
+  },
+}
+
+export const adapters = { instagram: ig, facebook: fb, threads, mastodon, bluesky, linkedin, x }
+export const PLATFORMS = Object.keys(adapters)
+
+export function catalog() {
+  return Object.entries(adapters).map(([id, a]) => ({
+    id,
+    label: a.label,
+    limit: a.limit,
+    formats: a.formats,
+    needsMedia: !!a.needsMedia,
+    competitors: !!a.competitors,
+    inbox: !!a.inbox,
+    fields: a.fields.map(({ key, label, secret, optional, placeholder }) => ({ key, label, secret: !!secret, optional: !!optional, placeholder })),
+  }))
+}
+
+export function checkCredentials(platform, input) {
+  const a = adapters[platform]
+  const out = {}
+  for (const f of a.fields) {
+    const val = typeof input?.[f.key] === 'string' ? input[f.key].trim() : ''
+    if (!val) {
+      if (f.optional) continue
+      throw new ProviderError(`${f.label} is required.`)
+    }
+    if (val.length > 4096 || (f.pattern && !new RegExp(f.pattern).test(val))) throw new ProviderError(`${f.label} is not in the expected format.`)
+    out[f.key] = val
+  }
+  return out
+}

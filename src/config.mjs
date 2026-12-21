@@ -1,0 +1,43 @@
+// Reads and validates configuration once. Secrets come from the environment or a mounted env file.
+const env = process.env
+if (env.RELAY_CONFIG) {
+  try {
+    process.loadEnvFile(env.RELAY_CONFIG)
+  } catch (e) {
+    if (e.code !== 'ENOENT') throw e
+  }
+}
+
+function required(name) {
+  const v = env[name]
+  if (!v) throw Error(`Missing required setting ${name}`)
+  return v
+}
+
+const publicUrl = new URL(env.PUBLIC_URL || 'http://localhost:' + (env.PORT || 4180))
+const secret = Buffer.from(required('APP_SECRET'), 'base64')
+if (secret.length < 32) throw Error('APP_SECRET must be at least 32 random bytes, base64 encoded')
+
+export const config = {
+  port: Number(env.PORT || 4180),
+  host: env.HOST || (env.CONTAINER === '1' ? '0.0.0.0' : '127.0.0.1'),
+  production: env.NODE_ENV === 'production',
+  databaseUrl: required('DATABASE_URL'),
+  publicUrl,
+  origin: publicUrl.origin,
+  secureCookies: publicUrl.protocol === 'https:',
+  allowedHosts: new Set([publicUrl.host, ...(env.ALLOWED_HOSTS || '').split(',').filter(Boolean)]),
+  secret,
+  signup: env.SIGNUP === 'invite' ? 'invite' : 'open',
+  smtp: env.SMTP_URL || null,
+  mailFrom: env.MAIL_FROM || 'Relay <no-reply@localhost>',
+  ai: {
+    key: env.ANTHROPIC_API_KEY || null,
+    // Routing by task size. The heavy model is capped at Sonnet 5.5 by policy.
+    fast: env.AI_MODEL_FAST || 'claude-haiku-5-5',
+    smart: env.AI_MODEL_SMART || 'claude-sonnet-5-5',
+  },
+  workers: env.WORKERS !== 'off',
+  photoDir: env.PHOTO_DIR || null,
+  tunnel: env.IMAGE_TUNNEL !== 'off',
+}
