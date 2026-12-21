@@ -13,4 +13,7 @@ psql -v ON_ERROR_STOP=1 --username postgres -v pw="$pw" <<'SQL'
 create role relay_app login password :'pw';
 create database relay owner relay_app;
 revoke all on database relay from public;
+\c relay
+-- Vector search for competitor intelligence. Only a superuser can install it; the app role cannot.
+create extension if not exists vector;
 SQL

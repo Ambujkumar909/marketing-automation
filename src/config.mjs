@@ -37,6 +37,12 @@ export const config = {
     fast: env.AI_MODEL_FAST || 'claude-haiku-5-5',
     smart: env.AI_MODEL_SMART || 'claude-sonnet-5-5',
   },
+  // Embeddings for competitor intelligence. 'sidecar' calls the ml/ service at ML_URL; 'hash' gives
+  // deterministic stand-in vectors for development and tests; 'off' stores none.
+  ml: {
+    backend: ['sidecar', 'hash', 'off'].includes(env.EMBEDDER) ? env.EMBEDDER : env.NODE_ENV === 'production' ? 'off' : 'hash',
+    url: env.ML_URL || null,
+  },
   workers: env.WORKERS !== 'off',
   photoDir: env.PHOTO_DIR || null,
   tunnel: env.IMAGE_TUNNEL !== 'off',

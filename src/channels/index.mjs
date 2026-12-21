@@ -27,6 +27,21 @@ async function metaTokenInfo(label, version, token) {
 }
 
 // ---------- Instagram (Graph API, professional accounts) ----------
+// Media file fields from an IG Media object. Strings only; anything else is dropped.
+const str = (x) => (typeof x === 'string' && x ? x : null)
+export function igMedia(m) {
+  return {
+    mediaUrl: str(m.media_url),
+    thumbnailUrl: str(m.thumbnail_url),
+    productType: str(m.media_product_type),
+    children: (Array.isArray(m.children?.data) ? m.children.data : []).slice(0, 10).map((c) => ({
+      mediaType: str(c?.media_type),
+      mediaUrl: str(c?.media_url),
+      thumbnailUrl: str(c?.thumbnail_url),
+    })),
+  }
+}
+
 const ig = {
   label: 'Instagram',
   limit: 2200,
@@ -52,7 +67,11 @@ const ig = {
   },
   tokenInfo: (c) => metaTokenInfo('Instagram', c.version, c.token),
   async profile(c, handle) {
-    const f = 'username,name,followers_count,media.limit(25){id,caption,like_count,comments_count,media_type,permalink,timestamp}'
+    // Everything about another account's media must come through this one expansion: a direct GET
+    // on a returned media id is refused. media_url may be absent (licensed audio, downloads off).
+    const f =
+      'username,name,followers_count,media.limit(25){id,caption,like_count,comments_count,media_type,media_product_type,permalink,timestamp,' +
+      'media_url,thumbnail_url,children{media_type,media_url,thumbnail_url}}'
     const q = handle ? `business_discovery.username(${handle}){${f}}` : f
     const r = await ig.graph(c, `${c.id}?fields=${encodeURIComponent(q)}`)
     const p = handle ? r.business_discovery : r
@@ -69,6 +88,7 @@ const ig = {
         publishedAt: new Date(m.timestamp),
         likes: num(m.like_count),
         comments: num(m.comments_count),
+        ...igMedia(m),
       })),
     }
   },
@@ -267,6 +287,18 @@ const threads = {
   },
 }
 
+// Media file fields from Mastodon attachments. url may be null while the server processes it.
+export function mastoMedia(list) {
+  const a = Array.isArray(list) ? list : []
+  if (!a.length) return {}
+  const one = (x) => {
+    const video = x?.type === 'video' || x?.type === 'gifv'
+    return { mediaType: video ? 'VIDEO' : 'IMAGE', mediaUrl: video ? null : str(x?.url), thumbnailUrl: str(x?.preview_url) }
+  }
+  const first = one(a[0])
+  return { mediaUrl: first.mediaUrl, thumbnailUrl: first.thumbnailUrl, children: a.length > 1 ? a.slice(0, 10).map(one) : [] }
+}
+
 // ---------- Mastodon ----------
 function mastoAccount(handle) {
   const m = /^@?([\w.]+)@([a-z0-9.-]+\.[a-z]{2,})$/i.exec(handle || '')
@@ -299,7 +331,8 @@ const mastodon = {
       externalId: s.id,
       permalink: s.url,
       caption: tags(s.content || ''),
-      format: s.media_attachments?.length ? s.media_attachments[0].type.toUpperCase() : 'TEXT',
+      format: s.media_attachments?.length > 1 ? 'CAROUSEL' : s.media_attachments?.length ? s.media_attachments[0].type.toUpperCase() : 'TEXT',
+      ...mastoMedia(s.media_attachments),
       publishedAt: new Date(s.created_at),
       likes: num(s.favourites_count),
       comments: num(s.replies_count),
@@ -335,6 +368,20 @@ const mastodon = {
     const r = await mastodon.api(c, '/api/v1/statuses', { method: 'POST', json: body, headers: { 'Idempotency-Key': post.id } })
     return { externalId: r.id, permalink: r.url }
   },
+}
+
+// Media file fields from a Bluesky embed view: images carry thumb/fullsize CDN links, video a
+// playlist and a thumbnail. Only the stills are used; the playlist is never fetched.
+export function bskyMedia(embed) {
+  const imgs = Array.isArray(embed?.images) ? embed.images : []
+  if (imgs.length)
+    return {
+      mediaUrl: str(imgs[0]?.fullsize),
+      thumbnailUrl: str(imgs[0]?.thumb),
+      children: imgs.length > 1 ? imgs.slice(0, 10).map((i) => ({ mediaType: 'IMAGE', mediaUrl: str(i?.fullsize), thumbnailUrl: str(i?.thumb) })) : [],
+    }
+  if (String(embed?.$type || '').includes('video')) return { thumbnailUrl: str(embed?.thumbnail), children: [] }
+  return {}
 }
 
 // ---------- Bluesky ----------
@@ -377,7 +424,8 @@ const bluesky = {
           externalId: post.uri,
           permalink: `https://bsky.app/profile/${p.handle}/post/${post.uri.split('/').pop()}`,
           caption: post.record?.text || '',
-          format: post.embed?.images ? 'IMAGE' : post.embed?.$type?.includes('video') ? 'VIDEO' : 'TEXT',
+          format: post.embed?.images ? (post.embed.images.length > 1 ? 'CAROUSEL' : 'IMAGE') : post.embed?.$type?.includes('video') ? 'VIDEO' : 'TEXT',
+          ...bskyMedia(post.embed),
           publishedAt: new Date(post.record?.createdAt || post.indexedAt),
           likes: num(post.likeCount),
           comments: num(post.replyCount),

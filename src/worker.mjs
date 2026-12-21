@@ -10,6 +10,10 @@ import { captureLead, sendReply } from './modules/inbox.mjs'
 import { audit } from './modules/audit.mjs'
 import { runBrief } from './modules/ai.mjs'
 import { aiAvailable } from './modules/ai.mjs'
+import { enqueue, drain } from './jobs.mjs'
+import { processCapture, purgeExpired } from './modules/intel/capture.mjs'
+
+const hasFiles = (p) => Boolean(p.mediaUrl || p.thumbnailUrl || p.children?.some?.((c) => c?.mediaUrl || c?.thumbnailUrl))
 
 const log = (o) => console.log(JSON.stringify({ t: new Date().toISOString(), worker: true, ...o }))
 const SYNC_EVERY = '30 minutes'
@@ -39,13 +43,21 @@ export async function recordProfile(tx, orgId, kind, accountId, platform, profil
       shares: p.shares ?? null,
       views: p.views ?? null,
       observed_at: new Date(),
+      media_url: p.mediaUrl || null,
+      thumbnail_url: p.thumbnailUrl || null,
+      product_type: p.productType || null,
+      children: tx.json(Array.isArray(p.children) ? p.children : []),
     }
+    // File links are signed and expire, so each sync refreshes them.
     const [m] = await tx`insert into media ${tx(row)}
       on conflict (org_id, platform, account_id, external_id) do update set caption = excluded.caption, permalink = excluded.permalink,
         likes = coalesce(excluded.likes, media.likes), comments = coalesce(excluded.comments, media.comments),
         shares = coalesce(excluded.shares, media.shares), views = coalesce(excluded.views, media.views),
-        post_id = coalesce(media.post_id, excluded.post_id), observed_at = excluded.observed_at
-      returning id, likes, comments, shares, saves, reach, views`
+        post_id = coalesce(media.post_id, excluded.post_id), observed_at = excluded.observed_at,
+        media_url = excluded.media_url, thumbnail_url = excluded.thumbnail_url, product_type = coalesce(excluded.product_type, media.product_type),
+        children = excluded.children
+      returning id, likes, comments, shares, saves, reach, views, capture_level`
+    if (m.capture_level === 'none' && hasFiles(p)) await enqueue(tx, orgId, 'capture', m.id)
     const [last] = await tx`select likes, comments, shares, saves, reach, views from media_metrics where media_id = ${m.id} order by observed_at desc limit 1`
     const same = last && ['likes', 'comments', 'shares', 'saves', 'reach', 'views'].every((k) => last[k] === m[k])
     if (!same) await tx`insert into media_metrics ${tx({ media_id: m.id, org_id: orgId, likes: m.likes, comments: m.comments, shares: m.shares, saves: m.saves, reach: m.reach, views: m.views })}`
@@ -332,6 +344,9 @@ export function startWorker(sql) {
       }
     }),
     loop('tokens', 3600_000, () => checkTokens(sql)),
+    // Competitor intelligence pipeline: capture now; understanding and categories join in later phases.
+    loop('intel', 10_000, () => drain(sql, { capture: (s, j) => processCapture(s, j) })),
+    loop('retention', 3600_000, () => purgeExpired(sql)),
     loop('cleanup', 3600_000, () =>
       system(sql, async (tx) => {
         await tx`delete from sessions where expires_at < now()`

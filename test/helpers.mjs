@@ -18,6 +18,10 @@ export async function boot() {
   const name = 'relay_test_' + randomBytes(4).toString('hex')
   const admin = postgres(ADMIN, { onnotice: () => {}, max: 1 })
   await admin.unsafe(`create database ${name} owner relay_app`)
+  // pgvector is installed by a superuser, as deploy/initdb does in production.
+  const ext = postgres(ADMIN.replace(/\/[^/]*$/, '/' + name), { onnotice: () => {}, max: 1 })
+  await ext.unsafe('create extension if not exists vector')
+  await ext.end()
   process.env.APP_SECRET ||= randomBytes(32).toString('base64')
   process.env.DATABASE_URL = APP + name
   const port = 43000 + Math.floor(Math.random() * 2000)

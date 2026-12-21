@@ -94,6 +94,27 @@ In PowerShell use `${PWD}` in place of `$PWD`; in Git Bash prefix the command wi
 
 It imports the brand voice, the Instagram channel (credentials encrypted), competitors, follower history, every measured post with its metric history, and the library images. Running it twice changes nothing.
 
+### Upgrading to pgvector
+
+Competitor intelligence needs the `pgvector` extension, so the database image changed from `postgres:17-alpine` to `pgvector/pgvector:0.8.1-pg17`. New volumes get the extension automatically. An existing volume must be moved with a dump and restore, not by switching the image in place: the new image uses a different C library, so text sort order changes and existing indexes would be wrong.
+
+Run step 1 before pulling this version; the rest after.
+
+```sh
+# 1. With the old version still running: dump the database.
+docker compose exec -T db pg_dump -U postgres -Fc relay > backups/before-pgvector.dump
+# 2. Pull the new version, then start only the database. It uses a new volume (pgdata_v2);
+#    the old one (relay_pgdata) is left as it was.
+docker compose stop app
+docker compose up -d db
+# 3. Restore into the new database. initdb already created relay, relay_app and the extension.
+docker compose exec -T db pg_restore -U postgres -d relay --no-owner --role relay_app < backups/before-pgvector.dump
+# 4. Start everything; the new migration runs on start.
+docker compose up -d --build
+```
+
+If the app stops at start with "The pgvector extension is missing", run `docker compose exec db psql -U postgres -d relay -c 'create extension vector'` and start it again. Keep the old `relay_pgdata` volume until Relay has run cleanly for a while; to go back, restore the earlier compose file.
+
 ## Security
 
 - **Accounts:** scrypt password hashing, passwords of 12+ characters that are not common and do not contain the email name, lockout after 5 failures, optional TOTP two-factor with single-use recovery codes, sessions stored only as SHA-256 hashes in an HttpOnly SameSite cookie with 12-hour idle and 14-day absolute expiry.
@@ -127,7 +148,7 @@ Adding a network means one adapter in `src/channels/index.mjs`: its fields, char
 GitHub Actions runs the suite on every push to `main` and every pull request (`.github/workflows/ci.yml`). Locally:
 
 ```sh
-docker run -d --name relay-test-pg -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:17-alpine
+docker run -d --name relay-test-pg -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 pgvector/pgvector:0.8.1-pg17
 docker exec relay-test-pg psql -U postgres -c "create role relay_app login password 'apppw'"
 npm test
 ```

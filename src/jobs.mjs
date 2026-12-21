@@ -1,0 +1,61 @@
+// A small durable job queue on Postgres. One row per (org, kind, ref); enqueueing again while
+// it is pending is a no-op. Claims use FOR UPDATE SKIP LOCKED, so replicas never run the same job.
+// A claim that is not finished within its lease returns to the queue; after MAX_ATTEMPTS a job
+// is parked as 'dead' with its last error, for a person or a later run to inspect.
+import { system } from './db.mjs'
+
+export const MAX_ATTEMPTS = 5
+export const LEASE = '5 minutes'
+
+// Backoff after the nth failed attempt: 1, 2, 4, 8 minutes.
+export const backoffMinutes = (attempts) => Math.min(60, 2 ** Math.max(0, attempts - 1))
+
+export async function enqueue(tx, orgId, kind, refId, { delaySeconds = 0, requeue = false } = {}) {
+  const runAfter = new Date(Date.now() + delaySeconds * 1000)
+  const [row] = requeue
+    ? await tx`insert into jobs ${tx({ org_id: orgId, kind, ref_id: refId, run_after: runAfter })}
+        on conflict (org_id, kind, ref_id) do update set status = 'pending', attempts = 0, run_after = excluded.run_after,
+          last_error = null, locked_until = null, updated_at = now()
+        where jobs.status in ('done','dead')
+        returning id`
+    : await tx`insert into jobs ${tx({ org_id: orgId, kind, ref_id: refId, run_after: runAfter })}
+        on conflict (org_id, kind, ref_id) do nothing returning id`
+  return row?.id ?? null
+}
+
+export async function claim(sql, kinds, limit = 5) {
+  return system(sql, async (tx) => {
+    // Expired leases: back to pending, or dead if they have used every attempt.
+    await tx`update jobs set status = case when attempts >= ${MAX_ATTEMPTS} then 'dead' else 'pending' end,
+        last_error = coalesce(last_error, 'Lease expired before the job finished.'), locked_until = null, updated_at = now()
+      where status = 'running' and locked_until < now()`
+    return tx`update jobs set status = 'running', attempts = attempts + 1, locked_until = now() + ${LEASE}::interval, updated_at = now()
+      where id in (select id from jobs where status = 'pending' and run_after <= now() and kind = any(${kinds})
+        order by run_after, id limit ${limit} for update skip locked)
+      returning *`
+  })
+}
+
+export function finish(sql, job) {
+  return system(sql, (tx) => tx`update jobs set status = 'done', locked_until = null, last_error = null, updated_at = now()
+    where id = ${job.id} and status = 'running'`)
+}
+
+export function fail(sql, job, error) {
+  const message = String(error?.message || error || 'failed').slice(0, 500)
+  const dead = job.attempts >= MAX_ATTEMPTS
+  return system(sql, (tx) => tx`update jobs set status = ${dead ? 'dead' : 'pending'}, locked_until = null, last_error = ${message},
+      run_after = now() + ${backoffMinutes(job.attempts) + ' minutes'}::interval, updated_at = now()
+    where id = ${job.id} and status = 'running'`)
+}
+
+// Runs claimed jobs through their handlers. Handler errors are recorded, never thrown.
+export async function drain(sql, handlers, { limit = 5 } = {}) {
+  const jobs = await claim(sql, Object.keys(handlers), limit)
+  const results = await Promise.allSettled(jobs.map((j) => handlers[j.kind](sql, j)))
+  for (let i = 0; i < jobs.length; i++) {
+    if (results[i].status === 'fulfilled') await finish(sql, jobs[i])
+    else await fail(sql, jobs[i], results[i].reason)
+  }
+  return jobs.length
+}

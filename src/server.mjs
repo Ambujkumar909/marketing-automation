@@ -11,6 +11,7 @@ import * as intelligence from './modules/intelligence.mjs'
 import * as analytics from './modules/analytics.mjs'
 import * as ai from './modules/ai.mjs'
 import * as inbox from './modules/inbox.mjs'
+import * as intel from './modules/intel/routes.mjs'
 import { startWorker, syncOrg } from './worker.mjs'
 import { verifyMail } from './mailer.mjs'
 
@@ -19,7 +20,7 @@ export async function build(sql) {
   const a = auth({ sql })
   const app = createApp({ authenticate: a.authenticate, sql })
   a.routes(app)
-  for (const m of [orgs, auditLog, channels, content, intelligence, analytics, ai, inbox]) m.routes(app, { sql })
+  for (const m of [orgs, auditLog, channels, content, intelligence, analytics, ai, inbox, intel]) m.routes(app, { sql })
 
   const syncing = new Set()
   app.route('POST', '/api/v1/sync', { perm: 'content.view', limit: ['sync', 3, 60_000] }, async (ctx) => {

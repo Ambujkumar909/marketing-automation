@@ -3,14 +3,17 @@ name: relay
 
 services:
   db:
-    image: postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+    # Postgres 17 with pgvector 0.8.1 (Debian based). Moving an existing volume from the old
+    # postgres:17-alpine image needs a dump and restore: see README "Upgrading to pgvector".
+    image: pgvector/pgvector:0.8.1-pg17@sha256:3e8b3adfd27b5707128f60956f62a793c3c9326ea8cfaf0eab7adccb5d700b21
     restart: unless-stopped
     environment:
       POSTGRES_PASSWORD_FILE: /run/secrets/db_root
       POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
     secrets: [db_root, db_app]
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      # A new volume name: the old 'pgdata' volume (postgres:17-alpine) stays untouched as a fallback.
+      - pgdata_v2:/var/lib/postgresql/data
       - ./deploy/initdb:/docker-entrypoint-initdb.d:ro
     # No published port, and the network has no route out.
     networks: [internal]
@@ -119,7 +122,7 @@ networks:
   egress: {}
 
 volumes:
-  pgdata:
+  pgdata_v2:
   caddy_data:
   caddy_config:
 
