@@ -213,8 +213,11 @@ export function auth({ sql }) {
       if (u.locked_until && u.locked_until > new Date())
         throw new AppError(423, 'locked', 'This account is temporarily locked after repeated failed attempts. Try again in 15 minutes or reset your password.')
       if (!ok) {
-        const [r] = await sql`update users set failed_logins = failed_logins + 1,
-          locked_until = case when failed_logins + 1 >= 5 then now() + interval '15 minutes' else locked_until end
+        // A lock that has run out starts a fresh count, so one typo after it does not lock the account again.
+        const [r] = await sql`update users set
+          failed_logins = case when locked_until is not null and locked_until <= now() then 1 else failed_logins + 1 end,
+          locked_until = case when locked_until is not null and locked_until <= now() then null
+            when failed_logins + 1 >= 5 then now() + interval '15 minutes' else locked_until end
           where id = ${u.id} returning failed_logins`
         await audit(sql, { actorId: u.id, actorEmail: mail, action: 'auth.signin_failed', meta: { attempts: r.failed_logins }, ip: ctx.ip, ua: ctx.ua })
         throw generic

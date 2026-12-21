@@ -384,6 +384,11 @@ export async function channels(view, { signal, nav }) {
               cell: (c) => fmt.compact(c.followers),
             },
             {
+              label: 'Token',
+              hide: true,
+              cell: (c) => tokenCell(c),
+            },
+            {
               label: 'Last sync',
               hide: true,
               cell: (c) => h('span', { class: 'small muted' }, fmt.ago(c.lastSyncedAt)),
@@ -461,6 +466,14 @@ export async function channels(view, { signal, nav }) {
       h('div', { class: 'banner warn' }, icon('alert', 'sm'), `${bad.length} channel${bad.length === 1 ? ' needs' : 's need'} attention: ${bad.map((c) => c.lastError || '@' + c.handle).join(' · ')}`),
       view.children[1],
     )
+}
+
+// Token expiry as the platform reported it: a warning inside the last 7 days.
+function tokenCell(c) {
+  if (!c.tokenExpiresAt) return h('span', { class: 'small muted', title: c.tokenCheckedAt ? 'The platform did not report an expiry date.' : '' }, c.tokenCheckedAt ? 'No expiry' : '—')
+  const left = new Date(c.tokenExpiresAt) - Date.now()
+  const text = (left <= 0 ? 'Expired ' : 'Expires ') + fmt.date(c.tokenExpiresAt)
+  return left < 7 * 86400_000 ? h('span', { class: 'st bad' }, icon('alert'), text) : h('span', { class: 'small muted' }, text)
 }
 
 // ---------- Team ----------

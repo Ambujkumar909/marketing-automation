@@ -1,10 +1,17 @@
-import { bad, notFound, v } from '../http.mjs'
+import { AppError, bad, notFound, v } from '../http.mjs'
 import { channelCreds } from './channels.mjs'
 import { ProviderError } from '../channels/net.mjs'
 
 // Buying-intent keywords across common languages. Matches create a lead automatically.
 const INTENT = /\b(price|pricing|cost|buy|order|purchase|quote|shipping|deliver|delivery|book|booking|demo|wholesale|bulk|available|stock|kitna|kimat|keemat|daam|rate|precio|comprar|pedido|preis|kaufen|prix|acheter|commande)\b/i
 export const isLead = (text) => INTENT.test(text)
+
+// Foreign keys are checked by Postgres without row-level security, so a reference to another
+// workspace's row would be accepted. Look the row up inside the tenant context first.
+export async function mustExist(tx, table, id, label) {
+  const [r] = await tx`select 1 from ${tx(table)} where id = ${id}`
+  if (!r) throw bad(`The selected ${label} no longer exists.`, { [label + 'Id']: 'missing' })
+}
 
 export async function captureLead(tx, orgId, m) {
   if (!isLead(m.body)) return false
@@ -44,13 +51,24 @@ export function routes(app) {
   app.route('POST', '/api/v1/messages/:id/reply', { perm: 'inbox.reply', limit: ['reply', 30, 60_000] }, async (ctx) => {
     const id = v.uuid(ctx.params.id, 'message')
     const text = v.str(ctx.body, 'text', { max: 1000, label: 'Reply' })
-    await ctx.tx(async (tx) => {
+    const unconfirmed = await ctx.tx(async (tx) => {
       const [m] = await tx`select * from messages where id = ${id} for update`
       if (!m) throw notFound('Message')
       if (m.reply) throw bad('This message already has a reply.')
       if (m.kind === 'dm' && Date.now() - m.received_at > 7 * 86400_000) throw bad('Platforms only allow replies to recent messages.')
-      await sendReply(tx, m, text, ctx.user.id)
+      try {
+        await sendReply(tx, m, text, ctx.user.id)
+      } catch (e) {
+        if (e instanceof AppError) throw e
+        // The reply may have been delivered. Commit the attempted flag so nobody sends it twice.
+        if (!(e instanceof ProviderError)) console.error(JSON.stringify({ level: 'error', task: 'reply', error: e?.message }))
+        return e
+      }
     })
+    if (unconfirmed) {
+      await ctx.audit('message.reply_unconfirmed', 'message', id)
+      throw new AppError(502, 'reply_unconfirmed', 'The platform did not confirm the reply, so it may or may not have been sent. Check the conversation there before replying again.')
+    }
     await ctx.audit('message.replied', 'message', id)
     return { ok: true }
   })
@@ -89,21 +107,35 @@ export function routes(app) {
     const value = v.num(ctx.body, 'value', { optional: true, label: 'Value' }) ?? 0
     const notes = v.str(ctx.body, 'notes', { max: 2000, optional: true, label: 'Notes' }) || ''
     const campaignId = ctx.body.campaignId ? v.uuid(ctx.body.campaignId, 'campaign') : null
-    const [l] = await ctx.tx((tx) => tx`insert into leads ${tx({ org_id: ctx.org.id, contact, value, notes, campaign_id: campaignId })} returning id`)
+    const [l] = await ctx.tx(async (tx) => {
+      if (campaignId) await mustExist(tx, 'campaigns', campaignId, 'campaign')
+      return tx`insert into leads ${tx({ org_id: ctx.org.id, contact, value, notes, campaign_id: campaignId })} returning id`
+    })
     await ctx.audit('lead.created', 'lead', l.id)
     ctx.res.statusCode = 201
     return l
   })
   app.route('PUT', '/api/v1/leads/:id', { perm: 'leads.manage' }, async (ctx) => {
     const id = v.uuid(ctx.params.id, 'lead')
-    const stage = v.oneOf(ctx.body, 'stage', ['new', 'qualified', 'proposal', 'won', 'lost'], { label: 'stage' })
-    const value = v.num(ctx.body, 'value', { optional: true, label: 'Value' }) ?? 0
-    const notes = v.str(ctx.body, 'notes', { max: 2000, optional: true, label: 'Notes' }) || ''
-    const campaignId = ctx.body.campaignId ? v.uuid(ctx.body.campaignId, 'campaign') : null
-    const [old] = await ctx.tx((tx) => tx`select stage from leads where id = ${id}`)
-    if (!old) throw notFound('Lead')
-    await ctx.tx((tx) => tx`update leads set stage = ${stage}, value = ${value}, notes = ${notes}, campaign_id = ${campaignId}, updated_at = now() where id = ${id}`)
-    await ctx.audit('lead.updated', 'lead', id, { from: old.stage, to: stage, value })
+    const b = ctx.body
+    const stage = v.oneOf(b, 'stage', ['new', 'qualified', 'proposal', 'won', 'lost'], { label: 'stage' })
+    // Fields left out of the request keep their current values.
+    const has = (k) => Object.hasOwn(b, k)
+    const value = has('value') ? (v.num(b, 'value', { optional: true, label: 'Value' }) ?? 0) : undefined
+    const notes = has('notes') ? v.str(b, 'notes', { max: 2000, optional: true, label: 'Notes' }) || '' : undefined
+    const campaignId = has('campaignId') ? (b.campaignId ? v.uuid(b.campaignId, 'campaign') : null) : undefined
+    const old = await ctx.tx(async (tx) => {
+      const [l] = await tx`select stage, value::float value from leads where id = ${id} for update`
+      if (!l) throw notFound('Lead')
+      if (campaignId) await mustExist(tx, 'campaigns', campaignId, 'campaign')
+      const set = { stage, updated_at: new Date() }
+      if (value !== undefined) set.value = value
+      if (notes !== undefined) set.notes = notes
+      if (campaignId !== undefined) set.campaign_id = campaignId
+      await tx`update leads set ${tx(set)} where id = ${id}`
+      return l
+    })
+    await ctx.audit('lead.updated', 'lead', id, { from: old.stage, to: stage, value: value ?? old.value })
     return { ok: true }
   })
   app.route('DELETE', '/api/v1/leads/:id', { perm: 'leads.manage' }, async (ctx) => {

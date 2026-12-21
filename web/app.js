@@ -162,6 +162,14 @@ function buildShell() {
     banner.append(h('div', { class: 'content', style: null }, h('div', { class: 'banner warn' }, icon('alert', 'sm'), h('span', null, `Confirm ${s.user.email} to invite teammates and secure account recovery.`), btn('Resend email', { sm: true, onclick: (e) => busy(e.currentTarget, () => post('/auth/verify/resend').then(() => toast('Confirmation email sent.'))).catch(fail) }))))
   if (s.org.paused)
     banner.append(h('div', { class: 'content' }, h('div', { class: 'banner warn' }, icon('pause', 'sm'), h('span', null, 'Publishing and auto-replies are paused for this workspace.'), can('automation.manage') && h('a', { class: 'btn sm', href: '/settings' }, 'Resume in settings'))))
+  // Channels that stopped working or whose token runs out within a week, on every page.
+  get('/channels')
+    .then((list) => {
+      const msg = channelAlert(list, Date.now())
+      if (msg)
+        banner.append(h('div', { class: 'content' }, h('div', { class: 'banner warn', role: 'status' }, icon('alert', 'sm'), h('span', null, msg), h('a', { class: 'btn sm', href: '/channels' }, can('channels.manage') ? 'Reconnect in Channels' : 'Open Channels'))))
+    })
+    .catch(() => {})
   const rail = h(
     'aside',
     { class: 'rail' },
@@ -202,6 +210,19 @@ function buildShell() {
       if (!inTabs) moreBtn.setAttribute('aria-current', 'page')
     },
   }
+}
+
+// One sentence about channels that need attention: broken ones first, then tokens expiring within 7 days.
+export function channelAlert(list, now) {
+  const broken = list.filter((c) => c.status === 'error')
+  const soon = list.filter((c) => c.status === 'active' && c.tokenExpiresAt && new Date(c.tokenExpiresAt) - now < 7 * 86400_000)
+  const parts = []
+  if (broken.length) parts.push(broken.length === 1 ? `${broken[0].label} @${broken[0].handle} needs reconnecting: ${broken[0].lastError || 'its credentials stopped working.'}` : `${broken.length} channels need reconnecting.`)
+  for (const c of soon) {
+    const days = Math.ceil((new Date(c.tokenExpiresAt) - now) / 86400_000)
+    parts.push(days <= 0 ? `${c.label} @${c.handle} token has expired.` : `${c.label} @${c.handle} token expires ${days === 1 ? 'within a day' : `in ${days} days`} (${fmt.dateTime(c.tokenExpiresAt)}).`)
+  }
+  return parts.join(' ')
 }
 
 const roleName = (r) => ({ owner: 'Owner', admin: 'Admin', manager: 'Manager', creator: 'Creator', analyst: 'Analyst', viewer: 'Viewer' })[r] || r
