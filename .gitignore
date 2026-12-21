@@ -10,3 +10,4 @@ Owner-Setup.txt
 library/
 deploy/secrets/
 node_modules/
+deploy/caddy/site.env

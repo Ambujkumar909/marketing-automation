@@ -1,0 +1,13 @@
+# HTTPS in front of Relay. Started only with: docker compose --profile https up -d
+# RELAY_DOMAIN comes from deploy/caddy/site.env, written by: node scripts/setup.mjs --domain relay.example.com
+# Caddy gets and renews the certificate itself; the domain's DNS must point at this machine and
+# ports 80 and 443 must be reachable from the internet.
+{
+	admin off
+}
+
+{$RELAY_DOMAIN} {
+	# Relay compresses its own responses and sets its own security headers.
+	reverse_proxy app:4180
+	header -Server
+}
