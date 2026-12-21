@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ["55432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_ADMIN_URL: postgres://postgres:test@127.0.0.1:55432/postgres
+      TEST_APP_URL: postgres://relay_app:apppw@127.0.0.1:55432/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      # The app connects as a non-superuser so row-level security applies, as in production.
+      - name: Create the relay_app role
+        run: psql "$TEST_ADMIN_URL" -v ON_ERROR_STOP=1 -c "create role relay_app login password 'apppw'"
+      - run: npm ci
+      - name: Check browser modules parse
+        run: for f in web/*.js; do node --check "$f"; done
+      - run: npm test
+      - name: Check shell scripts
+        run: sh -n deploy/backup/backup.sh && sh -n deploy/initdb/01-relay.sh

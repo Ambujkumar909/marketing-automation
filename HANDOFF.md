@@ -5,7 +5,8 @@ State as of 21 December 2026. Read `README.md` first for how to run, configure a
 ## Where things stand
 
 - **Built:** the v2 rewrite is complete: Postgres multi-tenant backend, every UI page (overview, posts, campaigns, planner, analytics, competitors, AI briefs, inbox, leads, media, channels, team, audit log, settings, auth screens), Docker packaging and docs.
-- **Tests:** `npm test` passes 33 of 33 against a local Postgres (setup in `README.md` → Tests).
+- **Tests:** `npm test` passes 63 of 63 against a local Postgres (setup in `README.md` → Tests), and GitHub Actions runs them on every pull request.
+- **December test round:** every route was checked for every role and across two workspaces. Bugs found and fixed, each with a test: Verify integrity failing once any event had several detail fields, lockout re-locking after one typo, an unconfirmed reply losing its "attempted" flag (risk of a double reply), references to another workspace's media or campaign being accepted, private-network Mastodon hosts, sign-up failing when email is down, the database role getting an empty password on Linux when the secret file is unreadable, lead updates wiping omitted fields, and smaller validation gaps.
 - **Running locally:** Docker Compose project `relay` on http://127.0.0.1:4180, both containers healthy.
 - **Workspace:** one account (the owner) exists. v1 data has been imported into its workspace: brand voice, the @moomba.231 Instagram channel, 4 competitors, follower history, 101 posts with metric history and 9 library images.
 - **v1 is still live:** Compose project `relay-studio` on port 4173, volume `relay-studio_workspace`, code in `legacy-v1/`. It has not been stopped or changed.
@@ -13,7 +14,7 @@ State as of 21 December 2026. Read `README.md` first for how to run, configure a
 
 ## Blocking: Instagram is disconnected
 
-The Instagram access token expired on 21 Dec 2026 at 00:00 PST (Graph error 190, subcode 463). Both v1 and v2 use it, so neither can sync or publish. The channel shows "Instagram rejected the credentials", and every competitor shows the same error, because competitor lookups (`business_discovery`) go through your own account's token.
+The Instagram access token expired on 21 Dec 2026 at 00:00 PST (Graph error 190, subcode 463). Both v1 and v2 use it, so neither can sync or publish. v2 now says the token has expired and how to reconnect, and every competitor says it is waiting on that channel, because competitor lookups (`business_discovery`) go through your own account's token. Once reconnected, Relay reads the new token's expiry and warns 7 days ahead.
 
 1. Create a new long-lived token for the same Facebook Page and Instagram professional account: the Meta app dashboard or Graph API Explorer, then exchange it for a long-lived token.
 2. In Relay go to Channels, open @moomba.231, Connect channel → Instagram. Enter the account ID, the new token, Graph version `v27.0`, and the Page ID for DMs. Relay validates the token before saving it.
@@ -25,12 +26,20 @@ Never paste a token into chat or commit it.
 
 ### Product
 
-1. **Explain expired tokens properly.** `src/channels/net.mjs` maps every 401/403 to "rejected the credentials". Meta's error body says why: code 190 with subcode 463 means expired, subcode 460 means the password changed, code 10/200 means a permission is missing. Map these to distinct messages and recovery steps.
-2. **Warn before tokens expire.** On connect and daily, call Graph `debug_token` (or read `expires_at`) for Meta channels. Store the expiry on `channels`, show a banner and email owners 7 days ahead. Where Meta allows it, refresh long-lived tokens automatically.
-3. **Automate backups.** `pg_dump` is manual today (README → Backups). Add a scheduled job: a small sidecar container or host task with retention, plus an occasional restore test.
-4. **Serve over HTTPS for public use.** Put a TLS reverse proxy (Caddy or nginx) in front of port 4180 and set `PUBLIC_URL=https://…`. Cookies then become `__Host-`/Secure, and Instagram fetches media from Relay directly instead of through the temporary Cloudflare quick-tunnel link.
-5. **Configure email.** Set `SMTP_URL` and `MAIL_FROM`. Until then, invite and reset links are shown in the app and new accounts skip email verification.
-6. **Set up CI.** There is none. A GitHub Actions workflow with a Postgres 17 service container, `npm ci` and `npm test` would cover it; create the `relay_app` role first, as the README shows.
+All six product tasks from the December handoff are done:
+
+1. **Expired tokens explained.** `src/channels/net.mjs` maps Meta error codes (190/463 expired, 460 password changed, 458 app removed, 459 security check, 467 revoked, 10 and 200–299 missing permission, rate limits, policy blocks) to distinct messages with the fix, stored on the channel as `error_code`.
+2. **Token expiry warnings.** `debug_token` on connect and daily (`checkTokens` in `src/worker.mjs`); expiry stored on `channels`; banner on every page and a Token column on Channels; email to owners and admins 7 days and 1 day ahead. Threads tokens refresh automatically. Instagram and Facebook tokens made through Facebook Login cannot be refreshed without the app secret and a fresh login, so Relay warns instead. `debug_token` only describes tokens of an app you are a developer of; for others the expiry shows as unknown.
+3. **Automated backups.** The `backup` service (README → Backups): daily dumps, 14-day retention, weekly restore test.
+4. **HTTPS.** Caddy service behind `--profile https`; `setup.mjs --domain` (README → Serve over HTTPS).
+5. **Email.** `SMTP_URL`/`MAIL_FROM` placeholders in `.env.relay`, an SMTP check at startup, Settings → Workspace → Email → Send test email. Mail failures no longer break sign-up, resets or invites.
+6. **CI.** `.github/workflows/ci.yml`.
+
+Still open:
+
+- **Fill in email:** set `SMTP_URL` and `MAIL_FROM` in `.env.relay`, restart, then send a test email from Settings.
+- **Turn on HTTPS:** needs a domain pointed at the machine (README → Serve over HTTPS).
+- **Not verified against live Meta:** everything above was tested against recorded Graph responses only. After reconnecting Instagram, use Test on the channel once and check the Token column shows a date.
 
 ### Cutover from v1 (needs the owner's explicit go-ahead)
 

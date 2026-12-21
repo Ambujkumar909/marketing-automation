@@ -13,6 +13,8 @@ docker compose up -d --build    # http://127.0.0.1:4180
 
 Open the address, create your account and workspace. The first account owns the workspace.
 
+On a Linux host, run setup with `sudo` (or run the two `chown` commands it prints): the database and app containers read their secret files as their own users. Docker Desktop on Windows and macOS needs nothing extra.
+
 `setup.mjs` writes three files that never leave this machine and are git-ignored:
 
 | File | Holds |
@@ -32,7 +34,8 @@ Open the address, create your account and workspace. The first account owns the 
 | `SIGNUP` | `open` | `invite` closes public sign-up; people join through invitations only. |
 | `ANTHROPIC_API_KEY` | copied from `.env` | Enables AI drafts, replies, post explanations and briefs. Without it those buttons explain that AI is not configured. |
 | `AI_MODEL_FAST` / `AI_MODEL_SMART` | `claude-haiku-5-5` / `claude-sonnet-5-5` | Short tasks (captions, replies) use the fast model, analysis and briefs the smart one. |
-| `SMTP_URL`, `MAIL_FROM` | unset | Without SMTP, invitation and reset links are shown in the app and new accounts are verified automatically. |
+| `SMTP_URL`, `MAIL_FROM` | empty | For example `smtps://user:password@smtp.example.com:465` and `Relay <relay@example.com>`. Without SMTP, invitation and reset links are shown in the app and new accounts are verified automatically. The app checks the SMTP login at startup and logs the result; Settings → Workspace → Email sends you a test message. |
+| `TRUST_PROXY` | unset | `1` when a reverse proxy (the Caddy service) sits in front, so rate limits and the audit log use the visitor's address. `setup.mjs --domain` sets it. |
 
 After editing, apply with `docker compose up -d app`.
 
@@ -46,15 +49,36 @@ docker compose up -d --build app      # deploy a code change; migrations run on 
 
 ### Backups
 
+The `backup` service dumps the database to `./backups/relay-YYYYMMDD-HHMMSS.dump` when it starts and every 24 hours after, deletes dumps older than 14 days (always keeping the 3 newest), and once a week restores the newest dump into a scratch database to prove it works. The result of the last restore test is in `backups/last-restore-test.txt`; the service shows `(unhealthy)` in `docker compose ps` if no recent dump exists. Copy `./backups` somewhere off this machine too.
+
+| Setting (shell or `.env`) | Default |
+| --- | --- |
+| `BACKUP_INTERVAL_HOURS` | `24` |
+| `BACKUP_KEEP_DAYS` | `14` |
+| `BACKUP_RESTORE_TEST_DAYS` | `7` |
+
 ```sh
-docker compose exec -T db pg_dump -U postgres -Fc relay > backups/relay-$(date +%Y%m%d).dump
+docker compose exec backup sh /usr/local/bin/relay-backup.sh once           # back up now
+docker compose exec backup sh /usr/local/bin/relay-backup.sh restore-test   # test the newest dump now
 ```
 
-Restore into an empty volume:
+Restore a dump (this replaces the current data):
 
 ```sh
-docker compose exec -T db pg_restore -U postgres -d relay --clean --if-exists < backups/relay-YYYYMMDD.dump
+docker compose stop app
+docker compose exec -T db pg_restore -U postgres -d relay --clean --if-exists < backups/relay-YYYYMMDD-HHMMSS.dump
+docker compose start app
 ```
+
+### Serve over HTTPS
+
+For public use, put the bundled Caddy service in front. It gets and renews a certificate by itself.
+
+1. Point a domain's DNS at this machine and open ports 80 and 443.
+2. `node scripts/setup.mjs --domain relay.example.com`. This writes `deploy/caddy/site.env`, sets `PUBLIC_URL=https://relay.example.com` and `TRUST_PROXY=1` in `.env.relay`.
+3. `docker compose --profile https up -d --build`
+
+With an `https://` address, cookies become `__Host-` and Secure, the browser gets HSTS, and Instagram fetches media from Relay through short-lived signed links instead of a temporary tunnel. Use the domain from then on: `127.0.0.1:4180` still answers on this machine but is no longer an allowed address unless you add it to `ALLOWED_HOSTS`.
 
 ### Importing Relay v1
 
@@ -80,6 +104,7 @@ It imports the brand voice, the Instagram channel (credentials encrypted), compe
 - **HTTP:** strict CSP with no inline script or style, `frame-ancestors 'none'`, Origin checks on every state-changing request, Host allowlist, no-referrer.
 - **Containers:** pinned image digests; the app runs as a non-root user on a read-only filesystem with all Linux capabilities dropped; Postgres has no published port and sits on a network with no internet route.
 - **Credentials:** channel tokens are encrypted with AES-256-GCM and never returned by the API.
+- **Token health:** for Instagram and Facebook, Relay asks Meta (`debug_token`) when the token expires, on connect and daily. Owners and admins get an email 7 days and 1 day ahead, and every page shows a banner. Threads tokens are refreshed automatically before they expire. When Meta rejects a token, the channel says why (expired, password changed, permission missing, app removed) and what to do.
 
 ## Architecture
 
@@ -99,10 +124,12 @@ Adding a network means one adapter in `src/channels/index.mjs`: its fields, char
 
 ## Tests
 
+GitHub Actions runs the suite on every push to `main` and every pull request (`.github/workflows/ci.yml`). Locally:
+
 ```sh
 docker run -d --name relay-test-pg -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:17-alpine
 docker exec relay-test-pg psql -U postgres -c "create role relay_app login password 'apppw'"
 npm test
 ```
 
-Covers sign-up, sign-in, lockout, two-factor, invitations, roles, workspace isolation, the audit chain, rate limits, encryption, publishing and review, analytics, the planner, campaigns, inbox-to-lead flow and media handling.
+Covers sign-up, sign-in, lockout, two-factor, invitations, roles, workspace isolation, the audit chain, rate limits, encryption, publishing and review, analytics, the planner, campaigns, inbox-to-lead flow and media handling. Instagram, Threads and token-health code runs against a mocked Graph API (`test/graph-mock.mjs`), and email against an in-process SMTP catcher; no test needs a live token or network access.
