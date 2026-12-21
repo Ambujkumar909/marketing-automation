@@ -1,10 +1,30 @@
 // Platform adapters. Each one maps a network's API onto the same small interface:
 // connect, profile (own or public competitor), publish, insights and, where offered, inbox.
-import { call, ProviderError } from './net.mjs'
+import { call, metaError, ProviderError } from './net.mjs'
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const num = (x) => (Number.isFinite(x) ? x : null)
 const tags = (s) => s.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim()
+
+// Meta's debug_token: when a token expires and whether it still works. expires_at 0 means it never
+// expires (for example a Page token made from a long-lived user token). Returns null when Meta
+// will not say (debug_token needs a token from a developer of the app), so callers treat it as unknown.
+async function metaTokenInfo(label, version, token) {
+  let r
+  try {
+    r = await call(label, `https://graph.facebook.com/${version}/debug_token?input_token=${encodeURIComponent(token)}`, {
+      headers: { Authorization: 'Bearer ' + token },
+    })
+  } catch (e) {
+    if (e instanceof ProviderError && e.auth && e.reason !== 'permission_missing') throw e
+    return null
+  }
+  const d = r.data?.data
+  if (!d) return null
+  if (d.is_valid === false) throw metaError(label, d.error || { code: 190 }, 400) || new ProviderError(`${label} rejected the access token.`, { auth: true, reason: 'token_invalid' })
+  const at = (s) => (Number(s) > 0 ? new Date(Number(s) * 1000) : null)
+  return { expiresAt: at(d.expires_at), dataAccessExpiresAt: at(d.data_access_expires_at), scopes: Array.isArray(d.scopes) ? d.scopes : [] }
+}
 
 // ---------- Instagram (Graph API, professional accounts) ----------
 const ig = {
@@ -30,6 +50,7 @@ const ig = {
     const p = await ig.profile(c)
     return { handle: p.handle, externalId: c.id, followers: p.followers }
   },
+  tokenInfo: (c) => metaTokenInfo('Instagram', c.version, c.token),
   async profile(c, handle) {
     const f = 'username,name,followers_count,media.limit(25){id,caption,like_count,comments_count,media_type,permalink,timestamp}'
     const q = handle ? `business_discovery.username(${handle}){${f}}` : f
@@ -138,6 +159,7 @@ const fb = {
     const p = await fb.profile(c)
     return { handle: p.handle, externalId: c.id, followers: p.followers }
   },
+  tokenInfo: (c) => metaTokenInfo('Facebook', c.version, c.token),
   async profile(c) {
     const p = await fb.graph(c, `${c.id}?fields=name,followers_count,posts.limit(25){id,message,permalink_url,created_time,shares,reactions.summary(total_count).limit(0),comments.summary(total_count).limit(0)}`)
     return {
@@ -187,6 +209,15 @@ const threads = {
   async connect(c) {
     const p = await threads.profile(c)
     return { handle: p.handle, externalId: c.id, followers: p.followers }
+  },
+  // Threads long-lived tokens last 60 days and can be refreshed by their holder once they are a day
+  // old, which also tells us the new expiry. https://developers.facebook.com/docs/threads/get-started/long-lived-tokens
+  async refreshToken(c) {
+    const r = await call('Threads', `https://graph.threads.net/refresh_access_token?grant_type=th_refresh_token&access_token=${encodeURIComponent(c.token)}`)
+    const t = r.data?.access_token
+    const secs = Number(r.data?.expires_in)
+    if (typeof t !== 'string' || !t) throw new ProviderError('Threads did not return a refreshed token.')
+    return { creds: { ...c, token: t }, expiresAt: secs > 0 ? new Date(Date.now() + secs * 1000) : null }
   },
   async profile(c) {
     const [me, list, ins] = await Promise.all([
@@ -258,7 +289,7 @@ const mastodon = {
     return u.origin
   },
   api: (c, path, opts = {}) =>
-    call('Mastodon', mastodon.origin(c) + path, { ...opts, headers: { Authorization: 'Bearer ' + c.token, ...opts.headers } }).then((r) => r.data),
+    call('Mastodon', mastodon.origin(c) + path, { ...opts, publicOnly: true, headers: { Authorization: 'Bearer ' + c.token, ...opts.headers } }).then((r) => r.data),
   async connect(c) {
     const me = await mastodon.api(c, '/api/v1/accounts/verify_credentials')
     return { handle: `${me.acct}@${new URL(mastodon.origin(c)).host}`, externalId: me.id, followers: me.followers_count }
@@ -280,12 +311,12 @@ const mastodon = {
     if (handle) {
       const { user, host } = mastoAccount(handle)
       base = 'https://' + host
-      acct = (await call('Mastodon', `${base}/api/v1/accounts/lookup?acct=${encodeURIComponent(user)}`)).data
+      acct = (await call('Mastodon', `${base}/api/v1/accounts/lookup?acct=${encodeURIComponent(user)}`, { publicOnly: true })).data
     } else {
       base = mastodon.origin(c)
       acct = await mastodon.api(c, '/api/v1/accounts/verify_credentials')
     }
-    const statuses = (await call('Mastodon', `${base}/api/v1/accounts/${acct.id}/statuses?limit=25&exclude_reblogs=true&exclude_replies=true`)).data
+    const statuses = (await call('Mastodon', `${base}/api/v1/accounts/${encodeURIComponent(acct.id)}/statuses?limit=25&exclude_reblogs=true&exclude_replies=true`, { publicOnly: true })).data
     return {
       handle: handle || `${acct.acct}@${new URL(base).host}`,
       name: acct.display_name || acct.acct,

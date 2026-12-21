@@ -5,21 +5,29 @@ import { config } from '../config.mjs'
 import { AppError, bad, notFound, v } from '../http.mjs'
 import { encrypt, decrypt, sign, signedOk } from '../security.mjs'
 import { adapters, catalog, checkCredentials, PLATFORMS } from '../channels/index.mjs'
-import { ProviderError } from '../channels/net.mjs'
+import { ProviderError, privateAddress } from '../channels/net.mjs'
 import { imageLink } from '../channels/image-link.mjs'
 import { system } from '../db.mjs'
 
 const providerBad = (e) => (e instanceof ProviderError ? bad(e.message) : e)
 
-function privateAddress(ip) {
-  if (isIP(ip) === 6) return /^(::1|fc|fd|fe80|::ffff:(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.))/i.test(ip) || ip === '::'
-  return /^(0\.|10\.|127\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)/.test(ip)
+// Ask the platform when this token expires. Best effort: an unknown expiry is stored as null.
+export async function readTokenExpiry(adapter, creds) {
+  if (!adapter.tokenInfo) return { known: false }
+  try {
+    const info = await adapter.tokenInfo(creds)
+    return info ? { known: true, expiresAt: info.expiresAt } : { known: false }
+  } catch (e) {
+    if (e instanceof ProviderError) return { known: false, error: e }
+    throw e
+  }
 }
+
 // Download a user-supplied URL without letting it reach internal services.
 export async function fetchRemote(url, max = 10_000_000) {
   const u = new URL(url)
-  const { address } = await lookup(u.hostname)
-  if (privateAddress(address)) throw new ProviderError('That address is not reachable from Relay.')
+  const addresses = await lookup(u.hostname, { all: true }).catch(() => [])
+  if (!addresses.length || addresses.some((a) => privateAddress(a.address))) throw new ProviderError('That address is not reachable from Relay.')
   const r = await fetch(u, { redirect: 'error', signal: AbortSignal.timeout(30000) })
   if (!r.ok) throw new ProviderError(`Could not download the media (${r.status}).`)
   const len = Number(r.headers.get('content-length') || 0)
@@ -66,6 +74,9 @@ const channelView = (c) => ({
   handle: c.handle,
   status: c.status,
   lastError: c.last_error,
+  errorCode: c.error_code,
+  tokenExpiresAt: c.token_expires_at,
+  tokenCheckedAt: c.token_checked_at,
   followers: c.followers,
   lastSyncedAt: c.last_synced_at,
   createdAt: c.created_at,
@@ -105,6 +116,8 @@ export function routes(app, { sql }) {
     } catch (e) {
       throw providerBad(e)
     }
+    const expiry = await readTokenExpiry(a, creds)
+    if (expiry.error?.auth) throw bad(expiry.error.message)
     const row = await ctx.tx(async (tx) => {
       const [r] = await tx`insert into channels ${tx({
         org_id: ctx.org.id,
@@ -114,8 +127,11 @@ export function routes(app, { sql }) {
         credentials: encrypt(creds),
         followers: info.followers ?? null,
         created_by: ctx.user.id,
+        token_expires_at: expiry.expiresAt ?? null,
+        token_checked_at: expiry.known ? new Date() : null,
       })}
-      on conflict (org_id, platform, handle) do update set credentials = excluded.credentials, status = 'active', last_error = null
+      on conflict (org_id, platform, handle) do update set credentials = excluded.credentials, status = 'active', last_error = null,
+        error_code = null, token_expires_at = excluded.token_expires_at, token_checked_at = excluded.token_checked_at, token_warned_at = null
       returning *`
       return r
     })
@@ -131,11 +147,15 @@ export function routes(app, { sql }) {
       const { creds, adapter } = await channelCreds(tx, id)
       try {
         const info = await adapter.connect(creds)
-        const [r] = await tx`update channels set status = 'active', last_error = null, followers = ${info.followers ?? null} where id = ${id} returning *`
+        const expiry = await readTokenExpiry(adapter, creds)
+        if (expiry.error?.auth) throw expiry.error
+        const [r] = await tx`update channels set status = 'active', last_error = null, error_code = null, followers = ${info.followers ?? null},
+          token_expires_at = ${expiry.known ? expiry.expiresAt ?? null : tx`token_expires_at`},
+          token_checked_at = ${expiry.known ? new Date() : tx`token_checked_at`} where id = ${id} returning *`
         return channelView(r)
       } catch (e) {
         if (!(e instanceof ProviderError)) throw e
-        const [r] = await tx`update channels set status = 'error', last_error = ${e.message} where id = ${id} returning *`
+        const [r] = await tx`update channels set status = 'error', last_error = ${e.message}, error_code = ${e.reason ?? null} where id = ${id} returning *`
         return channelView(r)
       }
     })

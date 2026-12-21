@@ -1,10 +1,11 @@
 // Background work: publishing due posts, syncing channels and competitors, inbox automation and
 // weekly AI briefs. Every claim uses FOR UPDATE SKIP LOCKED, so several replicas can run safely.
 import { system, tenant } from './db.mjs'
-import { decrypt } from './security.mjs'
+import { decrypt, encrypt } from './security.mjs'
+import { sendMail, link } from './mailer.mjs'
 import { adapters } from './channels/index.mjs'
 import { ProviderError } from './channels/net.mjs'
-import { mediaFor } from './modules/channels.mjs'
+import { mediaFor, readTokenExpiry } from './modules/channels.mjs'
 import { captureLead, sendReply } from './modules/inbox.mjs'
 import { audit } from './modules/audit.mjs'
 import { runBrief } from './modules/ai.mjs'
@@ -59,7 +60,7 @@ async function syncChannel(sql, orgId, ch, paused) {
     await tenant(sql, orgId, async (tx) => {
       const ours = await tx`select id, external_id from posts where channel_id = ${ch.id} and external_id is not null`
       await recordProfile(tx, orgId, 'channel', ch.id, ch.platform, profile, new Map(ours.map((p) => [p.external_id, p.id])))
-      await tx`update channels set followers = ${profile.followers ?? null}, last_synced_at = now(), status = 'active', last_error = null where id = ${ch.id}`
+      await tx`update channels set followers = ${profile.followers ?? null}, last_synced_at = now(), status = 'active', last_error = null, error_code = null where id = ${ch.id}`
     })
     // Deeper metrics for recent posts only: older posts rarely change and cost API quota.
     if (a.insights) {
@@ -85,7 +86,7 @@ async function syncChannel(sql, orgId, ch, paused) {
   } catch (e) {
     const message = e instanceof ProviderError ? e.message : 'Sync failed unexpectedly.'
     if (!(e instanceof ProviderError)) log({ level: 'error', task: 'sync', channel: ch.id, error: e.message })
-    await tenant(sql, orgId, (tx) => tx`update channels set status = ${e.auth ? 'error' : ch.status}, last_error = ${message} where id = ${ch.id}`)
+    await tenant(sql, orgId, (tx) => tx`update channels set status = ${e.auth ? 'error' : ch.status}, last_error = ${message}, error_code = ${e.reason ?? null} where id = ${ch.id}`)
   }
 }
 
@@ -142,8 +143,11 @@ async function syncCompetitors(sql, orgId) {
     try {
       let creds = {}
       if (!a.publicCompetitors) {
-        const [ch] = await tenant(sql, orgId, (tx) => tx`select credentials from channels where platform = ${k.platform} and status = 'active' limit 1`)
-        if (!ch) throw new ProviderError(`Connect a ${a.label} channel to track this competitor.`)
+        const [ch] = await tenant(sql, orgId, (tx) => tx`select credentials, status, handle, last_error from channels
+          where platform = ${k.platform} and status <> 'disconnected' order by (status = 'active') desc, created_at limit 1`)
+        if (!ch) throw new ProviderError(`Connect your own ${a.label} account in Channels to track this competitor.`)
+        if (ch.status !== 'active')
+          throw new ProviderError(`Competitor tracking goes through your ${a.label} channel @${ch.handle}, which needs reconnecting. ${ch.last_error || ''}`.trim())
         creds = decrypt(ch.credentials)
       }
       const p = await a.profile(creds, k.handle)
@@ -163,6 +167,77 @@ export async function syncOrg(sql, orgId) {
   const channels = await tenant(sql, orgId, (tx) => tx`select * from channels where status <> 'disconnected'`)
   for (const ch of channels) await syncChannel(sql, orgId, ch, org.paused)
   await syncCompetitors(sql, orgId)
+}
+
+const DAY = 86400_000
+export const WARN_DAYS = 7
+
+/**
+ * Daily token health check for channels whose platform reports token expiry (Meta) or lets the holder
+ * refresh it (Threads). Stores the expiry, refreshes Threads tokens inside the warning window, marks
+ * dead tokens as needing reconnection, and emails owners and admins 7 days and 1 day before expiry.
+ */
+export async function checkTokens(sql, { now = new Date(), limit = 20 } = {}) {
+  const due = await system(sql, (tx) => tx`select * from channels
+    where status <> 'disconnected' and platform in ('instagram', 'facebook', 'threads')
+      and (token_checked_at is null or token_checked_at < ${new Date(now - DAY + 60_000)})
+    order by token_checked_at nulls first limit ${limit}`)
+  for (const ch of due) {
+    const a = adapters[ch.platform]
+    let creds = decrypt(ch.credentials)
+    let expiresAt = ch.token_expires_at
+    try {
+      const soon = expiresAt && expiresAt - now < WARN_DAYS * DAY
+      // Threads: refresh when the expiry is unknown or close, once the token is at least a day old.
+      if (a.refreshToken && (!expiresAt || soon) && now - ch.created_at > DAY) {
+        const r = await a.refreshToken(creds)
+        creds = r.creds
+        expiresAt = r.expiresAt
+        await tenant(sql, ch.org_id, (tx) => tx`update channels set credentials = ${encrypt(creds)}, token_expires_at = ${expiresAt},
+          token_checked_at = ${now}, token_warned_at = null, status = 'active', last_error = null, error_code = null where id = ${ch.id}`)
+        await audit(sql, { orgId: ch.org_id, action: 'channel.token_refreshed', targetType: 'channel', targetId: ch.id, meta: { platform: ch.platform } })
+        continue
+      }
+      const info = await readTokenExpiry(a, creds)
+      if (info.error) throw info.error
+      if (info.known) expiresAt = info.expiresAt ?? null
+      await tenant(sql, ch.org_id, (tx) => tx`update channels set token_expires_at = ${expiresAt}, token_checked_at = ${now} where id = ${ch.id}`)
+      const left = expiresAt ? expiresAt - now : Infinity
+      const warned = ch.token_warned_at
+      const firstWarning = left <= WARN_DAYS * DAY && !warned
+      const lastWarning = left <= DAY && (!warned || expiresAt - warned > 2 * DAY)
+      if (left > 0 && (firstWarning || lastWarning)) {
+        await warnOwners(sql, ch, expiresAt, now)
+        await tenant(sql, ch.org_id, (tx) => tx`update channels set token_warned_at = ${now} where id = ${ch.id}`)
+      }
+    } catch (e) {
+      if (!(e instanceof ProviderError)) {
+        log({ level: 'error', task: 'tokens', channel: ch.id, error: e.message })
+        continue
+      }
+      await tenant(sql, ch.org_id, (tx) => tx`update channels set token_checked_at = ${now},
+        status = ${e.auth ? 'error' : ch.status}, last_error = ${e.auth ? e.message : ch.last_error}, error_code = ${e.auth ? e.reason ?? null : ch.error_code}
+        where id = ${ch.id}`)
+    }
+  }
+  return due.length
+}
+
+async function warnOwners(sql, ch, expiresAt, now) {
+  const people = await system(sql, (tx) => tx`select u.email, o.name org, o.timezone from memberships m join users u on u.id = m.user_id
+    join orgs o on o.id = m.org_id where m.org_id = ${ch.org_id} and m.role in ('owner', 'admin')`)
+  const label = adapters[ch.platform]?.label || ch.platform
+  const days = Math.max(1, Math.ceil((expiresAt - now) / DAY))
+  for (const p of people) {
+    const when = new Intl.DateTimeFormat('en-GB', { timeZone: p.timezone, dateStyle: 'medium', timeStyle: 'short' }).format(expiresAt)
+    await sendMail(
+      p.email,
+      `${label} @${ch.handle} disconnects in ${days} day${days === 1 ? '' : 's'}`,
+      `The ${label} access token for @${ch.handle} in ${p.org} expires on ${when}. After that Relay cannot publish, sync or track competitors through it.\n\n` +
+        `Create a new long-lived token for the same account, then reconnect it in Channels:\n${link('/channels')}`,
+    ).catch((e) => log({ level: 'warn', task: 'tokens', error: 'mail failed: ' + e.message }))
+  }
+  await audit(sql, { orgId: ch.org_id, action: 'channel.token_expiry_warned', targetType: 'channel', targetId: ch.id, meta: { days, platform: ch.platform } })
 }
 
 export async function publishOne(sql, post) {
@@ -201,7 +276,7 @@ export async function publishOne(sql, post) {
     const status = !known || e.uncertain || cur.container_id ? 'needs_review' : 'failed'
     const message = known ? e.message : 'Publishing stopped unexpectedly. Check the platform before retrying.'
     await tenant(sql, orgId, (tx) => tx`update posts set status = ${status}, error = ${message}, locked_until = null, version = version + 1, updated_at = now() where id = ${post.id}`)
-    if (e.auth) await tenant(sql, orgId, (tx) => tx`update channels set status = 'error', last_error = ${message} where id = ${post.channel_id}`)
+    if (e.auth) await tenant(sql, orgId, (tx) => tx`update channels set status = 'error', last_error = ${message}, error_code = ${e.reason ?? null} where id = ${post.channel_id}`)
     await audit(sql, { orgId, action: 'post.publish_failed', targetType: 'post', targetId: post.id, meta: { status, error: message } })
     log({ level: 'warn', task: 'publish', post: post.id, status, error: e.message })
   }
@@ -256,6 +331,7 @@ export function startWorker(sql) {
         await runBrief(sql, o.id, r.id)
       }
     }),
+    loop('tokens', 3600_000, () => checkTokens(sql)),
     loop('cleanup', 3600_000, () =>
       system(sql, async (tx) => {
         await tx`delete from sessions where expires_at < now()`

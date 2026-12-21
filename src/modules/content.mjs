@@ -3,6 +3,7 @@ import { AppError, bad, conflict, forbidden, notFound, v } from '../http.mjs'
 import { adapters } from '../channels/index.mjs'
 import { cadence, nextSlots } from './intelligence.mjs'
 import { campaignCaptions } from './ai.mjs'
+import { mustExist } from './inbox.mjs'
 
 const EDITABLE = ['draft', 'pending_approval', 'scheduled', 'failed']
 const ANGLES = ['Introduction', 'Question', 'Use case', 'Social proof', 'Behind the scenes', 'Reminder', 'Community', 'Recap']
@@ -73,6 +74,8 @@ export function routes(app, { sql }) {
     const status = { draft: 'draft', submit: 'pending_approval', schedule: 'scheduled', publish_now: 'scheduled' }[action]
     const group = randomUUID()
     const rows = await ctx.tx(async (tx) => {
+      if (assetId) await mustExist(tx, 'assets', assetId, 'media')
+      if (campaignId) await mustExist(tx, 'campaigns', campaignId, 'campaign')
       const out = []
       for (const id of channelIds) {
         const [ch] = await tx`select * from channels where id = ${id}`
@@ -114,6 +117,7 @@ export function routes(app, { sql }) {
     const when = v.date(b, 'scheduledAt', { optional: true, label: 'Schedule time' })
     await ctx.tx(async (tx) => {
       const p = await load(tx, id)
+      if (assetId && assetId !== p.asset_id) await mustExist(tx, 'assets', assetId, 'media')
       if (p.version !== version) throw conflict('Someone else changed this post. Reload to see the latest version.')
       if (!EDITABLE.includes(p.status)) throw bad('Published or in-flight posts cannot be edited.')
       if (p.status === 'scheduled' && !ctx.can('content.approve')) throw forbidden('Only managers can edit scheduled posts.')
@@ -200,7 +204,7 @@ export function routes(app, { sql }) {
   )
 
   function campaignFields(b) {
-    return {
+    const f = {
       name: v.str(b, 'name', { max: 150, label: 'Campaign name' }),
       goal: v.str(b, 'goal', { max: 300, optional: true, label: 'Goal' }) || '',
       offer: v.str(b, 'offer', { max: 300, optional: true, label: 'Offer' }) || '',
@@ -209,6 +213,8 @@ export function routes(app, { sql }) {
       starts_at: v.date(b, 'startsAt', { optional: true, label: 'Start date' }),
       ends_at: v.date(b, 'endsAt', { optional: true, label: 'End date' }),
     }
+    if (f.starts_at && f.ends_at && f.ends_at < f.starts_at) throw bad('The end date must be on or after the start date.', { endsAt: 'order' })
+    return f
   }
   app.route('POST', '/api/v1/campaigns', { perm: 'campaigns.manage' }, async (ctx) => {
     const f = campaignFields(ctx.body)
@@ -249,6 +255,7 @@ export function routes(app, { sql }) {
     const created = await ctx.tx(async (tx) => {
       const [c] = await tx`select * from campaigns where id = ${id}`
       if (!c) throw notFound('Campaign')
+      for (const a of new Set(assetIds)) await mustExist(tx, 'assets', a, 'media')
       const [brand] = await tx`select name, cta from brands`
       const plans = await cadence(tx, ctx.org)
       const out = []
@@ -305,6 +312,8 @@ export function routes(app, { sql }) {
   app.route('POST', '/api/v1/campaigns/:id/approve', { perm: 'content.approve' }, async (ctx) => {
     const id = v.uuid(ctx.params.id, 'campaign')
     const res = await ctx.tx(async (tx) => {
+      const [c] = await tx`select 1 from campaigns where id = ${id}`
+      if (!c) throw notFound('Campaign')
       const posts = await tx`select p.*, ch.platform, ch.status channel_status, ch.handle from posts p join channels ch on ch.id = p.channel_id
         where p.campaign_id = ${id} and p.status in ('draft','pending_approval') for update of p`
       let approved = 0

@@ -5,6 +5,25 @@ import { tenant } from '../db.mjs'
 const canonical = (r) =>
   JSON.stringify([r.org_id, r.actor_id, r.action, r.target_type, r.target_id, r.meta, r.created_at])
 
+// Postgres stores jsonb object keys shorter-first, then in byte order, and hands them back that way.
+// Hashing the same order on write and on verify keeps the chain stable for any meta shape.
+export function jsonbOrder(x) {
+  if (Array.isArray(x)) return x.map(jsonbOrder)
+  if (!x || typeof x !== 'object' || x instanceof Date) return x
+  const keys = Object.keys(x).filter((k) => x[k] !== undefined)
+  keys.sort((a, b) => Buffer.byteLength(a) - Buffer.byteLength(b) || Buffer.compare(Buffer.from(a), Buffer.from(b)))
+  return Object.fromEntries(keys.map((k) => [k, jsonbOrder(x[k])]))
+}
+
+// Entries written before jsonbOrder were hashed with the caller's key order, which jsonb does not keep.
+// For those, accept any order of the top-level keys: the values themselves must still match exactly.
+function* keyOrders(meta) {
+  const keys = meta && typeof meta === 'object' && !Array.isArray(meta) ? Object.keys(meta) : []
+  if (keys.length < 2 || keys.length > 6) return
+  const perm = (rest, acc) => (rest.length ? rest.flatMap((k, i) => perm([...rest.slice(0, i), ...rest.slice(i + 1)], [...acc, k])) : [acc])
+  for (const order of perm(keys, [])) yield Object.fromEntries(order.map((k) => [k, meta[k]]))
+}
+
 // Append one entry. Entries chain per org: hash = sha256(prev_hash || canonical row),
 // so any edit or deletion done outside the app breaks verification.
 export async function audit(sql, e) {
@@ -22,7 +41,7 @@ export async function audit(sql, e) {
       action: e.action,
       target_type: e.targetType ?? null,
       target_id: e.targetId == null ? null : String(e.targetId),
-      meta: e.meta ?? {},
+      meta: jsonbOrder(JSON.parse(JSON.stringify(e.meta ?? {}))),
       created_at: new Date().toISOString(),
     }
     const hash = sha256(Buffer.concat([prev?.hash || Buffer.alloc(0), Buffer.from(canonical(row))]))
@@ -50,8 +69,10 @@ async function verify(sql, orgId) {
   for await (const rows of cursor) {
     for (const r of rows) {
       const row = { ...r, created_at: r.created_at.toISOString() }
-      const expect = sha256(Buffer.concat([prev || Buffer.alloc(0), Buffer.from(canonical(row))]))
-      if (!expect.equals(r.hash) || !(prev === null ? r.prev_hash === null : prev.equals(r.prev_hash)))
+      const hashOf = (x) => sha256(Buffer.concat([prev || Buffer.alloc(0), Buffer.from(canonical(x))]))
+      let ok = hashOf(row).equals(r.hash)
+      if (!ok) for (const meta of keyOrders(r.meta)) if ((ok = hashOf({ ...row, meta }).equals(r.hash))) break
+      if (!ok || !(prev === null ? r.prev_hash === null : prev.equals(r.prev_hash)))
         return { ok: false, brokenAt: Number(r.id), checked: count }
       prev = r.hash
       count++
@@ -63,8 +84,8 @@ async function verify(sql, orgId) {
 export function routes(app, { sql }) {
   app.route('GET', '/api/v1/audit', { perm: 'audit.view' }, async (ctx) => {
     const q = ctx.query
-    const limit = Math.min(Number(q.get('limit')) || 50, 200)
-    const before = Number(q.get('before')) || null
+    const limit = Math.max(1, Math.min(Math.trunc(Number(q.get('limit'))) || 50, 200))
+    const before = Math.trunc(Number(q.get('before'))) || null
     const action = q.get('action') || null
     const actor = q.get('actor') || null
     const rows = await tenant(sql, ctx.org.id, (sql) => sql`

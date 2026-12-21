@@ -15,7 +15,7 @@ import {
 import { tenant } from '../db.mjs'
 import { can, permissionsFor, ROLES } from './rbac.mjs'
 import { audit } from './audit.mjs'
-import { sendMail, mailEnabled, link } from '../mailer.mjs'
+import { sendMail, trySendMail, mailEnabled, link } from '../mailer.mjs'
 
 const IDLE_MS = 12 * 3600_000
 const ABSOLUTE_MS = 14 * 24 * 3600_000
@@ -73,9 +73,9 @@ export function auth({ sql }) {
     return row
   }
 
-  async function sendVerification(user) {
+  async function sendVerification(user, send = trySendMail) {
     const t = await issue('verify', { user_id: user.id }, 24 * 3600_000)
-    await sendMail(user.email, 'Confirm your Relay email', `Confirm your email address:\n${link('/verify?token=' + t)}\n\nThe link expires in 24 hours.`)
+    return send(user.email, 'Confirm your Relay email', `Confirm your email address:\n${link('/verify?token=' + t)}\n\nThe link expires in 24 hours.`)
   }
 
   // Attaches user, org and permission helpers to ctx. Throws 401/403.
@@ -213,8 +213,11 @@ export function auth({ sql }) {
       if (u.locked_until && u.locked_until > new Date())
         throw new AppError(423, 'locked', 'This account is temporarily locked after repeated failed attempts. Try again in 15 minutes or reset your password.')
       if (!ok) {
-        const [r] = await sql`update users set failed_logins = failed_logins + 1,
-          locked_until = case when failed_logins + 1 >= 5 then now() + interval '15 minutes' else locked_until end
+        // A lock that has run out starts a fresh count, so one typo after it does not lock the account again.
+        const [r] = await sql`update users set
+          failed_logins = case when locked_until is not null and locked_until <= now() then 1 else failed_logins + 1 end,
+          locked_until = case when locked_until is not null and locked_until <= now() then null
+            when failed_logins + 1 >= 5 then now() + interval '15 minutes' else locked_until end
           where id = ${u.id} returning failed_logins`
         await audit(sql, { actorId: u.id, actorEmail: mail, action: 'auth.signin_failed', meta: { attempts: r.failed_logins }, ip: ctx.ip, ua: ctx.ua })
         throw generic
@@ -267,7 +270,8 @@ export function auth({ sql }) {
 
     app.route('POST', '/api/v1/auth/verify/resend', { org: false, limit: ['verify', 3, 3600_000] }, async (ctx) => {
       if (ctx.user.verified) return { ok: true }
-      await sendVerification(ctx.user)
+      if (!(await sendVerification(ctx.user)))
+        throw new AppError(502, 'mail_failed', 'The confirmation email could not be sent. Try again later or ask an owner to check the email settings.')
       return { ok: true }
     })
 
@@ -276,7 +280,7 @@ export function auth({ sql }) {
       const [u] = await sql`select id, email from users where email = ${mail}`
       if (u) {
         const t = await issue('reset', { user_id: u.id }, 30 * 60_000)
-        await sendMail(u.email, 'Reset your Relay password', `Choose a new password:\n${link('/reset?token=' + t)}\n\nThe link expires in 30 minutes. If you did not ask for this, ignore this email.`)
+        await trySendMail(u.email, 'Reset your Relay password', `Choose a new password:\n${link('/reset?token=' + t)}\n\nThe link expires in 30 minutes. If you did not ask for this, ignore this email.`)
         await audit(sql, { actorId: u.id, actorEmail: mail, action: 'auth.reset_requested', ip: ctx.ip, ua: ctx.ua })
       }
       ctx.res.statusCode = 202
@@ -387,6 +391,18 @@ export function auth({ sql }) {
       return sessionView(ctx)
     })
 
+    // Lets an owner or admin confirm the SMTP settings work by sending themselves an email.
+    app.route('POST', '/api/v1/mail/test', { perm: 'org.manage', limit: ['mail-test', 3, 600_000] }, async (ctx) => {
+      if (!mailEnabled) throw new AppError(409, 'mail_off', 'Email is not configured. Set SMTP_URL and MAIL_FROM in .env.relay, then restart the app.')
+      try {
+        await sendMail(ctx.user.email, 'Relay test email', `This is a test email from Relay for ${ctx.org.name}. Email delivery works.`)
+      } catch (e) {
+        throw new AppError(502, 'mail_failed', 'The mail server refused the test email: ' + String(e?.message || 'unknown error').slice(0, 200))
+      }
+      await ctx.audit('mail.tested')
+      return { ok: true, to: ctx.user.email }
+    })
+
     // Invitations
     app.route('POST', '/api/v1/invites', { perm: 'members.manage', verified: mailEnabled }, async (ctx) => {
       const mail = email(ctx.body)
@@ -397,10 +413,11 @@ export function auth({ sql }) {
       if (member) throw conflict('This person is already a member.')
       await sql`delete from auth_tokens where purpose = 'invite' and org_id = ${ctx.org.id} and email = ${mail} and used_at is null`
       const t = await issue('invite', { org_id: ctx.org.id, email: mail, role, created_by: ctx.user.id }, 7 * 24 * 3600_000)
-      await sendMail(mail, `${ctx.user.name} invited you to ${ctx.org.name} on Relay`, `Join ${ctx.org.name} as ${role}:\n${link('/invite?token=' + t)}\n\nThe invitation expires in 7 days.`)
+      const sent = await trySendMail(mail, `${ctx.user.name} invited you to ${ctx.org.name} on Relay`, `Join ${ctx.org.name} as ${role}:\n${link('/invite?token=' + t)}\n\nThe invitation expires in 7 days.`)
       await ctx.audit('member.invited', 'invite', mail, { role })
       ctx.res.statusCode = 201
-      return { ok: true, ...(mailEnabled ? {} : { link: link('/invite?token=' + t) }) }
+      // When email is off or failed, hand the link to the inviter so they can pass it on themselves.
+      return { ok: true, ...(mailEnabled && sent ? {} : { link: link('/invite?token=' + t) }), ...(mailEnabled && !sent ? { mailFailed: true } : {}) }
     })
 
     app.route('GET', '/api/v1/invites', { perm: 'members.manage' }, async (ctx) => {

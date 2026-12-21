@@ -1,0 +1,132 @@
+// Regression tests for bugs found in the December 2026 test round. One test per fix.
+import { test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { boot, signup, PASSWORD } from './helpers.mjs'
+import { adapters } from '../src/channels/index.mjs'
+
+let env, a, b, chA, orgA
+const DAY = 86400_000
+adapters.x.connect = async () => ({ handle: 'acme', externalId: '1', followers: 10 })
+adapters.x.profile = async () => ({ handle: 'acme', followers: 10, posts: [] })
+
+before(async () => {
+  env = await boot()
+  a = env.client()
+  b = env.client()
+  orgA = (await signup(a, 'a@acme.test', 'Acme')).org.id
+  await signup(b, 'b@beta.test', 'Beta')
+  chA = (await a.post('/api/v1/channels', { platform: 'x', credentials: { token: 'tok-a' } })).data
+})
+after(() => env.close())
+
+test('audit chain still verifies after events whose details have several fields', async () => {
+  // jsonb reorders object keys; hashing the caller's order broke Verify integrity on the first such event.
+  assert.equal((await a.put('/api/v1/org', { name: 'Acme Foods', timezone: 'Asia/Kolkata', currency: 'INR', locale: 'en-IN' })).status, 200)
+  assert.equal((await a.put('/api/v1/org/automation', { paused: false, weeklyReport: true })).status, 200)
+  assert.equal((await a.post('/api/v1/leads', { contact: 'Priya', value: 10 })).status, 201)
+  const v = await a.get('/api/v1/audit/verify')
+  assert.deepEqual(v.data, { ok: true, checked: v.data.checked })
+  assert.ok(v.data.checked >= 5)
+})
+
+test('audit entries written before the fix still verify; tampering is still caught', async () => {
+  // Write one entry the way the old code did: meta hashed in insertion order, which jsonb does not keep.
+  const sha = (x) => createHash('sha256').update(x).digest()
+  const [prev] = await env.superDb`select hash from audit_log where org_id = ${orgA} order by id desc limit 1`
+  const row = { org_id: orgA, actor_id: null, action: 'org.updated', target_type: 'org', target_id: orgA, meta: { name: 'Old', timezone: 'UTC', currency: 'USD', locale: 'en-US' }, created_at: new Date().toISOString() }
+  const canonical = JSON.stringify([row.org_id, row.actor_id, row.action, row.target_type, row.target_id, row.meta, row.created_at])
+  const hash = sha(Buffer.concat([prev.hash, Buffer.from(canonical)]))
+  await env.superDb`insert into audit_log ${env.superDb({ ...row, meta: row.meta, prev_hash: prev.hash, hash })}`
+  assert.equal((await a.get('/api/v1/audit/verify')).data.ok, true)
+
+  // Same entry shape with a changed value must fail.
+  const [last] = await env.superDb`select hash from audit_log where org_id = ${orgA} order by id desc limit 1`
+  const forged = { ...row, meta: { name: 'Forged', timezone: 'UTC', currency: 'USD', locale: 'en-US' }, created_at: new Date().toISOString() }
+  const fh = sha(Buffer.concat([last.hash, Buffer.from(JSON.stringify([row.org_id, null, row.action, row.target_type, row.target_id, row.meta, forged.created_at]))]))
+  await env.superDb`insert into audit_log ${env.superDb({ ...forged, prev_hash: last.hash, hash: fh })}`
+  assert.equal((await a.get('/api/v1/audit/verify')).data.ok, false)
+})
+
+test('an expired lockout starts a fresh count: one wrong password does not lock the account again', async () => {
+  const c = env.client()
+  await signup(c, 'lock@acme.test', 'Lock')
+  const x = env.client()
+  for (let i = 0; i < 5; i++) await x.post('/api/v1/auth/signin', { email: 'lock@acme.test', password: 'wrong-password-1' })
+  assert.equal((await x.post('/api/v1/auth/signin', { email: 'lock@acme.test', password: PASSWORD })).status, 423)
+  await env.superDb`update users set locked_until = now() - interval '1 second' where email = 'lock@acme.test'`
+  assert.equal((await x.post('/api/v1/auth/signin', { email: 'lock@acme.test', password: 'wrong-password-1' })).status, 401)
+  assert.equal((await x.post('/api/v1/auth/signin', { email: 'lock@acme.test', password: PASSWORD })).status, 200)
+})
+
+test("posts, leads and campaign drafts cannot point at another workspace's media or campaign", async () => {
+  const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0, 0, 0, 0, 0])
+  const foreignAsset = (await b.raw('POST', '/api/v1/assets/upload?title=Theirs', jpeg, { 'content-type': 'image/jpeg' })).data.id
+  const foreignCampaign = (await b.post('/api/v1/campaigns', { name: 'Theirs' })).data.id
+  const ownPost = (await a.post('/api/v1/posts', { action: 'draft', caption: 'ok', channelIds: [chA.id] })).data.ids[0]
+
+  const p1 = await a.post('/api/v1/posts', { action: 'draft', caption: 'x', channelIds: [chA.id], assetId: foreignAsset })
+  assert.equal(p1.status, 400)
+  const p2 = await a.post('/api/v1/posts', { action: 'draft', caption: 'x', channelIds: [chA.id], campaignId: foreignCampaign })
+  assert.equal(p2.status, 400)
+  const p3 = await a.put('/api/v1/posts/' + ownPost, { version: 1, caption: 'x', assetId: foreignAsset })
+  assert.equal(p3.status, 400)
+  const l1 = await a.post('/api/v1/leads', { contact: 'Ravi', campaignId: foreignCampaign })
+  assert.equal(l1.status, 400)
+  const ownCampaign = (await a.post('/api/v1/campaigns', { name: 'Ours' })).data.id
+  const g = await a.post(`/api/v1/campaigns/${ownCampaign}/generate`, { count: 1, writer: 'template', channelIds: [chA.id], assetIds: [foreignAsset] })
+  assert.equal(g.status, 400)
+  const [{ n }] = await env.superDb`select count(*)::int n from posts where asset_id = ${foreignAsset} or campaign_id = ${foreignCampaign}`
+  assert.equal(n, 0, 'nothing in workspace A points at workspace B')
+})
+
+test("bulk-approving another workspace's campaign says it does not exist", async () => {
+  const theirs = (await b.post('/api/v1/campaigns', { name: 'Hidden' })).data.id
+  assert.equal((await a.post(`/api/v1/campaigns/${theirs}/approve`)).status, 404)
+})
+
+test('audit log paging rejects nonsense quietly instead of failing with 500', async () => {
+  for (const q of ['limit=-5', 'limit=0', 'limit=abc', 'before=abc', 'limit=2.5'])
+    assert.equal((await a.get('/api/v1/audit?' + q)).status, 200, q)
+})
+
+test('a campaign cannot end before it starts', async () => {
+  const r = await a.post('/api/v1/campaigns', { name: 'Backwards', startsAt: '2027-02-10T00:00:00Z', endsAt: '2027-02-01T00:00:00Z' })
+  assert.equal(r.status, 400)
+  assert.equal(r.data.error.fields.endsAt, 'order')
+})
+
+test('updating a lead stage alone keeps its value, notes and campaign', async () => {
+  const camp = (await a.post('/api/v1/campaigns', { name: 'Diwali' })).data.id
+  const id = (await a.post('/api/v1/leads', { contact: 'Meera', value: 2500, notes: 'Wants 40 packs', campaignId: camp })).data.id
+  assert.equal((await a.put('/api/v1/leads/' + id, { stage: 'won' })).status, 200)
+  const l = (await a.get('/api/v1/leads')).data.find((x) => x.id === id)
+  assert.deepEqual({ stage: l.stage, value: l.value, notes: l.notes, campaign: l.campaign }, { stage: 'won', value: 2500, notes: 'Wants 40 packs', campaign: 'Diwali' })
+  assert.equal((await a.put('/api/v1/leads/' + id, { stage: 'won', value: 0, notes: '', campaignId: null })).status, 200)
+  const cleared = (await a.get('/api/v1/leads')).data.find((x) => x.id === id)
+  assert.deepEqual({ value: cleared.value, notes: cleared.notes, campaign: cleared.campaign }, { value: 0, notes: '', campaign: null })
+})
+
+test('Mastodon servers and competitor handles on private networks are refused', async () => {
+  const r = await a.post('/api/v1/channels', { platform: 'mastodon', credentials: { server: 'https://127.0.0.1', token: 'x' } })
+  assert.equal(r.status, 400)
+  assert.match(r.data.error.message, /not reachable from Relay/)
+  const k = await a.post('/api/v1/competitors', { platform: 'mastodon', handle: 'spy@localhost.localdomain' })
+  assert.equal(k.status, 201)
+  const { syncOrg } = await import('../src/worker.mjs')
+  await syncOrg(env.sql, orgA)
+  const row = (await a.get('/api/v1/competitors')).data.find((x) => x.id === k.data.id)
+  assert.match(row.last_error, /could not be found|not reachable/)
+})
+
+test('competitor tracking without an own channel says what to connect, in plain English', async () => {
+  const k = await b.post('/api/v1/competitors', { platform: 'bluesky', handle: 'rival.bsky.social' })
+  assert.equal(k.status, 201)
+  const { syncOrg } = await import('../src/worker.mjs')
+  const orgB = (await b.get('/api/v1/org')).data.id
+  await env.superDb`insert into competitors (org_id, platform, handle) values (${orgB}, 'instagram', 'someone')`
+  adapters.bluesky.profile = async (c, handle) => ({ handle, followers: 1, posts: [] })
+  await syncOrg(env.sql, orgB)
+  const ig = (await b.get('/api/v1/competitors')).data.find((x) => x.platform === 'instagram')
+  assert.equal(ig.last_error, 'Connect your own Instagram account in Channels to track this competitor.')
+})

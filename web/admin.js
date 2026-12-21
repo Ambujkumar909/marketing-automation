@@ -384,6 +384,11 @@ export async function channels(view, { signal, nav }) {
               cell: (c) => fmt.compact(c.followers),
             },
             {
+              label: 'Token',
+              hide: true,
+              cell: (c) => tokenCell(c),
+            },
+            {
               label: 'Last sync',
               hide: true,
               cell: (c) => h('span', { class: 'small muted' }, fmt.ago(c.lastSyncedAt)),
@@ -463,6 +468,14 @@ export async function channels(view, { signal, nav }) {
     )
 }
 
+// Token expiry as the platform reported it: a warning inside the last 7 days.
+function tokenCell(c) {
+  if (!c.tokenExpiresAt) return h('span', { class: 'small muted', title: c.tokenCheckedAt ? 'The platform did not report an expiry date.' : '' }, c.tokenCheckedAt ? 'No expiry' : '—')
+  const left = new Date(c.tokenExpiresAt) - Date.now()
+  const text = (left <= 0 ? 'Expired ' : 'Expires ') + fmt.date(c.tokenExpiresAt)
+  return left < 7 * 86400_000 ? h('span', { class: 'st bad' }, icon('alert'), text) : h('span', { class: 'small muted' }, text)
+}
+
 // ---------- Team ----------
 export async function team(view, { signal, nav }) {
   const manage = can('members.manage')
@@ -525,7 +538,7 @@ export async function team(view, { signal, nav }) {
               h(
                 'div',
                 { class: 'stack tight' },
-                h('p', { class: 'small' }, 'Email is not configured on this server. Send this one-time link to ' + v.email + ' yourself. It expires in 7 days.'),
+                h('p', { class: 'small' }, (r.mailFailed ? 'The invitation email could not be sent.' : 'Email is not configured on this server.') + ' Send this one-time link to ' + v.email + ' yourself. It expires in 7 days.'),
                 code,
                 btn('Copy link', {
                   sm: true,
@@ -951,6 +964,31 @@ async function workspaceTab(view, signal, nav) {
       }),
     ),
   )
+  if (canEdit)
+    view.append(
+      h(
+        'div',
+        { class: 'sheet' },
+        mod('Email', {
+          body: h(
+            'div',
+            { class: 'row wrap' },
+            h(
+              'p',
+              { class: 'muted grow' },
+              state.session.mail
+                ? 'Invitations, password resets and token expiry warnings go out by email. Send yourself a test to check the mail settings.'
+                : 'Email is not configured, so invitation and reset links show here in the app instead. Set SMTP_URL and MAIL_FROM in .env.relay to send them.',
+            ),
+            state.session.mail &&
+              btn('Send test email', {
+                ic: 'send',
+                onclick: (e) => busy(e.currentTarget, () => post('/mail/test')).then((r) => toast('Test email sent to ' + r.to + '.')).catch(fail),
+              }),
+          ),
+        }),
+      ),
+    )
   if (can('org.delete'))
     view.append(
       h(
