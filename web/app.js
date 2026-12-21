@@ -14,6 +14,7 @@ const PAGES = {
   '/planner': ['Planner', 'compass', () => import('./insight.js'), 'planner', 'analytics.view'],
   '/analytics': ['Post analytics', 'chart', () => import('./insight.js'), 'analytics', 'analytics.view'],
   '/competitors': ['Competitors', 'eye', () => import('./insight.js'), 'competitors', 'content.view'],
+  '/intel': ['Intelligence', 'grid', () => import('./intel.js'), 'intel', 'analytics.view'],
   '/reports': ['AI briefs', 'report', () => import('./insight.js'), 'reports', 'analytics.view'],
   '/inbox': ['Inbox', 'inbox', () => import('./engage.js'), 'inbox', 'inbox.view'],
   '/leads': ['Leads', 'kanban', () => import('./engage.js'), 'leads', 'inbox.view'],
@@ -26,7 +27,7 @@ const PAGES = {
 const GROUPS = [
   [null, ['/overview']],
   ['Publish', ['/posts', '/campaigns', '/planner']],
-  ['Measure', ['/analytics', '/competitors', '/reports']],
+  ['Measure', ['/analytics', '/competitors', '/intel', '/reports']],
   ['Engage', ['/inbox', '/leads']],
   ['Workspace', ['/media', '/channels', '/team', '/audit', '/settings']],
 ]

@@ -3,10 +3,14 @@
 import { AppError, bad, notFound, v } from '../../http.mjs'
 import { search, ask, parseFilters } from './retrieve.mjs'
 import { embedderFrom } from './embed.mjs'
-import { complete } from '../ai.mjs'
+import { complete, writeCaption } from '../ai.mjs'
+import { loadGaps } from './gaps.mjs'
+import { assignAnchors } from './discover.mjs'
 import { config } from '../../config.mjs'
 
 const LEVELS = ['none', 'thumbnail', 'image', 'frames']
+const ALERT_STATUS = ['open', 'dismissed', 'all']
+const CATEGORY_MOVES = { candidate: ['active', 'retired'], active: ['retired'], retired: ['active'] }
 
 export function routes(app, { sql }) {
   const embedder = () => embedderFrom(config.ml)
@@ -86,5 +90,92 @@ export function routes(app, { sql }) {
     })
     await ctx.audit('intel.retention_updated', 'org', ctx.org.id, { framesHours: frames, imagesHours: images, deleteAfterAnalysis: afterAnalysis })
     return { framesHours: frames, imagesHours: images, deleteAfterAnalysis: afterAnalysis }
+  })
+
+  // Competitor moves, newest first. Computed in code by the worker; reading them costs nothing.
+  app.route('GET', '/api/v1/intel/alerts', { perm: 'analytics.view' }, async (ctx) => {
+    const status = ctx.query.get('status') || 'open'
+    if (!ALERT_STATUS.includes(status)) throw bad('Unknown alert status.', { status: 'choice' })
+    const limit = Math.min(100, Math.max(1, Number(ctx.query.get('limit')) || 30))
+    return ctx.tx((tx) => tx`
+      select a.id, a.kind, a.account_id, k.handle, a.media_id, m.permalink, m.published_at, a.score, a.facts, a.explanation, a.status, a.created_at
+      from intel_alerts a join competitors k on k.id = a.account_id left join media m on m.id = a.media_id
+      where ${status === 'all' ? tx`true` : tx`a.status = ${status}`}
+      order by a.created_at desc limit ${limit}`)
+  })
+
+  app.route('POST', '/api/v1/intel/alerts/:id/dismiss', { perm: 'competitors.manage' }, async (ctx) => {
+    const id = v.uuid(ctx.params.id, 'alert')
+    const [a] = await ctx.tx((tx) => tx`update intel_alerts set status = 'dismissed', updated_at = now() where id = ${id} returning id, kind`)
+    if (!a) throw notFound('Alert')
+    await ctx.audit('intel.alert_dismissed', 'alert', id, { kind: a.kind })
+    return { id, status: 'dismissed' }
+  })
+
+  // A counter-post caption, only when someone asks: the normal write-and-review caption pipeline, with
+  // the move as the angle. It returns a draft to edit; nothing is scheduled or posted.
+  app.route('POST', '/api/v1/intel/alerts/:id/draft', { perm: 'ai.use', limit: ['ai', 12, 60_000] }, async (ctx) => {
+    const id = v.uuid(ctx.params.id, 'alert')
+    const { adapters } = await import('../../channels/index.mjs')
+    return ctx.tx(async (tx) => {
+      const [a] = await tx`select a.kind, a.explanation, a.facts, u.fields from intel_alerts a
+        left join media_understanding u on u.media_id = a.media_id where a.id = ${id}`
+      if (!a) throw notFound('Alert')
+      const [ch] = await tx`select platform from channels where status = 'active' order by created_at limit 1`
+      const platform = ctx.body.platform && adapters[ctx.body.platform] ? ctx.body.platform : ch?.platform || 'instagram'
+      const angle = [a.fields?.format_detail && `format: ${a.fields.format_detail}`, a.fields?.hook_type && a.fields.hook_type !== 'none' && `hook: ${a.fields.hook_type}`,
+        a.fields?.themes?.[0]?.slug && a.fields.themes[0].slug !== 'other' && `theme: ${a.fields.themes[0].slug}`].filter(Boolean).join(', ')
+      const goal = `Respond to a competitor move with our own original post (never copy it). The move: ${a.explanation}`.slice(0, 300)
+      const out = await writeCaption(sql, ctx.org.id, tx, { goal, platform, limit: adapters[platform].limit, angle: angle || undefined })
+      return { platform, ...out }
+    })
+  })
+
+  // Which themes lift competitor engagement and how little of our posting covers them. No model call.
+  app.route('GET', '/api/v1/intel/gaps', { perm: 'analytics.view' }, (ctx) => ctx.tx((tx) => loadGaps(tx)))
+
+  app.route('GET', '/api/v1/intel/categories', { perm: 'analytics.view' }, (ctx) =>
+    ctx.tx((tx) => tx`select c.id, c.slug, c.label, c.definition, c.source, c.status, c.seen_runs, c.last_seen_at, c.anchor,
+        (select count(*)::int from media_categories mc where mc.category_id = c.id) posts
+      from categories c where c.facet = 'theme' order by c.status, c.created_at, c.slug`),
+  )
+
+  // Approve a proposed theme early, retire one, or bring a retired one back.
+  app.route('PUT', '/api/v1/intel/categories/:id', { perm: 'competitors.manage' }, async (ctx) => {
+    const id = v.uuid(ctx.params.id, 'category')
+    const status = v.str(ctx.body, 'status', { max: 20, label: 'Status' })
+    const res = await ctx.tx(async (tx) => {
+      const [c] = await tx`select id, slug, status from categories where id = ${id} and facet = 'theme'`
+      if (!c) throw notFound('Theme')
+      if (!CATEGORY_MOVES[c.status]?.includes(status)) throw bad(`A ${c.status} theme cannot become ${status}.`, { status: 'choice' })
+      if (status === 'active') {
+        const [{ n }] = await tx`select count(*)::int n from categories where facet = 'theme' and status = 'active'`
+        if (n >= 32) throw bad('A workspace can have at most 32 active themes. Retire one first.', { status: 'limit' })
+      }
+      await tx`update categories set status = ${status} where id = ${id}`
+      if (status === 'active') await assignAnchors(tx)
+      return { from: c.status, slug: c.slug }
+    })
+    await ctx.audit('intel.category_status', 'category', id, { slug: res.slug, from: res.from, to: status })
+    return { id, status }
+  })
+
+  // Data for the category view: themes with fixed anchors, and recent analysed posts with their best theme.
+  app.route('GET', '/api/v1/intel/map', { perm: 'analytics.view' }, async (ctx) => {
+    const days = Math.min(90, Math.max(1, Number(ctx.query.get('days')) || 30))
+    return ctx.tx(async (tx) => {
+      await assignAnchors(tx)
+      const themes = await tx`select id, slug, label, anchor, source from categories where facet = 'theme' and status = 'active' order by created_at, slug`
+      const posts = await tx`select m.id, m.account_kind, coalesce(k.handle, c.handle) handle, m.format, m.published_at, m.interactions,
+          (u.computed->'engagement'->>'ratio')::float ratio, u.summary, best.category_id, best.confidence
+        from media m join media_understanding u on u.media_id = m.id
+        left join competitors k on m.account_kind = 'competitor' and k.id = m.account_id
+        left join channels c on m.account_kind = 'channel' and c.id = m.account_id
+        left join lateral (select mc.category_id, mc.confidence from media_categories mc join categories x on x.id = mc.category_id and x.status = 'active'
+          where mc.media_id = m.id order by mc.confidence desc limit 1) best on true
+        where m.published_at > now() - make_interval(days => ${days})
+        order by m.published_at desc limit 400`
+      return { themes, posts }
+    })
   })
 }

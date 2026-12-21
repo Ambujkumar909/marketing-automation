@@ -11,3 +11,5 @@ library/
 deploy/secrets/
 node_modules/
 deploy/caddy/site.env
+__pycache__/
+*.pyc

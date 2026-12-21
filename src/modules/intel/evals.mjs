@@ -6,6 +6,55 @@ export const THRESHOLDS = {
   onepassInventedClaims: 0,
   themeMacroF1: 0.8,
   retrievalRecallAt8: 0.85,
+  alertPrecision: 0.9,
+  alertRecall: 0.75,
+}
+
+const H = 3600_000
+const curveAt = (curve, h) => {
+  if (h <= curve[0][0]) return curve[0][1] * (h / curve[0][0])
+  for (let i = 1; i < curve.length; i++)
+    if (h <= curve[i][0]) {
+      const [h0, v0] = curve[i - 1]
+      const [h1, v1] = curve[i]
+      return v0 + ((h - h0) / (h1 - h0)) * (v1 - v0)
+    }
+  return curve.at(-1)[1]
+}
+
+/**
+ * Turns one golden alert scenario into breakout() inputs. A peer first seen at firstSeenH gets one
+ * snapshot then (its value at that age), then the curve's later points; peers are watched to 400 hours.
+ */
+export function alertCase(spec, gold) {
+  const curve = gold.curves[spec.peers.curve]
+  const scales = gold.scales[spec.peers.scales]
+  const peers = scales.map((k) => {
+    const seen = spec.peers.firstSeenH
+    const points = [[seen, curveAt(curve, seen)], ...curve.filter(([h]) => h > seen)]
+    const until = Math.max(400, seen)
+    return { snaps: points.map(([h, v]) => ({ age: h * H, value: Math.round(v * k) })), until: until * H, value: Math.round(curveAt(curve, until) * k) }
+  })
+  const snaps = spec.target.snaps.map(([h, v]) => ({ age: h * H, value: v }))
+  return { target: { snaps, until: spec.target.untilH * H, value: snaps.at(-1).value }, peers }
+}
+
+/** Precision and recall of an alert rule on the golden scenarios. */
+export function scoreAlerts(gold, breakoutFn) {
+  let tp = 0,
+    fp = 0,
+    fn = 0,
+    tn = 0
+  const misses = []
+  for (const c of gold.cases) {
+    const { target, peers } = alertCase(c, gold)
+    const got = breakoutFn(target, peers).alert
+    if (got && c.breakout) tp++
+    else if (got) (fp++, misses.push({ name: c.name, got }))
+    else if (c.breakout) (fn++, misses.push({ name: c.name, got }))
+    else tn++
+  }
+  return { precision: tp + fp ? tp / (tp + fp) : 1, recall: tp + fn ? tp / (tp + fn) : 1, tp, fp, fn, tn, misses }
 }
 
 // Closed fields compared exactly; themes compared as sets. Only fields the gold record names count.

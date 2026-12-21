@@ -6,7 +6,7 @@ As of 21 December 2026. Status: approved direction, built in phases (section 13)
 
 Three goals, in this order: spend as few tokens as possible, answer fast, and be accurate to the point. Every choice below is judged against them, and anything that does not serve them at Moomba's real scale (one brand, about 4 competitors, tens of posts a week) is cut (section 2).
 
-The system in one paragraph: Relay reads competitor and own posts through the official APIs, computes everything that is plain arithmetic in SQL and JavaScript at zero tokens, sends each post's image and caption to Claude Haiku 5.5 exactly once to fill a fixed structured record, then deletes the raw files. Categories, alerts, the gap map, the 3D view and retrieval all work from those compact records. Sonnet 5.5 is used only where its judgement pays: the weekly strategy brief, counter-posts and naming new categories. Replies to simple comments and posts from the content calendar run automatically under owner-signed policies; DMs to buying-intent users ship behind a switch that is off until the owner turns it on.
+The system in one paragraph: Relay reads competitor and own posts through the official APIs, computes everything that is plain arithmetic in SQL and JavaScript at zero tokens, sends each post's image and caption to Claude Haiku 5.5 exactly once to fill a fixed structured record, then deletes the raw files. Categories, alerts, the gap map, the 3D view and retrieval all work from those compact records. Sonnet 5.5 is used only where its judgement pays: the weekly strategy brief and naming new categories. Counter-posts go through the normal Haiku caption pipeline, only when someone asks for one. Replies to simple comments and posts from the content calendar run automatically under owner-signed policies; DMs to buying-intent users ship behind a switch that is off until the owner turns it on.
 
 Owner decisions (21 December 2026):
 
@@ -98,7 +98,7 @@ Latency target: retrieval under 50 ms at p95; full answer under 2.5 s.
 
 ## 7. Categories
 
-Starter taxonomy per workspace (themes such as taste, health, protein, festival, gifting, behind the scenes, offer, education, collab). Haiku assigns up to 3 per post inside the one-pass call, with confidence; nothing extra is spent. Posts labelled `other` gather; once a week, Sonnet reads those records (not images) and proposes new categories with a definition. A proposal becomes active when it holds in two consecutive weeks with at least 6 posts from at least 2 accounts; earlier posts in `other` are re-labelled by nearest embedding, without a model call. Each change is an audit event.
+Starter taxonomy per workspace (themes such as taste, health, protein, festival, gifting, behind the scenes, offer, education, collab). Haiku assigns up to 3 per post inside the one-pass call, with confidence; nothing extra is spent. Posts labelled `other` gather. Once a week, and only when at least 6 of them from at least 2 accounts arrived in the last 4 weeks, one Sonnet call reads one line per post (ref, account, Haiku's own short label, summary; at most 40 lines, about 2,500 tokens) and proposes up to 3 themes, each naming the refs that belong to it. Code checks every proposal: slug shape, no overlap with an existing or retired theme, refs that exist, at least 6 posts from at least 2 accounts. A passing proposal is a candidate; it becomes active when the next weekly run proposes it again. On promotion its centroid is the mean of its posts' embeddings, and other `other` posts join it when they are at least as close to the centroid as its own posts are to each other (leave-one-out) and never below 0.8 cosine, with no model call. From then on the one-pass analysis offers the theme itself (the cached prefix changes at most weekly). The owner can approve a candidate early, retire a theme or restore it; a retired theme is never proposed back in. At most 32 active themes, one fixed point each in the category view. Each change is an audit event.
 
 ## 8. Model routing and caching
 
@@ -107,8 +107,9 @@ Starter taxonomy per workspace (themes such as taste, health, protein, festival,
 | One-pass post analysis | Haiku 5.5, effort low | Sonnet 5.5 if the schema check fails twice or confidence < 0.5 | 400 tokens |
 | Comment intent (unusual comments only) | Haiku 5.5, effort low | none; unknown → no automatic reply | 60 tokens |
 | RAG answers | Haiku 5.5 | Sonnet 5.5 when the user asks for strategy or Haiku's citations fail | 600 tokens |
-| Caption and counter-post drafts | Haiku 5.5 for captions; Sonnet 5.5 for counter-posts | review fails → one rewrite | 400 tokens |
-| Weekly brief, new categories | Sonnet 5.5 | none | 2,000 tokens |
+| Caption and counter-post drafts (on request only) | Haiku 5.5, write then independent review | review fails → one rewrite | 400 tokens |
+| Weekly brief | Sonnet 5.5 | none | 2,000 tokens |
+| New categories (weekly, only with 6+ unplaced posts from 2+ accounts) | Sonnet 5.5, about 2,500 tokens in | none; checked in code | 800 tokens |
 
 Rules: Sonnet 5.5 is the ceiling (repository rule). Code before models: anything computable is computed. Comments are first matched against intent templates in code (word lists in English, Hindi and Hinglish); only what does not match goes to Haiku. Prompt caching: system prompt, schema and brand facts first, variable data last, so repeated calls hit the cache. Hard limits: per-call `max_tokens`, per-workspace daily request cap (exists), and per-task token budgets checked in CI against recorded calls (the build fails if a prompt change pushes a task over its budget).
 
@@ -144,28 +145,35 @@ Each AI step has a labelled golden set in `test/evals/`, run in CI against recor
 | Comment intent | precision at the auto-reply threshold; recall reported | ≥ 0.97 |
 | Retrieval | recall@8 and MRR on labelled questions | recall@8 ≥ 0.85 |
 | RAG answers | citation validity; groundedness by Sonnet judge on a 10% sample | 100% valid ids; ≥ 0.9 grounded |
-| Move alerts | precision against labelled spikes | ≥ 0.9 |
+| Move alerts (breakout rule) | precision and recall on 24 hand-labelled scenarios, including backfill and noisy-account traps | precision ≥ 0.9, recall ≥ 0.75 (now 1.0 and 0.83) |
 | Tokens and latency | per-task budgets from section 8 | build fails above budget |
 
 Sonnet acts as judge only on samples, never on every call. An action may stay at L3 only while its eval passes.
 
+The alert scenarios were labelled by the same person who wrote the rule, so they guard against regressions rather than prove real-world precision. Real precision is measured from use: the share of alerts the owner dismisses.
+
 ## 11. The other features
 
-- Competitor move alerts: a competitor post at least 2× its account's median at the same age, and a robust z-score of 3 or more, triggers an alert. The explanation comes from comparing record fields with the account's usual post (code, not a model); a counter-post draft is the only model call.
+- Competitor move alerts, checked hourly, code only:
+  - Breakout: a post at least 2× the median of the account's last 30 posts at the same age since posting, with a robust z-score (median and MAD) of 3 or more and at least 20 interactions. Same-age values come from the stored metric snapshots; a post first seen when already old gives no early values, so a backfill never creates a false baseline. When fewer than 5 posts were watched that young, a post 7 to 14 days old is compared with settled posts instead.
+  - Offer: a post under 3 days old whose record has an offer; the offer text is quoted only when it appears word for word in the caption or on-screen text.
+  - Posting rate: the 4-week rate at least 1.5× the 12-week rate and at least 3 extra posts, only with 12 weeks of history, at most once per account per 4 weeks.
+  - Each post or week alerts once; dismissed alerts stay dismissed. The explanation compares record fields with the account's habits (fields where 40% or more of its posts agree). A counter-post draft runs only when someone presses for one; it returns a caption to edit and schedules nothing.
 - Content gap map: per theme, own vs competitor share and engagement lift; gap = lift × (1 − own share). Code only.
 - Hook lab: a draft's first 125 characters scored against past hooks with the same `hook_type` and nearest embeddings (lift of the 20 nearest), plus a Haiku rubric only when asked. Shown as a prediction only after its eval passes (Spearman ≥ 0.3).
 - Festival calendar: a reviewed table of each year's Indian festival dates plus the brand's own events; drafts 7 days ahead at L2, and those approved enter the calendar that L3 publishing uses.
-- 3D category view: categories as rings at fixed positions on a sphere; posts enter at the centre and settle into their rings by confidence. Drawn on a canvas with Relay's own code (no three.js, CSP unchanged), up to 2,000 posts, 30 fps, paused when hidden, still when reduced motion is set, with a table equivalent.
+- 3D category view (Intelligence page): each theme sits at a fixed point of a 32-point Fibonacci lattice on a sphere; the last 30 days of analysed posts (up to 400) swirl out from the centre and settle around their best theme, unsorted posts stay near the centre, dot size follows engagement against the account's usual. Drawn on a canvas with Relay's own code (no three.js, CSP unchanged), drag to turn, stops when the page is left, still when reduced motion is set, with a table of the same numbers under it. The same page lists competitor moves, the gap map, themes with approve, retire and restore, and the grounded question box.
 
 ## 12. Data model, APIs, costs
 
-Tables (all with `org_id` under forced row-level security): `media` (extended with file links, product type, capture level), `media_assets` (raw files with expiry), `media_understanding` (the one-pass record), `media_embeddings` (one 384-d vector per post), `categories`, `media_categories`, `jobs` (durable queue). Modules: `src/modules/intel/` (fetch, capture, understand, retrieve, categories, alerts, gaps), `src/modules/automation.mjs`, `src/jobs.mjs`, and `ml/` for the embedding service.
+Tables (all with `org_id` under forced row-level security): `media` (extended with file links, product type, capture level), `media_assets` (raw files with expiry), `media_understanding` (the one-pass record), `media_embeddings` (one 384-d vector per post), `categories`, `media_categories`, `jobs` (durable queue), `intel_alerts`. Modules: `src/modules/intel/` (fetch, capture, understand, retrieve, categories, alerts, gaps), `src/modules/automation.mjs`, `src/jobs.mjs`, and `ml/` for the embedding service.
 
 | Item | Moomba (~150 posts/month) | 100 brands (~18,000 posts/month) |
 | --- | --- | --- |
 | One-pass analysis (~2,100 in, 250 out, Haiku) | about $0.05 | about $5 |
 | Comment intent (unmatched only) | under $0.05 | about $3 |
-| Briefs, counter-posts (Sonnet) | about $0.30 | about $30 |
+| Weekly brief and category discovery (Sonnet) | about $0.35 | about $35 |
+| Counter-post drafts (Haiku, on request) | under $0.01 | about $1 |
 | Embedding model (CPU, owner's server) | no API cost | no API cost |
 
 Prices: Haiku 5.5 $0.10 / $0.50 and Sonnet 5.5 $2 / $10 per million input / output tokens (Anthropic API, November 2026).
@@ -176,8 +184,8 @@ Prices: Haiku 5.5 $0.10 / $0.50 and Sonnet 5.5 $2 / $10 per million input / outp
 | --- | --- | --- |
 | 1 | Schema with RLS, capture of file links, guarded fetch, job queue, retention, pgvector upgrade path | Built and tested |
 | 2 | One-pass analysis, deletion after analysis, computed fields, embedding service, hybrid retrieval, eval harness with golden sets and token budgets | Built and tested with a stand-in model; live model eval waits for an API key |
-| 3 | Move alerts, gap map, categories, 3D view | Next |
-| 4 | Automation policies, comment replies, calendar publishing, DM switch, circuit breaker | |
+| 3 | Move alerts, gap map, weekly categories, 3D view on the Intelligence page | Built and tested; category naming tested with a stand-in model |
+| 4 | Automation policies, comment replies, calendar publishing, DM switch, circuit breaker | Next |
 | 5 | Hook lab, festival calendar | |
 
 ## 14. Risks

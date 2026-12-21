@@ -2569,3 +2569,62 @@ details[open] summary {
   border: 1px dashed var(--rule);
   border-radius: var(--r);
 }
+
+/* Intelligence */
+.moves {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.move {
+  padding: var(--s2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.move:last-child {
+  border-bottom: 0;
+}
+.move p {
+  margin: var(--s1) 0;
+}
+canvas.orbit {
+  display: block;
+  width: 100%;
+  height: 420px;
+  touch-action: none;
+  cursor: grab;
+  border-radius: var(--r);
+  background: var(--sheet-2);
+}
+canvas.orbit:active {
+  cursor: grabbing;
+}
+.legend {
+  gap: var(--s2);
+  align-items: center;
+}
+.legend .dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+.legend .dot.comp {
+  background: var(--accent);
+}
+.legend .dot.own {
+  background: var(--good);
+}
+.legend .dot.none {
+  background: var(--ink-3);
+}
+.cites {
+  margin: 0;
+  padding-left: 1.2em;
+}
+@media (max-width: 640px) {
+  canvas.orbit {
+    height: 300px;
+  }
+}

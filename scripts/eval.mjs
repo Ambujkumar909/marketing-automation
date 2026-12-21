@@ -13,7 +13,19 @@ process.env.APP_SECRET ||= randomBytes(32).toString('base64')
 process.env.DATABASE_URL ||= 'postgres://unused@127.0.0.1:1/unused'
 const { buildParams } = await import('../src/modules/ai.mjs')
 const U = await import('../src/modules/intel/understand.mjs')
-const { scoreOnePass, THRESHOLDS } = await import('../src/modules/intel/evals.mjs')
+const { scoreOnePass, scoreAlerts, THRESHOLDS } = await import('../src/modules/intel/evals.mjs')
+const { breakout } = await import('../src/modules/intel/alerts.mjs')
+
+// Move alerts are code, not a model: scored every run, at no cost.
+{
+  const alertGold = JSON.parse(readFileSync(new URL('../test/evals/alerts.json', import.meta.url)))
+  const a = scoreAlerts(alertGold, breakout)
+  console.log(JSON.stringify({ alerts: { precision: +a.precision.toFixed(3), recall: +a.recall.toFixed(3), cases: alertGold.cases.length, missed: a.misses.map((m) => m.name) } }, null, 1))
+  if (a.precision < THRESHOLDS.alertPrecision || a.recall < THRESHOLDS.alertRecall) {
+    console.error('Alert rule below threshold:', THRESHOLDS.alertPrecision, THRESHOLDS.alertRecall)
+    process.exit(1)
+  }
+}
 
 const live = process.argv.includes('--live')
 const record = process.argv.includes('--record')

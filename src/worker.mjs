@@ -14,6 +14,8 @@ import { enqueue, drain } from './jobs.mjs'
 import { processCapture, purgeExpired } from './modules/intel/capture.mjs'
 import { processUnderstand } from './modules/intel/understand.mjs'
 import { embedderFrom } from './modules/intel/embed.mjs'
+import { scanAlerts } from './modules/intel/alerts.mjs'
+import { discoverCategories } from './modules/intel/discover.mjs'
 import { complete } from './modules/ai.mjs'
 import { config } from './config.mjs'
 
@@ -177,6 +179,31 @@ async function syncCompetitors(sql, orgId) {
       await tenant(sql, orgId, (tx) => tx`update competitors set last_error = ${message}, last_synced_at = now() where id = ${k.id}`)
     }
   }
+}
+
+/**
+ * Hourly: competitor move alerts for every workspace that tracks competitors (code only). Weekly, when
+ * AI is configured: category discovery for a few workspaces at a time (one model call at most each).
+ */
+export async function runInsights(sql, { now = new Date(), call = (orgId, opts) => complete(sql, orgId, opts), ai = aiAvailable() } = {}) {
+  const orgs = await system(sql, (tx) => tx`select distinct org_id id from competitors`)
+  let alerts = 0
+  for (const o of orgs) alerts += (await scanAlerts(sql, o.id, { now })).length
+  let discovered = 0
+  if (ai) {
+    const due = await system(sql, (tx) => tx`update orgs set categories_checked_at = ${now}
+      where id in (select id from orgs where not paused and (categories_checked_at is null or categories_checked_at < ${new Date(now - 7 * 86400_000)})
+        order by categories_checked_at nulls first limit 3 for update skip locked) returning id`)
+    for (const o of due) {
+      try {
+        const r = await discoverCategories(sql, o.id, { call: (opts) => call(o.id, opts) }, { now })
+        if (r.called) discovered++
+      } catch (e) {
+        log({ level: 'warn', task: 'discover', org: o.id, error: e.message })
+      }
+    }
+  }
+  return { alerts, discovered }
 }
 
 export async function syncOrg(sql, orgId) {
@@ -360,6 +387,7 @@ export function startWorker(sql) {
       return drain(sql, handlers)
     }),
     loop('retention', 3600_000, () => purgeExpired(sql)),
+    loop('insights', 3600_000, () => runInsights(sql)),
     loop('cleanup', 3600_000, () =>
       system(sql, async (tx) => {
         await tx`delete from sessions where expires_at < now()`
