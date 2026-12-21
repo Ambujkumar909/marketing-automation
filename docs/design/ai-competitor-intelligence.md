@@ -105,7 +105,7 @@ Starter taxonomy per workspace (themes such as taste, health, protein, festival,
 | Task | Model | Escalation | Output cap |
 | --- | --- | --- | --- |
 | One-pass post analysis | Haiku 5.5, effort low | Sonnet 5.5 if the schema check fails twice or confidence < 0.5 | 400 tokens |
-| Comment intent (unusual comments only) | Haiku 5.5, effort low | none; unknown → no automatic reply | 60 tokens |
+| Comment intent (only comments code cannot place, only when replies are automatic) | Haiku 5.5, thinking off, about 500 tokens in | none; below 0.9 confidence → no automatic reply | 60 tokens |
 | RAG answers | Haiku 5.5 | Sonnet 5.5 when the user asks for strategy or Haiku's citations fail | 600 tokens |
 | Caption and counter-post drafts (on request only) | Haiku 5.5, write then independent review | review fails → one rewrite | 400 tokens |
 | Weekly brief | Sonnet 5.5 | none | 2,000 tokens |
@@ -126,13 +126,15 @@ Latency targets (p95): dashboard and lists under 150 ms (single indexed query); 
 
 | Action | Level | Guardrails |
 | --- | --- | --- |
-| Reply to simple comments (price, where to buy, availability) | L3 (owner's decision) | Approved templates and links only; one reply per person per day; complaints and anything unmatched never auto-replied; daily cap |
-| Publish posts from the content calendar | L3 (owner's decision) | Only calendar items whose caption passed the review checks: no health or nutrition claim outside approved facts, no competitor names, not a near-copy of a competitor caption, limits and link allow-list; daily cap; quiet hours |
-| DM buying-intent users | Built, switch off by default | Inside Meta's messaging window only; templates; one per person per day |
+| Reply to simple comments (price, where to buy, in stock, delivery, thanks) | L3 once the owner signs it (built in review mode; turning it on is one confirmed click) | Owner-written templates only, one per topic; comments under an hour old; one automatic reply per person per day; complaints, spam, health questions, negations and mixed asks never answered; daily cap; quiet hours |
+| Publish posts from the content calendar | L3 once the owner signs it | Only posts made by campaigns, AI or the calendar (a person's own post still needs a manager), in the next 48 hours, whose caption passes the review checks: no health or nutrition wording outside the approved facts, no competitor names or handles, under half matching any competitor caption word for word, links only to sites named in the brand's facts or call to action, platform length, no placeholders. A failing post is held with the reasons until someone edits it; daily cap; quiet hours judged at publish time |
+| Private reply to buying-intent commenters | Built, off by default | One message per comment from the owner's template (Instagram's private reply, within 7 days of the comment); records a lead; daily cap |
 | Counter-posts, festival posts | L2 | Drafts for approval |
 | Everything else | L0–L1 | |
 
-"Nothing publishes without an approved post" stays true: for L3 actions the approver is the signed policy, and each act's audit entry names the policy, the checks it passed and the model and prompt versions. `orgs.paused` stops every L2 and L3 action at once; each action also has its own switch. A circuit breaker drops an action back to L2 when its errors pass 10% in an hour, an automatic post draws 3 negative replies, or 3 automatic posts in a row get under half the account's usual engagement.
+"Nothing publishes without an approved post" stays true: for L3 actions the approver is the signed policy, and each act's audit entry names the policy, the checks it passed and the model and prompt versions. `orgs.paused` stops every L2 and L3 action at once; each action also has its own switch. A circuit breaker drops an action back to L2 when its errors pass 10% of at least 10 attempts in an hour, an automatic post draws 3 complaints, or 3 automatic posts in a row get under half the account's usual engagement after 3 days; it emails owners and admins, and only a new signature turns the action back on. Every automatic decision (done, held with its reason, waiting for quiet hours or the limit, failed) is listed on the Automation settings page.
+
+Comments are read by code first (word lists in English, Hindi and Hinglish, checked in this order: complaint, spam, health, one clear ask, praise). A send that fails is never retried, because it may have gone out. Existing keyword replies to direct messages stay as they were.
 
 ## 10. Evaluation and judgement
 
@@ -142,7 +144,7 @@ Each AI step has a labelled golden set in `test/evals/`, run in CI against recor
 | --- | --- | --- |
 | One-pass analysis | field accuracy on closed fields; invented claims | ≥ 0.9; zero invented claims |
 | Theme labels | macro F1 | ≥ 0.8 |
-| Comment intent | precision at the auto-reply threshold; recall reported | ≥ 0.97 |
+| Comment reader (code) | precision of automatic answers on 83 labelled comments, and on 36 more written after the word lists were frozen | tuned ≥ 0.97 (now 1.0, recall 0.95); holdout floor 0.9 (now 13 of 14 = 0.93, recall 0.72) |
 | Retrieval | recall@8 and MRR on labelled questions | recall@8 ≥ 0.85 |
 | RAG answers | citation validity; groundedness by Sonnet judge on a 10% sample | 100% valid ids; ≥ 0.9 grounded |
 | Move alerts (breakout rule) | precision and recall on 24 hand-labelled scenarios, including backfill and noisy-account traps | precision ≥ 0.9, recall ≥ 0.75 (now 1.0 and 0.83) |
@@ -166,12 +168,12 @@ The alert scenarios were labelled by the same person who wrote the rule, so they
 
 ## 12. Data model, APIs, costs
 
-Tables (all with `org_id` under forced row-level security): `media` (extended with file links, product type, capture level), `media_assets` (raw files with expiry), `media_understanding` (the one-pass record), `media_embeddings` (one 384-d vector per post), `categories`, `media_categories`, `jobs` (durable queue), `intel_alerts`. Modules: `src/modules/intel/` (fetch, capture, understand, retrieve, categories, alerts, gaps), `src/modules/automation.mjs`, `src/jobs.mjs`, and `ml/` for the embedding service.
+Tables (all with `org_id` under forced row-level security): `media` (extended with file links, product type, capture level), `media_assets` (raw files with expiry), `media_understanding` (the one-pass record), `media_embeddings` (one 384-d vector per post), `categories`, `media_categories`, `jobs` (durable queue), `intel_alerts`, `automation_policies`, `reply_templates`, `automation_runs`. Modules: `src/modules/intel/` (fetch, capture, understand, retrieve, categories, alerts, gaps), `src/modules/automation.mjs`, `src/jobs.mjs`, and `ml/` for the embedding service.
 
 | Item | Moomba (~150 posts/month) | 100 brands (~18,000 posts/month) |
 | --- | --- | --- |
 | One-pass analysis (~2,100 in, 250 out, Haiku) | about $0.05 | about $5 |
-| Comment intent (unmatched only) | under $0.05 | about $3 |
+| Comment intent fallback (about $0.00006 per unclear comment) | about $0.01 | about $1 |
 | Weekly brief and category discovery (Sonnet) | about $0.35 | about $35 |
 | Counter-post drafts (Haiku, on request) | under $0.01 | about $1 |
 | Embedding model (CPU, owner's server) | no API cost | no API cost |
@@ -185,8 +187,8 @@ Prices: Haiku 5.5 $0.10 / $0.50 and Sonnet 5.5 $2 / $10 per million input / outp
 | 1 | Schema with RLS, capture of file links, guarded fetch, job queue, retention, pgvector upgrade path | Built and tested |
 | 2 | One-pass analysis, deletion after analysis, computed fields, embedding service, hybrid retrieval, eval harness with golden sets and token budgets | Built and tested with a stand-in model; live model eval waits for an API key |
 | 3 | Move alerts, gap map, weekly categories, 3D view on the Intelligence page | Built and tested; category naming tested with a stand-in model |
-| 4 | Automation policies, comment replies, calendar publishing, DM switch, circuit breaker | Next |
-| 5 | Hook lab, festival calendar | |
+| 4 | Automation policies, comment replies, calendar publishing, private-reply switch, circuit breaker | Built and tested with stand-ins for Meta and Claude |
+| 5 | Hook lab, festival calendar | Next |
 
 ## 14. Risks
 

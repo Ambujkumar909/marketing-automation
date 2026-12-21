@@ -8,6 +8,34 @@ export const THRESHOLDS = {
   retrievalRecallAt8: 0.85,
   alertPrecision: 0.9,
   alertRecall: 0.75,
+  // Comment reader: precision on the comments it would answer automatically. The tuned list must stay
+  // at 0.97; the holdout list (never tuned on) is a regression floor and is reported as measured.
+  intentPrecision: 0.97,
+  intentHoldoutPrecision: 0.9,
+  intentRecall: 0.7,
+}
+
+/** Precision and recall of automatic answers. autoIntents: the intents a template can answer. */
+export function scoreIntent(cases, classify, autoIntents) {
+  let answered = 0,
+    right = 0,
+    answerable = 0,
+    caught = 0
+  const wrong = []
+  for (const c of cases) {
+    const r = classify(c.text)
+    const auto = r.sure && autoIntents.includes(r.intent)
+    if (auto) {
+      answered++
+      if (r.intent === c.gold) right++
+      else wrong.push({ text: c.text, gold: c.gold, got: r.intent })
+    }
+    if (autoIntents.includes(c.gold)) {
+      answerable++
+      if (auto && r.intent === c.gold) caught++
+    }
+  }
+  return { precision: answered ? right / answered : 1, recall: answerable ? caught / answerable : 1, answered, right, answerable, caught, wrong }
 }
 
 const H = 3600_000
