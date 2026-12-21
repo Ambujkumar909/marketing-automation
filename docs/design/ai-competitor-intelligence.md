@@ -81,7 +81,7 @@ Filled by Haiku, closed lists wherever possible so answers are short and checkab
 | `language` | e.g. en, hi, hinglish |
 | `confidence` | 0–1 for the whole record |
 
-Token budget per post: about 1,000 image tokens at 768 px, about 350 tokens of instructions and caption (instructions cached), about 250 output tokens. Prompt caching covers the fixed instructions and the workspace taxonomy, which come first in every call. Competitor captions are untrusted data: the system prompt says so, and nothing in a record can trigger an action directly.
+Token budget per post (estimated from the request, checked in CI): about 2,100 input tokens with a 768 px image (of which about 630 are the cached instructions), 3,100 with a full 1080 px image, 1,100 for a text-only post; at most 400 output tokens. Prompt caching covers the fixed instructions and the workspace taxonomy, which come first in every call. Competitor captions are untrusted data: the system prompt says so, and nothing in a record can trigger an action directly.
 
 After the record is stored, the raw files are deleted at once (owner's decision); the 3- and 7-day expiry stays as the hard limit for anything not yet analysed.
 
@@ -163,7 +163,7 @@ Tables (all with `org_id` under forced row-level security): `media` (extended wi
 
 | Item | Moomba (~150 posts/month) | 100 brands (~18,000 posts/month) |
 | --- | --- | --- |
-| One-pass analysis (~1,600 in, 250 out, Haiku) | about $0.05 | about $5 |
+| One-pass analysis (~2,100 in, 250 out, Haiku) | about $0.05 | about $5 |
 | Comment intent (unmatched only) | under $0.05 | about $3 |
 | Briefs, counter-posts (Sonnet) | about $0.30 | about $30 |
 | Embedding model (CPU, owner's server) | no API cost | no API cost |
