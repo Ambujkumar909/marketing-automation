@@ -17,6 +17,8 @@ import { embedderFrom } from './modules/intel/embed.mjs'
 import { scanAlerts } from './modules/intel/alerts.mjs'
 import { discoverCategories } from './modules/intel/discover.mjs'
 import { processMessages, autoPublish, checkBreakers } from './modules/automation/run.mjs'
+import { runCalendar } from './modules/intel/calendar.mjs'
+import { writeCaption } from './modules/ai.mjs'
 import { complete } from './modules/ai.mjs'
 import { config } from './config.mjs'
 
@@ -187,7 +189,7 @@ async function syncCompetitors(sql, orgId) {
  * Hourly: competitor move alerts for every workspace that tracks competitors (code only). Weekly, when
  * AI is configured: category discovery for a few workspaces at a time (one model call at most each).
  */
-export async function runInsights(sql, { now = new Date(), call = (orgId, opts) => complete(sql, orgId, opts), ai = aiAvailable() } = {}) {
+export async function runInsights(sql, { now = new Date(), call = (orgId, opts) => complete(sql, orgId, opts), ai = aiAvailable(), write } = {}) {
   const orgs = await system(sql, (tx) => tx`select distinct org_id id from competitors`)
   let alerts = 0
   for (const o of orgs) alerts += (await scanAlerts(sql, o.id, { now })).length
@@ -205,7 +207,22 @@ export async function runInsights(sql, { now = new Date(), call = (orgId, opts) 
       }
     }
   }
-  return { alerts, discovered }
+  // Festival and brand-date drafts, a week ahead (one caption each).
+  let drafted = 0
+  if (ai) {
+    const limits = Object.fromEntries(Object.entries(adapters).map(([k, a]) => [k, a.limit]))
+    const media = new Set(Object.entries(adapters).filter(([, a]) => a.needsMedia).map(([k]) => k))
+    const orgs = await system(sql, (tx) => tx`select id from orgs where calendar_enabled and not paused and id in (select org_id from channels where status = 'active')`)
+    for (const o of orgs) {
+      try {
+        const w = write ? (tx, opts) => write(o.id, tx, opts) : (tx, opts) => writeCaption(sql, o.id, tx, opts)
+        drafted += (await runCalendar(sql, o.id, { now, write: w, limits, media })).length
+      } catch (e) {
+        log({ level: 'warn', task: 'calendar', org: o.id, error: e.message })
+      }
+    }
+  }
+  return { alerts, discovered, drafted }
 }
 
 /**

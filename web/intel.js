@@ -1,7 +1,7 @@
 // Intelligence: competitor moves, the category view, content gaps and grounded questions.
 // Everything shown here is computed by the server from stored posts; only "Draft a counter-post"
 // and "Ask" call the model, and only when pressed.
-import { h, icon, get, post, put, fmt, btn, mod, table, empty, drawer, can, toast, fail, busy, field, textarea, tip } from './ui.js'
+import { h, icon, get, post, put, del, fmt, btn, mod, table, empty, drawer, can, toast, fail, busy, field, input, textarea, tip, onSubmit } from './ui.js'
 import { rotate, project, layout, churn, nearest } from './orbit.js'
 
 const KIND = {
@@ -11,11 +11,12 @@ const KIND = {
 }
 
 export async function intel(view, { signal, nav }) {
-  const [alerts, map, gaps, cats] = await Promise.all([
+  const [alerts, map, gaps, cats, cal] = await Promise.all([
     get('/intel/alerts', { signal }),
     get('/intel/map?days=30', { signal }),
     get('/intel/gaps', { signal }),
     get('/intel/categories', { signal }),
+    get('/calendar', { signal }),
   ])
   const reload = () => nav('/intel?keep=1')
   view.append(
@@ -23,8 +24,93 @@ export async function intel(view, { signal, nav }) {
     h('div', { class: 'sheet' }, movesModule(alerts, reload)),
     h('div', { class: 'sheet' }, mapModule(map, signal)),
     h('div', { class: 'sheet grid2' }, gapsModule(gaps), themesModule(cats, reload)),
+    h('div', { class: 'sheet grid2' }, hookModule(), calendarModule(cal, reload)),
     h('div', { class: 'sheet' }, askModule()),
   )
+}
+
+// ---------- Hook lab ----------
+const HOOK_NAME = { question: 'Question', offer: 'Offer', number: 'Number', none: 'Plain statement', 'bold-claim': 'Bold claim', 'visual-surprise': 'Visual surprise', trend: 'Trend' }
+function hookModule() {
+  const q = textarea({ rows: 3, maxlength: 5000, placeholder: 'Paste a draft caption. Only its first line counts as the hook.', 'aria-label': 'Draft caption' })
+  const out = h('div', { class: 'stack', 'aria-live': 'polite' })
+  const run = async (b) => {
+    if (!q.value.trim()) return
+    const r = await busy(b, () => post('/intel/hooks', { caption: q.value }))
+    if (!r) return
+    const mine = r.typeStats.find((t) => t.hookType === r.hookType)
+    out.replaceChildren(
+      h('p', { class: 'small' }, h('span', { class: 'strong' }, HOOK_NAME[r.hookType] || r.hookType), ' hook', mine ? `: past posts with this kind of hook got ${mine.median}× their account\u2019s usual engagement (${mine.n} posts).` : '.'),
+      r.prediction
+        ? h('p', { class: 'small' }, h('span', { class: 'strong' }, `Predicted ${r.prediction.lift}× usual engagement`), ` from the ${r.prediction.basedOn} most similar openings. This forecast passed its check on your posts (rank correlation ${r.quality.spearman} over ${r.quality.n}).`)
+        : h('p', { class: 'small muted' }, r.quality
+            ? `No forecast yet: similar openings have not predicted results well enough on your posts (needs 0.3 over 30 posts; now ${r.quality.spearman ?? 'n/a'} over ${r.quality.n}). The examples below are for reference only.`
+            : 'No forecast: the embedding service is not running, so only hook types are compared.'),
+      r.neighbours.length && h('ul', { class: 'cites small' }, r.neighbours.map((n) => h('li', null, `\u201c${n.hook || ''}\u201d `, h('span', { class: 'tiny faint' }, `@${n.handle || '?'}, ${n.ratio == null ? '—' : n.ratio.toFixed(1) + '×'}`)))),
+      r.typeStats.length > 1 && table(
+        [
+          { label: 'Hook', cell: (t) => HOOK_NAME[t.hookType] || t.hookType },
+          { label: 'Typical engagement', r: true, cell: (t) => t.median + '×' },
+          { label: 'Posts', r: true, cell: (t) => fmt.n(t.n) },
+        ],
+        r.typeStats,
+      ),
+    )
+  }
+  return mod('Hook lab', { meta: 'No AI cost', body: h('div', { class: 'stack' }, q, h('div', { class: 'row' }, btn('Check the hook', { kind: 'primary', onclick: (e) => run(e.currentTarget).catch(fail) })), out) })
+}
+
+// ---------- Festival calendar ----------
+function calendarModule(cal, reload) {
+  const edit = can('campaigns.manage')
+  const s = cal.settings
+  const toggle = (f) =>
+    h('input', {
+      type: 'checkbox',
+      checked: f.enabled,
+      disabled: !edit,
+      'aria-label': 'Post for ' + f.name,
+      onchange: (e) => put('/calendar/festivals/' + f.key, { enabled: e.currentTarget.checked }).then(() => toast(e.currentTarget.checked ? `Relay will draft a ${f.name} post.` : `No ${f.name} post.`), fail),
+    })
+  const settings = onSubmit(
+    h('form', { class: 'row wrap' },
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'enabled', checked: s.enabled, disabled: !edit }), h('span', null, 'Draft posts for these dates')),
+      field('Days ahead', input({ name: 'leadDays', type: 'number', min: 1, max: 30, value: s.leadDays, disabled: !edit })),
+      field('Posting hour', input({ name: 'postHour', type: 'number', min: 0, max: 23, value: s.postHour, disabled: !edit })),
+      edit && btn('Save', { sm: true, type: 'submit' })),
+    async (v) => {
+      await put('/calendar/settings', { enabled: v.enabled === 'on', leadDays: Number(v.leadDays), postHour: Number(v.postHour) })
+      toast('Saved.')
+      reload()
+    },
+  )
+  const addEvent = onSubmit(
+    h('form', { class: 'row wrap' }, input({ name: 'title', required: true, maxlength: 120, placeholder: 'Your own date, like a launch', 'aria-label': 'Title' }), input({ name: 'day', type: 'date', required: true, 'aria-label': 'Date' }), input({ name: 'note', maxlength: 500, placeholder: 'Note for the draft (optional)', 'aria-label': 'Note' }), btn('Add', { sm: true, type: 'submit' })),
+    async (v) => {
+      await post('/calendar/events', v)
+      toast('Added. Relay drafts a post for it ahead of the day.')
+      reload()
+    },
+  )
+  const rows = [...cal.festivals.map((f) => ({ ...f, kind: 'festival' })), ...cal.events.map((e) => ({ ...e, name: e.title, kind: 'event' }))].sort((x, y) => x.day.localeCompare(y.day)).slice(0, 25)
+  return mod('Festival calendar', {
+    meta: 'Dates from the Government of India holiday list',
+    body: h(
+      'div',
+      { class: 'stack' },
+      settings,
+      table(
+        [
+          { label: '', cell: (r) => (r.kind === 'festival' ? toggle(r) : edit && btn('', { sm: true, kind: 'ghost', ic: 'trash', title: 'Remove ' + r.name, onclick: (e) => busy(e.currentTarget, () => del('/calendar/events/' + r.id)).then(reload, fail) })) },
+          { label: 'Date', cell: (r) => fmt.date(r.day + 'T12:00:00Z', { day: 'numeric', month: 'short', year: 'numeric' }) },
+          { label: 'Occasion', cell: (r) => h('span', null, r.name, r.moon_dependent ? h('span', { class: 'tiny faint' }, ' (may move a day)') : null) },
+          { label: 'Draft', cell: (r) => (r.post_id ? h('a', { href: '/posts?keep=1' }, 'Made') : h('span', { class: 'tiny faint' }, '—')) },
+        ],
+        rows,
+      ),
+      edit && addEvent,
+    ),
+  })
 }
 
 // ---------- Competitor moves ----------

@@ -253,6 +253,8 @@ export async function processUnderstand(sql, job, deps) {
   const result = await analyse({ caption: m.caption, images, taxonomy }, deps.call)
   const text = searchText(result.record, computed, taxonomy)
   const emb = deps.embedder ? await deps.embedder.text(text, { kind: 'passage' }).catch(() => null) : null
+  // The opening gets its own small embedding for the hook lab (local model, no tokens).
+  const hookEmb = deps.embedder && result.record.hook ? await deps.embedder.text(result.record.hook, { kind: 'passage' }).catch(() => null) : null
 
   await tenant(sql, job.org_id, async (tx) => {
     await tx`insert into media_understanding ${tx({
@@ -280,6 +282,10 @@ export async function processUnderstand(sql, job, deps) {
     if (emb)
       await tx`insert into media_embeddings (media_id, org_id, space, model, dims, vec)
         values (${m.id}, ${job.org_id}, 'text', ${emb.model}, ${emb.vec.length}, ${toSql(emb.vec)}::halfvec)
+        on conflict (media_id, space) do update set model = excluded.model, dims = excluded.dims, vec = excluded.vec, created_at = now()`
+    if (hookEmb)
+      await tx`insert into media_embeddings (media_id, org_id, space, model, dims, vec)
+        values (${m.id}, ${job.org_id}, 'hook', ${hookEmb.model}, ${hookEmb.vec.length}, ${toSql(hookEmb.vec)}::halfvec)
         on conflict (media_id, space) do update set model = excluded.model, dims = excluded.dims, vec = excluded.vec, created_at = now()`
     if (m.delete_after_analysis) await tx`delete from media_assets where media_id = ${m.id}`
   })

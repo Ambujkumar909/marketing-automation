@@ -6,6 +6,7 @@ import { embedderFrom } from './embed.mjs'
 import { complete, writeCaption } from '../ai.mjs'
 import { loadGaps } from './gaps.mjs'
 import { assignAnchors } from './discover.mjs'
+import { hookLab } from './hooks.mjs'
 import { config } from '../../config.mjs'
 
 const LEVELS = ['none', 'thumbnail', 'image', 'frames']
@@ -177,5 +178,12 @@ export function routes(app, { sql }) {
         order by m.published_at desc limit 400`
       return { themes, posts }
     })
+  })
+
+  // How a draft's opening compares with past openings. Code and a local embedding only; no model call.
+  app.route('POST', '/api/v1/intel/hooks', { perm: 'analytics.view', limit: ['hooks', 30, 60_000] }, async (ctx) => {
+    const caption = v.str(ctx.body, 'caption', { max: 5000, label: 'Caption' })
+    const e = config.ml.backend === 'off' ? null : embedder()
+    return ctx.tx((tx) => hookLab(tx, { caption }, e))
   })
 }

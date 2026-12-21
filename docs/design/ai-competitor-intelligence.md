@@ -40,6 +40,7 @@ Where the original ask was changed, and why:
 | Separate vector database | pgvector in the existing Postgres covers far beyond this scale | Tens of millions of vectors |
 | Sales attribution | Owner's decision | Owner asks for it |
 | Speech-to-text on competitor reels | Audio is withheld | Never for competitors; for own reels, when hook lab needs it |
+| Haiku "hook rubric" in the hook lab | An opinion with no way to check it; the lab's code comparison has a backtest, a rubric would not | A labelled set showing the rubric predicts results |
 
 What stays local on the owner's server: one small multilingual text-embedding model (section 6) on CPU, because embeddings are needed for retrieval and categorising and running them locally costs no tokens. No GPU.
 
@@ -162,20 +163,22 @@ The alert scenarios were labelled by the same person who wrote the rule, so they
   - Posting rate: the 4-week rate at least 1.5× the 12-week rate and at least 3 extra posts, only with 12 weeks of history, at most once per account per 4 weeks.
   - Each post or week alerts once; dismissed alerts stay dismissed. The explanation compares record fields with the account's habits (fields where 40% or more of its posts agree). A counter-post draft runs only when someone presses for one; it returns a caption to edit and schedules nothing.
 - Content gap map: per theme, own vs competitor share and engagement lift; gap = lift × (1 − own share). Code only.
-- Hook lab: a draft's first 125 characters scored against past hooks with the same `hook_type` and nearest embeddings (lift of the 20 nearest), plus a Haiku rubric only when asked. Shown as a prediction only after its eval passes (Spearman ≥ 0.3).
-- Festival calendar: a reviewed table of each year's Indian festival dates plus the brand's own events; drafts 7 days ahead at L2, and those approved enter the calendar that L3 publishing uses.
+- Hook lab, no tokens: a draft's first line (up to 125 characters) gets a hook type from its text (question, offer, number, plain) and is compared with how each type did, relative to each post's own account. Each analysed post's opening also gets its own local embedding, so the lab finds the 20 past openings nearest to the draft. Their median relative engagement is shown as a forecast only after a leave-one-out backtest on the workspace's own posts reaches a Spearman correlation of 0.3 over at least 30 posts; until then the neighbours are shown as examples only.
+- Festival calendar: 2027 dates for 25 occasions from the Government of India's holiday list for central government offices (DoP&T O.M. F. No. 12/2/2023-JCA, 16 July 2026), 13 on by default, each switchable per workspace, plus the brand's own dates with a note. Each day Relay drafts one post per occasion a set number of days ahead (7 by default), scheduled for a set hour (9:00 by default), with one Haiku caption (write, then review). Where it goes next: on a platform that needs an image (Instagram) a draft for a person to finish; a caption the review flagged, or a date that depends on the moon being sighted (the two Eids), waits for a person; anything else is submitted as a calendar post, which automatic calendar publishing may approve after its checks. Each year's dates are added from the next government list.
 - 3D category view (Intelligence page): each theme sits at a fixed point of a 32-point Fibonacci lattice on a sphere; the last 30 days of analysed posts (up to 400) swirl out from the centre and settle around their best theme, unsorted posts stay near the centre, dot size follows engagement against the account's usual. Drawn on a canvas with Relay's own code (no three.js, CSP unchanged), drag to turn, stops when the page is left, still when reduced motion is set, with a table of the same numbers under it. The same page lists competitor moves, the gap map, themes with approve, retire and restore, and the grounded question box.
 
 ## 12. Data model, APIs, costs
 
-Tables (all with `org_id` under forced row-level security): `media` (extended with file links, product type, capture level), `media_assets` (raw files with expiry), `media_understanding` (the one-pass record), `media_embeddings` (one 384-d vector per post), `categories`, `media_categories`, `jobs` (durable queue), `intel_alerts`, `automation_policies`, `reply_templates`, `automation_runs`. Modules: `src/modules/intel/` (fetch, capture, understand, retrieve, categories, alerts, gaps), `src/modules/automation.mjs`, `src/jobs.mjs`, and `ml/` for the embedding service.
+Tables (all with `org_id` under forced row-level security): `media` (extended with file links, product type, capture level), `media_assets` (raw files with expiry), `media_understanding` (the one-pass record), `media_embeddings` (a 384-d vector per post for its record and one for its opening), `categories`, `media_categories`, `jobs` (durable queue), `intel_alerts`, `automation_policies`, `reply_templates`, `automation_runs`, `org_festivals`, `brand_events`, `calendar_drafts`, and the shared `festivals` table. Modules: `src/modules/intel/` (fetch, capture, understand, retrieve, discover, alerts, gaps, hooks, calendar), `src/modules/automation/` (intent, checks, policy, run), `src/jobs.mjs`, and `ml/` for the embedding service.
 
 | Item | Moomba (~150 posts/month) | 100 brands (~18,000 posts/month) |
 | --- | --- | --- |
 | One-pass analysis (~2,100 in, 250 out, Haiku) | about $0.05 | about $5 |
 | Comment intent fallback (about $0.00006 per unclear comment) | about $0.01 | about $1 |
 | Weekly brief and category discovery (Sonnet) | about $0.35 | about $35 |
-| Counter-post drafts (Haiku, on request) | under $0.01 | about $1 |
+| Caption drafts: counter-posts on request, festival and brand-date drafts (Haiku, about $0.001 each) | about $0.01 | about $1 |
+| Grounded questions (Haiku, about $0.0005 each, 50 a month) | about $0.03 | about $3 |
+| Move alerts, gap map, hook lab, comment reader, publishing checks (code) | $0 | $0 |
 | Embedding model (CPU, owner's server) | no API cost | no API cost |
 
 Prices: Haiku 5.5 $0.10 / $0.50 and Sonnet 5.5 $2 / $10 per million input / output tokens (Anthropic API, November 2026).
@@ -188,7 +191,7 @@ Prices: Haiku 5.5 $0.10 / $0.50 and Sonnet 5.5 $2 / $10 per million input / outp
 | 2 | One-pass analysis, deletion after analysis, computed fields, embedding service, hybrid retrieval, eval harness with golden sets and token budgets | Built and tested with a stand-in model; live model eval waits for an API key |
 | 3 | Move alerts, gap map, weekly categories, 3D view on the Intelligence page | Built and tested; category naming tested with a stand-in model |
 | 4 | Automation policies, comment replies, calendar publishing, private-reply switch, circuit breaker | Built and tested with stand-ins for Meta and Claude |
-| 5 | Hook lab, festival calendar | Next |
+| 5 | Hook lab, festival calendar | Built and tested with stand-ins for Claude; the hook forecast stays hidden until it passes on real posts |
 
 ## 14. Risks
 
