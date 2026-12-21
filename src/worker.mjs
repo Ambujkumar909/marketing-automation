@@ -16,6 +16,9 @@ import { processUnderstand } from './modules/intel/understand.mjs'
 import { embedderFrom } from './modules/intel/embed.mjs'
 import { scanAlerts } from './modules/intel/alerts.mjs'
 import { discoverCategories } from './modules/intel/discover.mjs'
+import { processMessages, autoPublish, checkBreakers } from './modules/automation/run.mjs'
+import { runCalendar } from './modules/intel/calendar.mjs'
+import { writeCaption } from './modules/ai.mjs'
 import { complete } from './modules/ai.mjs'
 import { config } from './config.mjs'
 
@@ -122,7 +125,7 @@ async function syncInbox(sql, orgId, ch, a, creds, paused) {
     : []
   for (const m of recentMedia) {
     try {
-      incoming.push(...(await a.comments(creds, m.external_id)).map((c) => ({ ...c, kind: 'comment' })))
+      incoming.push(...(await a.comments(creds, m.external_id)).map((c) => ({ ...c, kind: 'comment', mediaExternalId: m.external_id })))
     } catch {}
   }
   await tenant(sql, orgId, async (tx) => {
@@ -137,6 +140,7 @@ async function syncInbox(sql, orgId, ch, a, creds, paused) {
         sender_name: String(x.senderName).slice(0, 120),
         body: String(x.body).slice(0, 5000),
         received_at: x.receivedAt,
+        media_external_id: x.mediaExternalId ? String(x.mediaExternalId) : null,
       })} on conflict (org_id, kind, external_id) do nothing returning *`
       if (!m) continue
       await captureLead(tx, orgId, m)
@@ -185,7 +189,7 @@ async function syncCompetitors(sql, orgId) {
  * Hourly: competitor move alerts for every workspace that tracks competitors (code only). Weekly, when
  * AI is configured: category discovery for a few workspaces at a time (one model call at most each).
  */
-export async function runInsights(sql, { now = new Date(), call = (orgId, opts) => complete(sql, orgId, opts), ai = aiAvailable() } = {}) {
+export async function runInsights(sql, { now = new Date(), call = (orgId, opts) => complete(sql, orgId, opts), ai = aiAvailable(), write } = {}) {
   const orgs = await system(sql, (tx) => tx`select distinct org_id id from competitors`)
   let alerts = 0
   for (const o of orgs) alerts += (await scanAlerts(sql, o.id, { now })).length
@@ -203,7 +207,55 @@ export async function runInsights(sql, { now = new Date(), call = (orgId, opts) 
       }
     }
   }
-  return { alerts, discovered }
+  // Festival and brand-date drafts, a week ahead (one caption each).
+  let drafted = 0
+  if (ai) {
+    const limits = Object.fromEntries(Object.entries(adapters).map(([k, a]) => [k, a.limit]))
+    const media = new Set(Object.entries(adapters).filter(([, a]) => a.needsMedia).map(([k]) => k))
+    const orgs = await system(sql, (tx) => tx`select id from orgs where calendar_enabled and not paused and id in (select org_id from channels where status = 'active')`)
+    for (const o of orgs) {
+      try {
+        const w = write ? (tx, opts) => write(o.id, tx, opts) : (tx, opts) => writeCaption(sql, o.id, tx, opts)
+        drafted += (await runCalendar(sql, o.id, { now, write: w, limits, media })).length
+      } catch (e) {
+        log({ level: 'warn', task: 'calendar', org: o.id, error: e.message })
+      }
+    }
+  }
+  return { alerts, discovered, drafted }
+}
+
+/**
+ * Every minute: read new comments and messages, act where a policy is automatic, approve calendar
+ * posts that pass the checks, and trip any breaker. Code first; the model only reads comments that
+ * code cannot place, and only for workspaces whose comment replies are automatic.
+ */
+export async function runAutomation(sql, { now = new Date(), call = (orgId, opts) => complete(sql, orgId, opts), ai = aiAvailable() } = {}) {
+  const orgs = await system(sql, (tx) => tx`select id from orgs where id in (select org_id from messages where intent is null)
+    or id in (select org_id from automation_policies where mode = 'auto')`)
+  const limits = Object.fromEntries(Object.entries(adapters).map(([k, a]) => [k, a.limit]))
+  const out = []
+  for (const o of orgs) {
+    try {
+      const m = await processMessages(sql, o.id, { now, deps: ai ? { call: (opts) => call(o.id, opts) } : {} })
+      const p = await autoPublish(sql, o.id, { now, limits })
+      const b = await checkBreakers(sql, o.id, { now, notify: (t) => notifyBreaker(sql, o.id, t) })
+      out.push({ org: o.id, ...m, ...p, tripped: b.length })
+    } catch (e) {
+      log({ level: 'error', task: 'automation', org: o.id, error: e.message })
+    }
+  }
+  return out
+}
+
+const ACTION_NAMES = { comment_reply: 'Automatic comment replies', calendar_publish: 'Automatic calendar publishing', dm_intent: 'Automatic private replies' }
+async function notifyBreaker(sql, orgId, t) {
+  const people = await system(sql, (tx) => tx`select u.email, o.name org from memberships m join users u on u.id = m.user_id
+    join orgs o on o.id = m.org_id where m.org_id = ${orgId} and m.role in ('owner', 'admin')`)
+  for (const p of people)
+    await sendMail(p.email, `${ACTION_NAMES[t.action]} stopped in ${p.org}`,
+      `Relay's safety switch moved ${ACTION_NAMES[t.action].toLowerCase()} back to review. ${t.reason}\n\nNothing more goes out automatically until an owner or admin turns it back on:\n${link('/settings?tab=automation')}`,
+    ).catch((e) => log({ level: 'warn', task: 'automation', error: 'mail failed: ' + e.message }))
 }
 
 export async function syncOrg(sql, orgId) {
@@ -388,6 +440,7 @@ export function startWorker(sql) {
     }),
     loop('retention', 3600_000, () => purgeExpired(sql)),
     loop('insights', 3600_000, () => runInsights(sql)),
+    loop('automation', 60_000, () => runAutomation(sql)),
     loop('cleanup', 3600_000, () =>
       system(sql, async (tx) => {
         await tx`delete from sessions where expires_at < now()`

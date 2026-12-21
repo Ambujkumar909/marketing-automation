@@ -39,11 +39,40 @@ export function imageSize(buf) {
   return null
 }
 
-// Claude scales an image so its long edge is at most 1568 px, then bills about width × height / 750.
-export function imageTokens(size, maxEdge = 1568) {
-  if (!size || !(size.width > 0) || !(size.height > 0)) return 1600
-  const scale = Math.min(1, maxEdge / Math.max(size.width, size.height))
-  return Math.ceil((Math.round(size.width * scale) * Math.round(size.height * scale)) / 750)
+// Claude bills one token per 28 x 28 pixel patch: ceil(w / 28) x ceil(h / 28). Haiku 5.5 and Sonnet 5.5 are
+// in the high-resolution tier (Claude 4.7 and later): an image is first scaled down, keeping its shape, to
+// the largest size whose long edge rounds to at most 2,576 px and that costs at most 4,784 tokens.
+// Source: Anthropic's vision docs, read 21 Dec 2026. Unknown sizes count as the maximum.
+export const HIGH_RES = { maxEdge: 2576, maxTokens: 4784 }
+const patches = (w, h) => Math.ceil(w / 28) * Math.ceil(h / 28)
+const roundTiesToEven = (v) => {
+  const f = Math.floor(v)
+  return v - f !== 0.5 ? Math.round(v) : f % 2 === 0 ? f : f + 1
+}
+
+/** The size the API scales an image to (Anthropic's reference resize: largest width that fits). */
+export function resizedSize(width, height, { maxEdge, maxTokens } = HIGH_RES) {
+  const fits = (w, h) => Math.ceil(w / 28) * 28 <= maxEdge && Math.ceil(h / 28) * 28 <= maxEdge && patches(w, h) <= maxTokens
+  if (fits(width, height)) return [width, height]
+  if (height > width) {
+    const [h, w] = resizedSize(height, width, { maxEdge, maxTokens })
+    return [w, h]
+  }
+  const ar = width / height
+  let lo = 1
+  let hi = width
+  while (lo + 1 < hi) {
+    const mid = Math.floor((lo + hi) / 2)
+    if (fits(mid, Math.max(roundTiesToEven(mid / ar), 1))) lo = mid
+    else hi = mid
+  }
+  return [lo, Math.max(roundTiesToEven(lo / ar), 1)]
+}
+
+export function imageTokens(size) {
+  if (!size || !(size.width > 0) || !(size.height > 0)) return HIGH_RES.maxTokens
+  const [w, h] = resizedSize(size.width, size.height)
+  return patches(w, h)
 }
 
 // Rough text token estimate (about 3.5 characters per token for English and Hinglish).

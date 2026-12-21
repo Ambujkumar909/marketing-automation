@@ -81,10 +81,10 @@ export async function search(tx, { q, filters = {}, k = 8, pool = 50 }, embedder
       vector =
         e.vec.length === 384
           ? await tx`select e.media_id id from media_embeddings e join media m on m.id = e.media_id join media_understanding u on u.media_id = m.id
-              where e.dims = 384 and e.model = ${e.model} ${where(tx, filters)}
+              where e.space = 'text' and e.dims = 384 and e.model = ${e.model} ${where(tx, filters)}
               order by (e.vec::halfvec(384)) <=> ${qv}::halfvec(384) limit ${pool}`
           : await tx`select e.media_id id from media_embeddings e join media m on m.id = e.media_id join media_understanding u on u.media_id = m.id
-              where e.dims = ${e.vec.length} and e.model = ${e.model} ${where(tx, filters)}
+              where e.space = 'text' and e.dims = ${e.vec.length} and e.model = ${e.model} ${where(tx, filters)}
               order by e.vec <=> ${qv}::halfvec limit ${pool}`
     }
   }

@@ -40,6 +40,7 @@ Where the original ask was changed, and why:
 | Separate vector database | pgvector in the existing Postgres covers far beyond this scale | Tens of millions of vectors |
 | Sales attribution | Owner's decision | Owner asks for it |
 | Speech-to-text on competitor reels | Audio is withheld | Never for competitors; for own reels, when hook lab needs it |
+| Haiku "hook rubric" in the hook lab | An opinion with no way to check it; the lab's code comparison has a backtest, a rubric would not | A labelled set showing the rubric predicts results |
 
 What stays local on the owner's server: one small multilingual text-embedding model (section 6) on CPU, because embeddings are needed for retrieval and categorising and running them locally costs no tokens. No GPU.
 
@@ -81,7 +82,7 @@ Filled by Haiku, closed lists wherever possible so answers are short and checkab
 | `language` | e.g. en, hi, hinglish |
 | `confidence` | 0–1 for the whole record |
 
-Token budget per post (estimated from the request, checked in CI): about 2,100 input tokens with a 768 px image (of which about 630 are the cached instructions), 3,100 with a full 1080 px image, 1,100 for a text-only post; at most 400 output tokens. Prompt caching covers the fixed instructions and the workspace taxonomy, which come first in every call. Competitor captions are untrusted data: the system prompt says so, and nothing in a record can trigger an action directly.
+Token budget per post (estimated from the request, checked in CI): about 2,100 input tokens with a 768 px image (of which about 630 are the cached instructions), 3,000 with a full 1080 × 1350 image, 4,500 with Instagram's largest 1440 × 1800 image when the resize service is not running, 1,100 for a text-only post; at most 400 output tokens. Image tokens follow Anthropic's high-resolution rule for Claude 4.7 and later: one token per 28 × 28 pixel patch, after scaling to a long edge of at most 2,576 px and at most 4,784 tokens. Prompt caching covers the fixed instructions and the workspace taxonomy, which come first in every call. Competitor captions are untrusted data: the system prompt says so, and nothing in a record can trigger an action directly.
 
 After the record is stored, the raw files are deleted at once (owner's decision); the 3- and 7-day expiry stays as the hard limit for anything not yet analysed.
 
@@ -105,7 +106,7 @@ Starter taxonomy per workspace (themes such as taste, health, protein, festival,
 | Task | Model | Escalation | Output cap |
 | --- | --- | --- | --- |
 | One-pass post analysis | Haiku 5.5, effort low | Sonnet 5.5 if the schema check fails twice or confidence < 0.5 | 400 tokens |
-| Comment intent (unusual comments only) | Haiku 5.5, effort low | none; unknown → no automatic reply | 60 tokens |
+| Comment intent (only comments code cannot place, only when replies are automatic) | Haiku 5.5, thinking off, about 500 tokens in | none; below 0.9 confidence → no automatic reply | 60 tokens |
 | RAG answers | Haiku 5.5 | Sonnet 5.5 when the user asks for strategy or Haiku's citations fail | 600 tokens |
 | Caption and counter-post drafts (on request only) | Haiku 5.5, write then independent review | review fails → one rewrite | 400 tokens |
 | Weekly brief | Sonnet 5.5 | none | 2,000 tokens |
@@ -126,13 +127,15 @@ Latency targets (p95): dashboard and lists under 150 ms (single indexed query); 
 
 | Action | Level | Guardrails |
 | --- | --- | --- |
-| Reply to simple comments (price, where to buy, availability) | L3 (owner's decision) | Approved templates and links only; one reply per person per day; complaints and anything unmatched never auto-replied; daily cap |
-| Publish posts from the content calendar | L3 (owner's decision) | Only calendar items whose caption passed the review checks: no health or nutrition claim outside approved facts, no competitor names, not a near-copy of a competitor caption, limits and link allow-list; daily cap; quiet hours |
-| DM buying-intent users | Built, switch off by default | Inside Meta's messaging window only; templates; one per person per day |
+| Reply to simple comments (price, where to buy, in stock, delivery, thanks) | L3 once the owner signs it (built in review mode; turning it on is one confirmed click) | Owner-written templates only, one per topic; comments under an hour old; one automatic reply per person per day; complaints, spam, health questions, negations and mixed asks never answered; daily cap; quiet hours |
+| Publish posts from the content calendar | L3 once the owner signs it | Only posts made by campaigns, AI or the calendar (a person's own post still needs a manager), in the next 48 hours, whose caption passes the review checks: no health or nutrition wording outside the approved facts, no competitor names or handles, under half matching any competitor caption word for word, links only to sites named in the brand's facts or call to action, platform length, no placeholders. A failing post is held with the reasons until someone edits it; daily cap; quiet hours judged at publish time |
+| Private reply to buying-intent commenters | Built, off by default | One message per comment from the owner's template (Instagram's private reply, within 7 days of the comment); records a lead; daily cap |
 | Counter-posts, festival posts | L2 | Drafts for approval |
 | Everything else | L0–L1 | |
 
-"Nothing publishes without an approved post" stays true: for L3 actions the approver is the signed policy, and each act's audit entry names the policy, the checks it passed and the model and prompt versions. `orgs.paused` stops every L2 and L3 action at once; each action also has its own switch. A circuit breaker drops an action back to L2 when its errors pass 10% in an hour, an automatic post draws 3 negative replies, or 3 automatic posts in a row get under half the account's usual engagement.
+"Nothing publishes without an approved post" stays true: for L3 actions the approver is the signed policy, and each act's audit entry names the policy, the checks it passed and the model and prompt versions. `orgs.paused` stops every L2 and L3 action at once; each action also has its own switch. A circuit breaker drops an action back to L2 when its errors pass 10% of at least 10 attempts in an hour, an automatic post draws 3 complaints, or 3 automatic posts in a row get under half the account's usual engagement after 3 days; it emails owners and admins, and only a new signature turns the action back on. Every automatic decision (done, held with its reason, waiting for quiet hours or the limit, failed) is listed on the Automation settings page.
+
+Comments are read by code first (word lists in English, Hindi and Hinglish, checked in this order: complaint, spam, health, one clear ask, praise). A send that fails is never retried, because it may have gone out. Existing keyword replies to direct messages stay as they were.
 
 ## 10. Evaluation and judgement
 
@@ -142,7 +145,7 @@ Each AI step has a labelled golden set in `test/evals/`, run in CI against recor
 | --- | --- | --- |
 | One-pass analysis | field accuracy on closed fields; invented claims | ≥ 0.9; zero invented claims |
 | Theme labels | macro F1 | ≥ 0.8 |
-| Comment intent | precision at the auto-reply threshold; recall reported | ≥ 0.97 |
+| Comment reader (code) | precision of automatic answers on 83 labelled comments, and on 36 more written after the word lists were frozen | tuned ≥ 0.97 (now 1.0, recall 0.95); holdout floor 0.9 (now 13 of 14 = 0.93, recall 0.72) |
 | Retrieval | recall@8 and MRR on labelled questions | recall@8 ≥ 0.85 |
 | RAG answers | citation validity; groundedness by Sonnet judge on a 10% sample | 100% valid ids; ≥ 0.9 grounded |
 | Move alerts (breakout rule) | precision and recall on 24 hand-labelled scenarios, including backfill and noisy-account traps | precision ≥ 0.9, recall ≥ 0.75 (now 1.0 and 0.83) |
@@ -160,20 +163,22 @@ The alert scenarios were labelled by the same person who wrote the rule, so they
   - Posting rate: the 4-week rate at least 1.5× the 12-week rate and at least 3 extra posts, only with 12 weeks of history, at most once per account per 4 weeks.
   - Each post or week alerts once; dismissed alerts stay dismissed. The explanation compares record fields with the account's habits (fields where 40% or more of its posts agree). A counter-post draft runs only when someone presses for one; it returns a caption to edit and schedules nothing.
 - Content gap map: per theme, own vs competitor share and engagement lift; gap = lift × (1 − own share). Code only.
-- Hook lab: a draft's first 125 characters scored against past hooks with the same `hook_type` and nearest embeddings (lift of the 20 nearest), plus a Haiku rubric only when asked. Shown as a prediction only after its eval passes (Spearman ≥ 0.3).
-- Festival calendar: a reviewed table of each year's Indian festival dates plus the brand's own events; drafts 7 days ahead at L2, and those approved enter the calendar that L3 publishing uses.
+- Hook lab, no tokens: a draft's first line (up to 125 characters) gets a hook type from its text (question, offer, number, plain) and is compared with how each type did, relative to each post's own account. Each analysed post's opening also gets its own local embedding, so the lab finds the 20 past openings nearest to the draft. Their median relative engagement is shown as a forecast only after a leave-one-out backtest on the workspace's own posts reaches a Spearman correlation of 0.3 over at least 30 posts; until then the neighbours are shown as examples only.
+- Festival calendar: 2027 dates for 25 occasions from the Government of India's holiday list for central government offices (DoP&T O.M. F. No. 12/2/2023-JCA, 16 July 2026), 13 on by default, each switchable per workspace, plus the brand's own dates with a note. Each day Relay drafts one post per occasion a set number of days ahead (7 by default), scheduled for a set hour (9:00 by default), with one Haiku caption (write, then review). Where it goes next: on a platform that needs an image (Instagram) a draft for a person to finish; a caption the review flagged, or a date that depends on the moon being sighted (the two Eids), waits for a person; anything else is submitted as a calendar post, which automatic calendar publishing may approve after its checks. Each year's dates are added from the next government list.
 - 3D category view (Intelligence page): each theme sits at a fixed point of a 32-point Fibonacci lattice on a sphere; the last 30 days of analysed posts (up to 400) swirl out from the centre and settle around their best theme, unsorted posts stay near the centre, dot size follows engagement against the account's usual. Drawn on a canvas with Relay's own code (no three.js, CSP unchanged), drag to turn, stops when the page is left, still when reduced motion is set, with a table of the same numbers under it. The same page lists competitor moves, the gap map, themes with approve, retire and restore, and the grounded question box.
 
 ## 12. Data model, APIs, costs
 
-Tables (all with `org_id` under forced row-level security): `media` (extended with file links, product type, capture level), `media_assets` (raw files with expiry), `media_understanding` (the one-pass record), `media_embeddings` (one 384-d vector per post), `categories`, `media_categories`, `jobs` (durable queue), `intel_alerts`. Modules: `src/modules/intel/` (fetch, capture, understand, retrieve, categories, alerts, gaps), `src/modules/automation.mjs`, `src/jobs.mjs`, and `ml/` for the embedding service.
+Tables (all with `org_id` under forced row-level security): `media` (extended with file links, product type, capture level), `media_assets` (raw files with expiry), `media_understanding` (the one-pass record), `media_embeddings` (a 384-d vector per post for its record and one for its opening), `categories`, `media_categories`, `jobs` (durable queue), `intel_alerts`, `automation_policies`, `reply_templates`, `automation_runs`, `org_festivals`, `brand_events`, `calendar_drafts`, and the shared `festivals` table. Modules: `src/modules/intel/` (fetch, capture, understand, retrieve, discover, alerts, gaps, hooks, calendar), `src/modules/automation/` (intent, checks, policy, run), `src/jobs.mjs`, and `ml/` for the embedding service.
 
 | Item | Moomba (~150 posts/month) | 100 brands (~18,000 posts/month) |
 | --- | --- | --- |
 | One-pass analysis (~2,100 in, 250 out, Haiku) | about $0.05 | about $5 |
-| Comment intent (unmatched only) | under $0.05 | about $3 |
+| Comment intent fallback (about $0.00006 per unclear comment) | about $0.01 | about $1 |
 | Weekly brief and category discovery (Sonnet) | about $0.35 | about $35 |
-| Counter-post drafts (Haiku, on request) | under $0.01 | about $1 |
+| Caption drafts: counter-posts on request, festival and brand-date drafts (Haiku, about $0.001 each) | about $0.01 | about $1 |
+| Grounded questions (Haiku, about $0.0005 each, 50 a month) | about $0.03 | about $3 |
+| Move alerts, gap map, hook lab, comment reader, publishing checks (code) | $0 | $0 |
 | Embedding model (CPU, owner's server) | no API cost | no API cost |
 
 Prices: Haiku 5.5 $0.10 / $0.50 and Sonnet 5.5 $2 / $10 per million input / output tokens (Anthropic API, November 2026).
@@ -185,8 +190,8 @@ Prices: Haiku 5.5 $0.10 / $0.50 and Sonnet 5.5 $2 / $10 per million input / outp
 | 1 | Schema with RLS, capture of file links, guarded fetch, job queue, retention, pgvector upgrade path | Built and tested |
 | 2 | One-pass analysis, deletion after analysis, computed fields, embedding service, hybrid retrieval, eval harness with golden sets and token budgets | Built and tested with a stand-in model; live model eval waits for an API key |
 | 3 | Move alerts, gap map, weekly categories, 3D view on the Intelligence page | Built and tested; category naming tested with a stand-in model |
-| 4 | Automation policies, comment replies, calendar publishing, DM switch, circuit breaker | Next |
-| 5 | Hook lab, festival calendar | |
+| 4 | Automation policies, comment replies, calendar publishing, private-reply switch, circuit breaker | Built and tested with stand-ins for Meta and Claude |
+| 5 | Hook lab, festival calendar | Built and tested with stand-ins for Claude; the hook forecast stays hidden until it passes on real posts |
 
 ## 14. Risks
 

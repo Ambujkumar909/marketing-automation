@@ -161,6 +161,12 @@ const ig = {
     const r = await ig.graph(c, `${msg.external_id}/replies`, { method: 'POST', json: { message: text } })
     if (!r.id) throw new ProviderError('Check the reply on Instagram.', { uncertain: true })
   },
+  // Instagram's private reply: one direct message to the person who left a comment, within 7 days of it.
+  async privateReply(c, msg, text) {
+    const token = await ig.messagingToken(c)
+    const r = await ig.graph(c, `${c.id}/messages`, { method: 'POST', token, json: { recipient: { comment_id: msg.external_id }, message: { text } } })
+    if (!r.message_id) throw new ProviderError('Check delivery on Instagram.', { uncertain: true })
+  },
 }
 
 // ---------- Facebook Page ----------

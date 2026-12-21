@@ -13,8 +13,22 @@ process.env.APP_SECRET ||= randomBytes(32).toString('base64')
 process.env.DATABASE_URL ||= 'postgres://unused@127.0.0.1:1/unused'
 const { buildParams } = await import('../src/modules/ai.mjs')
 const U = await import('../src/modules/intel/understand.mjs')
-const { scoreOnePass, scoreAlerts, THRESHOLDS } = await import('../src/modules/intel/evals.mjs')
+const { scoreOnePass, scoreAlerts, scoreIntent, THRESHOLDS } = await import('../src/modules/intel/evals.mjs')
+const { classify, AUTO_INTENTS } = await import('../src/modules/automation/intent.mjs')
 const { breakout } = await import('../src/modules/intel/alerts.mjs')
+
+// The comment reader is code, scored every run at no cost: tuned list and holdout list.
+{
+  const g = JSON.parse(readFileSync(new URL('../test/evals/intent.json', import.meta.url)))
+  const t = scoreIntent(g.cases, classify, AUTO_INTENTS)
+  const h = scoreIntent(g.holdout, classify, AUTO_INTENTS)
+  const r = (x) => ({ precision: +x.precision.toFixed(3), recall: +x.recall.toFixed(3), answered: x.answered, wrong: x.wrong })
+  console.log(JSON.stringify({ commentReader: { tuned: r(t), holdout: r(h) } }, null, 1))
+  if (t.precision < THRESHOLDS.intentPrecision || h.precision < THRESHOLDS.intentHoldoutPrecision || t.recall < THRESHOLDS.intentRecall) {
+    console.error('Comment reader below threshold')
+    process.exit(1)
+  }
+}
 
 // Move alerts are code, not a model: scored every run, at no cost.
 {
