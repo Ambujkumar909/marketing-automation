@@ -1,0 +1,4 @@
+# Installed with the CPU-only PyTorch index (see Dockerfile). Versions pinned.
+torch==2.16.0
+sentence-transformers==6.3.0
+pillow==13.0.0

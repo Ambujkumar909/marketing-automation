@@ -830,6 +830,7 @@ export async function settings(view, { q, signal, nav }) {
     can('content.view') && ['workspace', 'Workspace'],
     can('content.view') && ['brand', 'Brand voice'],
     ['account', 'Account and security'],
+    can('inbox.view') && ['automation', 'Automation'],
     can('analytics.view') && ['usage', 'AI usage'],
   ].filter(Boolean)
   const tab = tabsList.some(([t]) => t === q.get('tab')) ? q.get('tab') : tabsList[0][0]
@@ -863,6 +864,7 @@ export async function settings(view, { q, signal, nav }) {
   if (tab === 'workspace') await workspaceTab(view, signal, nav)
   else if (tab === 'brand') await brandTab(view, signal)
   else if (tab === 'account') await accountTab(view, signal, nav)
+  else if (tab === 'automation') await automationTab(view, signal, nav)
   else await usageTab(view, signal)
 }
 
@@ -1025,6 +1027,98 @@ async function workspaceTab(view, signal, nav) {
         }),
       ),
     )
+}
+
+// ---------- Automation ----------
+const AUTOMATIONS = {
+  comment_reply: ['Replies to simple comments', 'Answers price, where-to-buy, stock, delivery and thank-you comments with your templates. Complaints, health questions and anything unclear are left for a person.', 'comment'],
+  calendar_publish: ['Publishing from the calendar', 'Approves posts made by campaigns or the calendar once they pass the checks: no health or nutrition wording outside your approved facts, no competitor names, no copying, links only to your own sites. Posts a person wrote still need a manager.', null],
+  dm_intent: ['Private replies to buyers', 'Sends one private message, from your template, to someone who asks about price, buying, stock or delivery in a comment. Off until you turn it on.', 'dm'],
+}
+const INTENT_LABEL = { price: 'Price', where_to_buy: 'Where to buy', availability: 'In stock or sold near me', shipping: 'Delivery', thanks: 'Praise or thanks' }
+const MODE_LABEL = { off: 'Off', review: 'Review (a person decides)', auto: 'Automatic' }
+
+async function automationTab(view, signal, nav) {
+  const d = await get('/automation', { signal })
+  const edit = can('automation.manage')
+  const reload = () => nav('/settings?tab=automation&keep=1')
+  const hours = [['', 'None'], ...Array.from({ length: 24 }, (_, i) => [String(i), String(i).padStart(2, '0') + ':00'])]
+  const policyMod = (p) => {
+    const [title, text, kind] = AUTOMATIONS[p.action]
+    const mode = select({ name: 'mode', value: p.mode, disabled: !edit }, Object.entries(MODE_LABEL))
+    const cap = input({ name: 'dailyCap', type: 'number', min: 1, max: 500, value: p.daily_cap, disabled: !edit })
+    const qs = select({ name: 'quietStart', value: p.quiet_start == null ? '' : String(p.quiet_start), disabled: !edit }, hours)
+    const qe = select({ name: 'quietEnd', value: p.quiet_end == null ? '' : String(p.quiet_end), disabled: !edit }, hours)
+    const status = p.breaker_tripped_at
+      ? h('p', { class: 'st bad' }, icon('stop'), 'Stopped by the safety switch ', fmt.ago(p.breaker_tripped_at), ': ', p.breaker_reason || '', ' Save again to turn it back on.')
+      : p.mode === 'auto'
+        ? h('p', { class: 'small muted' }, `Approved by ${p.signed_by_name || 'an owner'} ${fmt.ago(p.signed_at)}.`)
+        : null
+    const form = onSubmit(
+      h('form', { class: 'stack' }, h('p', { class: 'small muted' }, text), status,
+        h('div', { class: 'grid2' }, field('Mode', mode), field('Daily limit', cap)),
+        h('div', { class: 'grid2' }, field('Quiet hours from', qs), field('Quiet hours until', qe, { hint: 'Your workspace time zone. Nothing goes out in this window.' })),
+        edit && btn('Save', { kind: 'primary', type: 'submit' })),
+      async (v) => {
+        const body = { mode: v.mode, dailyCap: Number(v.dailyCap), quietStart: v.quietStart === '' ? null : Number(v.quietStart), quietEnd: v.quietEnd === '' ? null : Number(v.quietEnd) }
+        if (v.mode === 'auto') {
+          const ok = await confirmBox({
+            title: `Turn on ${title.toLowerCase()}?`,
+            text: 'Relay will act on its own under these settings, up to the daily limit, and log every act in the audit log. The workspace pause stops it at once.',
+            ok: 'Turn on',
+            check: 'I approve these settings as the workspace\u2019s policy.',
+          })
+          if (!ok) return
+          body.confirm = true
+        }
+        await put('/automation/policies/' + p.action, body)
+        toast(v.mode === 'auto' ? `${title} is now automatic.` : 'Saved.')
+        reload()
+      },
+    )
+    const templates =
+      kind &&
+      h(
+        'div',
+        { class: 'stack' },
+        h('h3', { class: 'small strong' }, kind === 'comment' ? 'Reply templates' : 'Private message templates'),
+        h('p', { class: 'tiny faint' }, 'Only these words are ever sent. A topic without a template is never answered automatically. Where-to-buy and in-stock questions can look alike, so keep those two answers close.'),
+        d.intents
+          .filter((i) => kind === 'comment' || i !== 'thanks')
+          .map((intent) => {
+            const t = d.templates.find((x) => x.kind === kind && x.intent === intent)
+            const box = textarea({ rows: 2, maxlength: 1000, value: t?.body || '', disabled: !edit, 'aria-label': INTENT_LABEL[intent] })
+            return field(
+              INTENT_LABEL[intent],
+              h('div', { class: 'row top' }, box, edit && btn('Save', { sm: true, onclick: (e) => busy(e.currentTarget, async () => {
+                if (!box.value.trim()) {
+                  if (t) await api('DELETE', `/api/v1/automation/templates/${kind}/${intent}`)
+                } else await put(`/automation/templates/${kind}/${intent}`, { body: box.value })
+                toast('Template saved.')
+              }).catch(fail) })),
+            )
+          }),
+      )
+    return h('div', { class: 'sheet' }, mod(title, { meta: MODE_LABEL[p.mode], body: h('div', { class: 'stack' }, form, templates) }))
+  }
+  const OUT = { done: ['good', 'Done'], held: ['warn', 'Held'], skipped: ['info', 'Waiting'], error: ['bad', 'Failed'] }
+  view.append(
+    h('div', { class: 'sheet' }, mod('Last 24 hours', { body: h('p', null, `${d.today.replies} comment replies, ${d.today.dms} private replies and ${d.today.posts} posts approved automatically. ${d.today.held} held for a person.`) })),
+    ...d.policies.map(policyMod),
+    h('div', { class: 'sheet' }, mod('Recent automatic decisions', {
+      flush: true,
+      body: table(
+        [
+          { label: 'When', cell: (r) => h('span', { class: 'small' }, fmt.ago(r.created_at)) },
+          { label: 'What', cell: (r) => AUTOMATIONS[r.action][0] },
+          { label: 'Result', cell: (r) => h('span', { class: 'st ' + OUT[r.outcome][0] }, OUT[r.outcome][1]) },
+          { label: 'Detail', hide: true, cell: (r) => h('span', { class: 'small muted' }, r.reason) },
+        ],
+        d.runs,
+        { empty: empty('Nothing yet', 'Automatic replies, approvals and anything held for a person show here.') },
+      ),
+    })),
+  )
 }
 
 async function brandTab(view, signal) {

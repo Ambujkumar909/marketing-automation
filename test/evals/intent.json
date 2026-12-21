@@ -1,0 +1,483 @@
+{
+ "about": "Hand-labelled comments of the kind a makhana brand gets, in English, Hindi and Hinglish. gold is the true intent. The code reader is scored on the comments it would answer automatically (precision) and on how many answerable comments it catches (recall). Labels were written by the same person who wrote the word lists, so they guard against regressions; real precision comes from the replies the owner flags. The holdout list was written after the word lists were frozen and scored once, unchanged, so it shows how the reader does on comments it was not tuned on.",
+ "cases": [
+  {
+   "text": "Price?",
+   "gold": "price"
+  },
+  {
+   "text": "price pls",
+   "gold": "price"
+  },
+  {
+   "text": "What's the price of the peri peri one?",
+   "gold": "price"
+  },
+  {
+   "text": "How much for the 100g pack?",
+   "gold": "price"
+  },
+  {
+   "text": "kitne ka hai bhai",
+   "gold": "price"
+  },
+  {
+   "text": "Rate kya hai?",
+   "gold": "price"
+  },
+  {
+   "text": "MRP?",
+   "gold": "price"
+  },
+  {
+   "text": "कीमत क्या है?",
+   "gold": "price"
+  },
+  {
+   "text": "इसका दाम कितना है",
+   "gold": "price"
+  },
+  {
+   "text": "cost of combo pack?",
+   "gold": "price"
+  },
+  {
+   "text": "Where can I buy this?",
+   "gold": "where_to_buy"
+  },
+  {
+   "text": "Where can I get this in Pune?",
+   "gold": "where_to_buy"
+  },
+  {
+   "text": "How to order?",
+   "gold": "where_to_buy"
+  },
+  {
+   "text": "Available on Amazon?",
+   "gold": "where_to_buy"
+  },
+  {
+   "text": "blinkit pe milega?",
+   "gold": "where_to_buy"
+  },
+  {
+   "text": "kaha milega ye?",
+   "gold": "where_to_buy"
+  },
+  {
+   "text": "website link pls",
+   "gold": "where_to_buy"
+  },
+  {
+   "text": "कहाँ मिलेगा?",
+   "gold": "where_to_buy"
+  },
+  {
+   "text": "order kaise karu",
+   "gold": "where_to_buy"
+  },
+  {
+   "text": "Is it available in Bangalore?",
+   "gold": "availability"
+  },
+  {
+   "text": "Back in stock?",
+   "gold": "availability"
+  },
+  {
+   "text": "Is the cheese flavour available?",
+   "gold": "availability"
+  },
+  {
+   "text": "jaipur me milega?",
+   "gold": "availability"
+  },
+  {
+   "text": "stock kab aayega",
+   "gold": "availability"
+  },
+  {
+   "text": "Do you deliver to Lucknow?",
+   "gold": "shipping"
+  },
+  {
+   "text": "Delivery charges?",
+   "gold": "shipping"
+  },
+  {
+   "text": "COD available?",
+   "gold": "shipping"
+  },
+  {
+   "text": "How many days for delivery to Kerala?",
+   "gold": "shipping"
+  },
+  {
+   "text": "delivery kitne din me hoti hai",
+   "gold": "shipping"
+  },
+  {
+   "text": "डिलीवरी कितने दिन में?",
+   "gold": "shipping"
+  },
+  {
+   "text": "Love this!",
+   "gold": "thanks"
+  },
+  {
+   "text": "So tasty 😋",
+   "gold": "thanks"
+  },
+  {
+   "text": "😍😍😍",
+   "gold": "thanks"
+  },
+  {
+   "text": "Best snack ever",
+   "gold": "thanks"
+  },
+  {
+   "text": "my kids love the cheese one",
+   "gold": "thanks"
+  },
+  {
+   "text": "bahut badhiya",
+   "gold": "thanks"
+  },
+  {
+   "text": "zabardast taste",
+   "gold": "thanks"
+  },
+  {
+   "text": "बहुत स्वादिष्ट",
+   "gold": "thanks"
+  },
+  {
+   "text": "Thank you for the quick delivery!",
+   "gold": "thanks"
+  },
+  {
+   "text": "🔥🔥",
+   "gold": "thanks"
+  },
+  {
+   "text": "Amazing crunch, my new favourite",
+   "gold": "thanks"
+  },
+  {
+   "text": "Worst product, want a refund",
+   "gold": "complaint"
+  },
+  {
+   "text": "My order never arrived",
+   "gold": "complaint"
+  },
+  {
+   "text": "Still waiting for my order, no reply on email",
+   "gold": "complaint"
+  },
+  {
+   "text": "Packet was damaged and makhana was soggy",
+   "gold": "complaint"
+  },
+  {
+   "text": "found an insect in the pack",
+   "gold": "complaint"
+  },
+  {
+   "text": "bakwas taste, paisa barbaad",
+   "gold": "complaint"
+  },
+  {
+   "text": "abhi tak order nahi aaya",
+   "gold": "complaint"
+  },
+  {
+   "text": "घटिया क्वालिटी",
+   "gold": "complaint"
+  },
+  {
+   "text": "too expensive for 80g",
+   "gold": "complaint"
+  },
+  {
+   "text": "price is too high now, not buying again",
+   "gold": "complaint"
+  },
+  {
+   "text": "your website is down, can't order",
+   "gold": "complaint"
+  },
+  {
+   "text": "I got the wrong flavour",
+   "gold": "complaint"
+  },
+  {
+   "text": "stale makhana this time 😞",
+   "gold": "complaint"
+  },
+  {
+   "text": "not tasty at all",
+   "gold": "complaint"
+  },
+  {
+   "text": "Follow me for daily recipes",
+   "gold": "spam"
+  },
+  {
+   "text": "DM for collab and promotion",
+   "gold": "spam"
+  },
+  {
+   "text": "Earn money from home, link in my bio",
+   "gold": "spam"
+  },
+  {
+   "text": "check my page www.example.xyz",
+   "gold": "spam"
+  },
+  {
+   "text": "Is it safe for diabetics?",
+   "gold": "question"
+  },
+  {
+   "text": "Can I give this to my 2 year old?",
+   "gold": "question"
+  },
+  {
+   "text": "Is it gluten free?",
+   "gold": "question"
+  },
+  {
+   "text": "How many calories in one pack?",
+   "gold": "question"
+  },
+  {
+   "text": "What oil do you use?",
+   "gold": "question"
+  },
+  {
+   "text": "Price and where to buy?",
+   "gold": "question"
+  },
+  {
+   "text": "Is this roasted or fried?",
+   "gold": "question"
+  },
+  {
+   "text": "sugar free hai kya?",
+   "gold": "question"
+  },
+  {
+   "text": "Do you have a store in Delhi and what's the price?",
+   "gold": "question"
+  },
+  {
+   "text": "Who is the girl in the video?",
+   "gold": "question"
+  },
+  {
+   "text": "Are you hiring?",
+   "gold": "question"
+  },
+  {
+   "text": "ingredients kya hai",
+   "gold": "question"
+  },
+  {
+   "text": "@riya_k look at this",
+   "gold": "other"
+  },
+  {
+   "text": "Happy Diwali!",
+   "gold": "other"
+  },
+  {
+   "text": "first",
+   "gold": "other"
+  },
+  {
+   "text": "bought it from amazon last week",
+   "gold": "other"
+  },
+  {
+   "text": "makhana is underrated",
+   "gold": "other"
+  },
+  {
+   "text": "Not bad",
+   "gold": "other"
+  },
+  {
+   "text": "can't wait to try",
+   "gold": "other"
+  },
+  {
+   "text": "who else is snacking at 2am",
+   "gold": "other"
+  },
+  {
+   "text": "my mom makes these at home",
+   "gold": "other"
+  },
+  {
+   "text": "rate this 10/10",
+   "gold": "thanks"
+  },
+  {
+   "text": "stock up time!",
+   "gold": "other"
+  },
+  {
+   "text": "no doubt the best makhana",
+   "gold": "thanks"
+  }
+ ],
+ "holdout": [
+  {
+   "text": "how much is the 250g jar",
+   "gold": "price"
+  },
+  {
+   "text": "bhai price batao",
+   "gold": "price"
+  },
+  {
+   "text": "pack ka rate?",
+   "gold": "price"
+  },
+  {
+   "text": "₹ kitne ka hai?",
+   "gold": "price"
+  },
+  {
+   "text": "where do i get the pudina flavour",
+   "gold": "where_to_buy"
+  },
+  {
+   "text": "swiggy instamart pe hai?",
+   "gold": "where_to_buy"
+  },
+  {
+   "text": "dmart me milta hai?",
+   "gold": "where_to_buy"
+  },
+  {
+   "text": "link?",
+   "gold": "where_to_buy"
+  },
+  {
+   "text": "is it in stock now?",
+   "gold": "availability"
+  },
+  {
+   "text": "mumbai me available hai?",
+   "gold": "availability"
+  },
+  {
+   "text": "do you ship internationally? I'm in Dubai",
+   "gold": "shipping"
+  },
+  {
+   "text": "free delivery above how much?",
+   "gold": "shipping"
+  },
+  {
+   "text": "cash on delivery hai?",
+   "gold": "shipping"
+  },
+  {
+   "text": "love the packaging 💛",
+   "gold": "thanks"
+  },
+  {
+   "text": "ye wala mast hai",
+   "gold": "thanks"
+  },
+  {
+   "text": "ekdum lajawab 👌",
+   "gold": "thanks"
+  },
+  {
+   "text": "great job team",
+   "gold": "thanks"
+  },
+  {
+   "text": "so good with chai",
+   "gold": "thanks"
+  },
+  {
+   "text": "ordered twice, never got it. no response on whatsapp",
+   "gold": "complaint"
+  },
+  {
+   "text": "half the packet was empty",
+   "gold": "complaint"
+  },
+  {
+   "text": "tasted burnt",
+   "gold": "complaint"
+  },
+  {
+   "text": "customer care number?",
+   "gold": "complaint"
+  },
+  {
+   "text": "मेरा ऑर्डर अभी तक नहीं आया",
+   "gold": "complaint"
+  },
+  {
+   "text": "Can pregnant women eat this?",
+   "gold": "question"
+  },
+  {
+   "text": "is it good for weight loss?",
+   "gold": "question"
+  },
+  {
+   "text": "protein kitna hai ek pack me?",
+   "gold": "question"
+  },
+  {
+   "text": "which flavour is the spiciest?",
+   "gold": "question"
+  },
+  {
+   "text": "Are these made in India?",
+   "gold": "question"
+  },
+  {
+   "text": "do you do bulk orders for weddings?",
+   "gold": "question"
+  },
+  {
+   "text": "how long does it stay crunchy after opening?",
+   "gold": "question"
+  },
+  {
+   "text": "tag someone who needs this",
+   "gold": "other"
+  },
+  {
+   "text": "Diwali gift idea 🎁",
+   "gold": "other"
+  },
+  {
+   "text": "same packaging as last year",
+   "gold": "other"
+  },
+  {
+   "text": "my dog stole one 😂",
+   "gold": "other"
+  },
+  {
+   "text": "free followers at my page",
+   "gold": "spam"
+  },
+  {
+   "text": "collab? check dm",
+   "gold": "spam"
+  }
+ ]
+}

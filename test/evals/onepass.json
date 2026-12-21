@@ -1,0 +1,141 @@
+{
+ "about": "Labelled one-pass analysis set (caption-only). Gold labels written by hand. Recorded model outputs are added under recorded/ by scripts/eval.mjs --live --record.",
+ "cases": [
+  {
+   "caption": "This Diwali, gift something healthy 🪔 Our makhana hamper has 4 flavours. Order now, link in bio!",
+   "gold": {
+    "offer": "none",
+    "cta": "link-in-bio",
+    "festival": true,
+    "themes": [
+     "gifting",
+     "festival"
+    ]
+   }
+  },
+  {
+   "caption": "DIWALI SALE IS LIVE 🎉 Flat 20% off on every pack till Sunday. Shop now.",
+   "gold": {
+    "offer": "discount",
+    "cta": "buy",
+    "festival": true,
+    "themes": [
+     "offer",
+     "festival"
+    ]
+   }
+  },
+  {
+   "caption": "Did you know? One pack has 7g of protein. Perfect after the gym 💪",
+   "gold": {
+    "offer": "none",
+    "hook_type": "question",
+    "festival": false,
+    "themes": [
+     "protein",
+     "health"
+    ]
+   }
+  },
+  {
+   "caption": "5-minute makhana chaat 🥗 Onion, tomato, lemon, done. Save this for later!",
+   "gold": {
+    "offer": "none",
+    "cta": "save",
+    "hook_type": "number",
+    "festival": false,
+    "themes": [
+     "recipe"
+    ]
+   }
+  },
+  {
+   "caption": "GIVEAWAY 🎁 Tag 3 friends who love snacks to win a month of makhana!",
+   "gold": {
+    "offer": "giveaway",
+    "cta": "comment",
+    "festival": false,
+    "themes": [
+     "offer"
+    ]
+   }
+  },
+  {
+   "caption": "New flavour alert 🧀 Cheese & herbs is here. Try it first on our website.",
+   "gold": {
+    "offer": "launch",
+    "cta": "buy",
+    "festival": false,
+    "themes": [
+     "offer",
+     "taste"
+    ]
+   }
+  },
+  {
+   "caption": "Where does makhana come from? A day at the lotus farms in Bihar 🌸",
+   "gold": {
+    "offer": "none",
+    "hook_type": "question",
+    "festival": false,
+    "themes": [
+     "behind-the-scenes"
+    ]
+   }
+  },
+  {
+   "caption": "4 pm and the cravings hit 😩 Reach for the crunch, not the samosa.",
+   "gold": {
+    "offer": "none",
+    "festival": false,
+    "themes": [
+     "taste"
+    ]
+   }
+  },
+  {
+   "caption": "Rakhi gifts sorted! Hamper of makhana + chocolates for your sibling. Combo price inside 🎀",
+   "gold": {
+    "offer": "bundle",
+    "festival": true,
+    "themes": [
+     "gifting",
+     "festival"
+    ]
+   }
+  },
+  {
+   "caption": "Free shipping on orders above ₹499 this weekend only 🚚",
+   "gold": {
+    "offer": "free-shipping",
+    "festival": false,
+    "themes": [
+     "offer"
+    ]
+   }
+  },
+  {
+   "caption": "Corporate gifting? DM us for bulk orders of custom gift boxes.",
+   "gold": {
+    "offer": "none",
+    "cta": "dm",
+    "festival": false,
+    "themes": [
+     "gifting"
+    ]
+   }
+  },
+  {
+   "caption": "Kya makhana fattening hai? Myth vs fact on calories and fibre 👇",
+   "gold": {
+    "offer": "none",
+    "hook_type": "question",
+    "festival": false,
+    "themes": [
+     "education",
+     "health"
+    ]
+   }
+  }
+ ]
+}

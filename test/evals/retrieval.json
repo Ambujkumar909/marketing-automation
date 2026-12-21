@@ -1,0 +1,792 @@
+{
+ "about": "Labelled retrieval set: compact one-pass records (as stored) and questions with the records a correct search must return. Labels written by hand for Relay's eval suite.",
+ "records": [
+  {
+   "key": "diwali_box",
+   "kind": "competitor",
+   "daysAgo": 1,
+   "fields": {
+    "hook": "This Diwali gift something healthy",
+    "themes": [
+     {
+      "slug": "gifting",
+      "confidence": 0.9
+     },
+     {
+      "slug": "festival",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "makhana gift box"
+    ],
+    "offer": "none",
+    "festival_or_event": "Diwali",
+    "format_detail": "product-close-up",
+    "on_screen_text": "Diwali hamper",
+    "offer_text": "",
+    "cta": "none",
+    "summary": "Diwali gift box of roasted makhana in four flavours for family and corporate gifting",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "diwali_offer",
+   "kind": "competitor",
+   "daysAgo": 2,
+   "fields": {
+    "hook": "Diwali sale is live",
+    "themes": [
+     {
+      "slug": "offer",
+      "confidence": 0.9
+     },
+     {
+      "slug": "festival",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "makhana"
+    ],
+    "offer": "discount",
+    "offer_text": "20% off",
+    "festival_or_event": "Diwali",
+    "format_detail": "static",
+    "cta": "buy",
+    "on_screen_text": "",
+    "summary": "Diwali sale with 20 percent off on all makhana packs till Sunday",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "holi_colours",
+   "kind": "competitor",
+   "daysAgo": 3,
+   "fields": {
+    "hook": "Holi without snacks?",
+    "themes": [
+     {
+      "slug": "festival",
+      "confidence": 0.9
+     },
+     {
+      "slug": "taste",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "peri peri makhana"
+    ],
+    "offer": "none",
+    "festival_or_event": "Holi",
+    "format_detail": "reel",
+    "offer_text": "",
+    "cta": "none",
+    "on_screen_text": "",
+    "summary": "Holi celebration reel with friends sharing peri peri makhana",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "protein_gym",
+   "kind": "competitor",
+   "daysAgo": 4,
+   "fields": {
+    "hook": "7g protein per pack",
+    "themes": [
+     {
+      "slug": "protein",
+      "confidence": 0.9
+     },
+     {
+      "slug": "health",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "protein makhana"
+    ],
+    "offer": "none",
+    "format_detail": "reel",
+    "on_screen_text": "7g protein",
+    "offer_text": "",
+    "cta": "none",
+    "festival_or_event": "",
+    "summary": "Gym-goer eats high protein makhana after a workout, 7g protein per pack",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "protein_compare",
+   "kind": "competitor",
+   "daysAgo": 5,
+   "fields": {
+    "hook": "Makhana vs chips",
+    "themes": [
+     {
+      "slug": "education",
+      "confidence": 0.9
+     },
+     {
+      "slug": "protein",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "makhana"
+    ],
+    "offer": "none",
+    "format_detail": "carousel",
+    "offer_text": "",
+    "cta": "none",
+    "on_screen_text": "",
+    "festival_or_event": "",
+    "summary": "Comparison of protein in makhana versus chips and popcorn",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "recipe_chaat",
+   "kind": "competitor",
+   "daysAgo": 6,
+   "fields": {
+    "hook": "5 minute chaat",
+    "themes": [
+     {
+      "slug": "recipe",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "classic makhana"
+    ],
+    "offer": "none",
+    "format_detail": "recipe",
+    "offer_text": "",
+    "cta": "none",
+    "on_screen_text": "",
+    "festival_or_event": "",
+    "summary": "Recipe: makhana chaat with onion, tomato and lemon in five minutes",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "recipe_trailmix",
+   "kind": "competitor",
+   "daysAgo": 7,
+   "fields": {
+    "hook": "Make your own trail mix",
+    "themes": [
+     {
+      "slug": "recipe",
+      "confidence": 0.9
+     },
+     {
+      "slug": "health",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "makhana"
+    ],
+    "offer": "none",
+    "format_detail": "recipe",
+    "offer_text": "",
+    "cta": "none",
+    "on_screen_text": "",
+    "festival_or_event": "",
+    "summary": "Recipe for a makhana trail mix with almonds and cranberries",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "bts_farm",
+   "kind": "competitor",
+   "daysAgo": 8,
+   "fields": {
+    "hook": "Where makhana comes from",
+    "themes": [
+     {
+      "slug": "behind-the-scenes",
+      "confidence": 0.9
+     }
+    ],
+    "products": [],
+    "offer": "none",
+    "format_detail": "reel",
+    "offer_text": "",
+    "cta": "none",
+    "on_screen_text": "",
+    "festival_or_event": "",
+    "summary": "Behind the scenes at the lotus seed farm in Bihar where makhana is harvested",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "bts_factory",
+   "kind": "competitor",
+   "daysAgo": 9,
+   "fields": {
+    "hook": "How we roast",
+    "themes": [
+     {
+      "slug": "behind-the-scenes",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "makhana"
+    ],
+    "offer": "none",
+    "format_detail": "reel",
+    "offer_text": "",
+    "cta": "none",
+    "on_screen_text": "",
+    "festival_or_event": "",
+    "summary": "Factory tour showing roasting and packing of makhana",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "collab_creator",
+   "kind": "competitor",
+   "daysAgo": 10,
+   "fields": {
+    "hook": "Rating every flavour",
+    "themes": [
+     {
+      "slug": "collab",
+      "confidence": 0.9
+     },
+     {
+      "slug": "taste",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "peri peri makhana",
+     "cheese makhana"
+    ],
+    "offer": "none",
+    "format_detail": "ugc",
+    "offer_text": "",
+    "cta": "none",
+    "on_screen_text": "",
+    "festival_or_event": "",
+    "summary": "Food creator collab tasting all flavours and rating them",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "giveaway",
+   "kind": "competitor",
+   "daysAgo": 11,
+   "fields": {
+    "hook": "Giveaway time",
+    "themes": [
+     {
+      "slug": "offer",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "makhana"
+    ],
+    "offer": "giveaway",
+    "format_detail": "static",
+    "cta": "comment",
+    "offer_text": "",
+    "on_screen_text": "",
+    "festival_or_event": "",
+    "summary": "Giveaway: tag three friends to win a month of makhana",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "launch_cheese",
+   "kind": "competitor",
+   "daysAgo": 12,
+   "fields": {
+    "hook": "New flavour alert",
+    "themes": [
+     {
+      "slug": "offer",
+      "confidence": 0.9
+     },
+     {
+      "slug": "taste",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "cheese herbs makhana"
+    ],
+    "offer": "launch",
+    "format_detail": "product-close-up",
+    "offer_text": "",
+    "cta": "buy",
+    "on_screen_text": "",
+    "festival_or_event": "",
+    "summary": "Launch of new cheese and herbs makhana flavour",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "meme_office",
+   "kind": "competitor",
+   "daysAgo": 13,
+   "fields": {
+    "hook": "4 pm cravings",
+    "themes": [
+     {
+      "slug": "taste",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "makhana"
+    ],
+    "offer": "none",
+    "format_detail": "meme",
+    "offer_text": "",
+    "cta": "none",
+    "on_screen_text": "",
+    "festival_or_event": "",
+    "summary": "Meme about office snack cravings at 4 pm with makhana as the fix",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "rakhi_hamper",
+   "kind": "competitor",
+   "daysAgo": 14,
+   "fields": {
+    "hook": "Rakhi gifts sorted",
+    "themes": [
+     {
+      "slug": "gifting",
+      "confidence": 0.9
+     },
+     {
+      "slug": "festival",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "rakhi hamper"
+    ],
+    "offer": "bundle",
+    "festival_or_event": "Raksha Bandhan",
+    "format_detail": "product-close-up",
+    "offer_text": "",
+    "cta": "buy",
+    "on_screen_text": "",
+    "summary": "Raksha Bandhan hamper for siblings with makhana and chocolates",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "navratri_fast",
+   "kind": "competitor",
+   "daysAgo": 15,
+   "fields": {
+    "hook": "Fasting this Navratri?",
+    "themes": [
+     {
+      "slug": "festival",
+      "confidence": 0.9
+     },
+     {
+      "slug": "health",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "makhana"
+    ],
+    "offer": "none",
+    "festival_or_event": "Navratri",
+    "format_detail": "static",
+    "offer_text": "",
+    "cta": "none",
+    "on_screen_text": "",
+    "summary": "Navratri fasting snack: makhana is vrat friendly",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "kids_tiffin",
+   "kind": "competitor",
+   "daysAgo": 16,
+   "fields": {
+    "hook": "Tiffin idea for kids",
+    "themes": [
+     {
+      "slug": "health",
+      "confidence": 0.9
+     },
+     {
+      "slug": "recipe",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "makhana"
+    ],
+    "offer": "none",
+    "format_detail": "carousel",
+    "offer_text": "",
+    "cta": "none",
+    "on_screen_text": "",
+    "festival_or_event": "",
+    "summary": "Healthy kids tiffin idea with makhana instead of fried snacks",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "cricket_match",
+   "kind": "competitor",
+   "daysAgo": 17,
+   "fields": {
+    "hook": "Match night sorted",
+    "themes": [
+     {
+      "slug": "taste",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "peri peri makhana"
+    ],
+    "offer": "none",
+    "festival_or_event": "cricket match",
+    "format_detail": "reel",
+    "offer_text": "",
+    "cta": "none",
+    "on_screen_text": "",
+    "summary": "Cricket match night snack bowl with friends watching India play",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "free_ship",
+   "kind": "competitor",
+   "daysAgo": 18,
+   "fields": {
+    "hook": "Free shipping weekend",
+    "themes": [
+     {
+      "slug": "offer",
+      "confidence": 0.9
+     }
+    ],
+    "products": [],
+    "offer": "free-shipping",
+    "format_detail": "static",
+    "offer_text": "",
+    "cta": "buy",
+    "on_screen_text": "",
+    "festival_or_event": "",
+    "summary": "Free shipping on orders above 499 this weekend",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "own_peri",
+   "kind": "channel",
+   "daysAgo": 19,
+   "fields": {
+    "hook": "Crunch you can hear",
+    "themes": [
+     {
+      "slug": "taste",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "peri peri makhana"
+    ],
+    "offer": "none",
+    "format_detail": "product-close-up",
+    "offer_text": "",
+    "cta": "none",
+    "on_screen_text": "",
+    "festival_or_event": "",
+    "summary": "Moomba peri peri makhana close-up with crunchy texture",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "own_diwali",
+   "kind": "channel",
+   "daysAgo": 20,
+   "fields": {
+    "hook": "Gift crunch this Diwali",
+    "themes": [
+     {
+      "slug": "gifting",
+      "confidence": 0.9
+     },
+     {
+      "slug": "festival",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "gifting combo"
+    ],
+    "offer": "bundle",
+    "festival_or_event": "Diwali",
+    "format_detail": "carousel",
+    "offer_text": "",
+    "cta": "buy",
+    "on_screen_text": "",
+    "summary": "Moomba Diwali gifting combo of six packs",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "own_myth",
+   "kind": "channel",
+   "daysAgo": 21,
+   "fields": {
+    "hook": "Is makhana fattening?",
+    "themes": [
+     {
+      "slug": "education",
+      "confidence": 0.9
+     },
+     {
+      "slug": "health",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "makhana"
+    ],
+    "offer": "none",
+    "format_detail": "carousel",
+    "offer_text": "",
+    "cta": "none",
+    "on_screen_text": "",
+    "festival_or_event": "",
+    "summary": "Myth busting: is makhana fattening? Facts about calories and fibre",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "christmas",
+   "kind": "competitor",
+   "daysAgo": 22,
+   "fields": {
+    "hook": "Party platter ideas",
+    "themes": [
+     {
+      "slug": "festival",
+      "confidence": 0.9
+     },
+     {
+      "slug": "recipe",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "makhana"
+    ],
+    "offer": "none",
+    "festival_or_event": "Christmas",
+    "format_detail": "reel",
+    "offer_text": "",
+    "cta": "none",
+    "on_screen_text": "",
+    "summary": "Christmas party platter with makhana and dips",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "eid_sweet",
+   "kind": "competitor",
+   "daysAgo": 23,
+   "fields": {
+    "hook": "Eid kheer with a twist",
+    "themes": [
+     {
+      "slug": "festival",
+      "confidence": 0.9
+     },
+     {
+      "slug": "recipe",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "makhana"
+    ],
+    "offer": "none",
+    "festival_or_event": "Eid",
+    "format_detail": "recipe",
+    "offer_text": "",
+    "cta": "none",
+    "on_screen_text": "",
+    "summary": "Eid special sweet makhana kheer recipe",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  },
+  {
+   "key": "bulk_corporate",
+   "kind": "competitor",
+   "daysAgo": 24,
+   "fields": {
+    "hook": "Gifting your team?",
+    "themes": [
+     {
+      "slug": "gifting",
+      "confidence": 0.9
+     }
+    ],
+    "products": [
+     "gift boxes"
+    ],
+    "offer": "none",
+    "format_detail": "static",
+    "cta": "dm",
+    "offer_text": "",
+    "on_screen_text": "",
+    "festival_or_event": "",
+    "summary": "Corporate bulk orders of makhana gift boxes for employees",
+    "hook_type": "none",
+    "confidence": 0.9
+   }
+  }
+ ],
+ "questions": [
+  {
+   "q": "Diwali gifting ideas from rivals",
+   "relevant": [
+    "diwali_box",
+    "bulk_corporate",
+    "rakhi_hamper"
+   ],
+   "filters": {
+    "kind": "competitor"
+   }
+  },
+  {
+   "q": "What festival discounts are competitors running?",
+   "relevant": [
+    "diwali_offer"
+   ]
+  },
+  {
+   "q": "protein posts",
+   "relevant": [
+    "protein_gym",
+    "protein_compare"
+   ]
+  },
+  {
+   "q": "makhana recipes",
+   "relevant": [
+    "recipe_chaat",
+    "recipe_trailmix",
+    "eid_sweet",
+    "christmas",
+    "kids_tiffin"
+   ]
+  },
+  {
+   "q": "behind the scenes farm or factory",
+   "relevant": [
+    "bts_farm",
+    "bts_factory"
+   ]
+  },
+  {
+   "q": "creator collaborations",
+   "relevant": [
+    "collab_creator"
+   ]
+  },
+  {
+   "q": "giveaway contests",
+   "relevant": [
+    "giveaway"
+   ]
+  },
+  {
+   "q": "new flavour launch",
+   "relevant": [
+    "launch_cheese"
+   ]
+  },
+  {
+   "q": "Navratri vrat fasting snacks",
+   "relevant": [
+    "navratri_fast"
+   ]
+  },
+  {
+   "q": "free shipping offer",
+   "relevant": [
+    "free_ship"
+   ]
+  },
+  {
+   "q": "cricket match night",
+   "relevant": [
+    "cricket_match"
+   ]
+  },
+  {
+   "q": "corporate bulk gifting for employees",
+   "relevant": [
+    "bulk_corporate"
+   ]
+  },
+  {
+   "q": "Holi",
+   "relevant": [
+    "holi_colours"
+   ]
+  },
+  {
+   "q": "kids tiffin",
+   "relevant": [
+    "kids_tiffin"
+   ]
+  },
+  {
+   "q": "our own posts about Diwali",
+   "relevant": [
+    "own_diwali"
+   ],
+   "filters": {
+    "kind": "channel"
+   }
+  }
+ ]
+}

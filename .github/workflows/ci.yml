@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:17-alpine
+        image: pgvector/pgvector:0.8.1-pg17@sha256:3e8b3adfd27b5707128f60956f62a793c3c9326ea8cfaf0eab7adccb5d700b21
         env:
           POSTGRES_PASSWORD: test
         ports: ["55432:5432"]
@@ -43,5 +43,12 @@ jobs:
       - name: Check browser modules parse
         run: for f in web/*.js; do node --check "$f"; done
       - run: npm test
+      # Model evals: scores recorded outputs when present (no API calls, no cost).
+      - run: npm run eval
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: ML service tests (stand-in model, no download)
+        run: pip install pillow==13.0.0 && cd ml && python -m unittest -v
       - name: Check shell scripts
         run: sh -n deploy/backup/backup.sh && sh -n deploy/initdb/01-relay.sh

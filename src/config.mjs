@@ -37,6 +37,14 @@ export const config = {
     fast: env.AI_MODEL_FAST || 'claude-haiku-5-5',
     smart: env.AI_MODEL_SMART || 'claude-sonnet-5-5',
   },
+  // Text embeddings for competitor intelligence: set ML_URL to the ml/ service and they are on;
+  // without it, search uses full text alone. EMBEDDER=hash gives meaningless stand-in vectors (tests).
+  // Post analysis set-up: "lean" (default) or "full". See MODES in src/modules/intel/understand.mjs.
+  intel: { analysis: env.INTEL_ANALYSIS === 'full' ? 'full' : 'lean' },
+  ml: {
+    backend: ['sidecar', 'hash', 'off'].includes(env.EMBEDDER) ? env.EMBEDDER : env.ML_URL ? 'sidecar' : 'off',
+    url: env.ML_URL || null,
+  },
   workers: env.WORKERS !== 'off',
   photoDir: env.PHOTO_DIR || null,
   tunnel: env.IMAGE_TUNNEL !== 'off',

@@ -10,6 +10,22 @@ import { captureLead, sendReply } from './modules/inbox.mjs'
 import { audit } from './modules/audit.mjs'
 import { runBrief } from './modules/ai.mjs'
 import { aiAvailable } from './modules/ai.mjs'
+import { enqueue, drain } from './jobs.mjs'
+import { processCapture, purgeExpired } from './modules/intel/capture.mjs'
+import { processUnderstand, modeOf } from './modules/intel/understand.mjs'
+import { embedderFrom } from './modules/intel/embed.mjs'
+import { scanAlerts } from './modules/intel/alerts.mjs'
+import { discoverCategories } from './modules/intel/discover.mjs'
+import { processMessages, autoPublish, checkBreakers } from './modules/automation/run.mjs'
+import { runCalendar } from './modules/intel/calendar.mjs'
+import { planAndWrite, settleOutcomes } from './modules/intel/learn.mjs'
+import { DAYPARTS } from './modules/intel/playbook.mjs'
+import { backfill } from './modules/intel/backfill.mjs'
+import { writeCaption } from './modules/ai.mjs'
+import { complete } from './modules/ai.mjs'
+import { config } from './config.mjs'
+
+const hasFiles = (p) => Boolean(p.mediaUrl || p.thumbnailUrl || p.children?.some?.((c) => c?.mediaUrl || c?.thumbnailUrl))
 
 const log = (o) => console.log(JSON.stringify({ t: new Date().toISOString(), worker: true, ...o }))
 const SYNC_EVERY = '30 minutes'
@@ -39,13 +55,22 @@ export async function recordProfile(tx, orgId, kind, accountId, platform, profil
       shares: p.shares ?? null,
       views: p.views ?? null,
       observed_at: new Date(),
+      media_url: p.mediaUrl || null,
+      thumbnail_url: p.thumbnailUrl || null,
+      product_type: p.productType || null,
+      children: tx.json(Array.isArray(p.children) ? p.children : []),
     }
+    // File links are signed and expire, so each sync refreshes them.
     const [m] = await tx`insert into media ${tx(row)}
       on conflict (org_id, platform, account_id, external_id) do update set caption = excluded.caption, permalink = excluded.permalink,
         likes = coalesce(excluded.likes, media.likes), comments = coalesce(excluded.comments, media.comments),
         shares = coalesce(excluded.shares, media.shares), views = coalesce(excluded.views, media.views),
-        post_id = coalesce(media.post_id, excluded.post_id), observed_at = excluded.observed_at
-      returning id, likes, comments, shares, saves, reach, views`
+        post_id = coalesce(media.post_id, excluded.post_id), observed_at = excluded.observed_at,
+        media_url = excluded.media_url, thumbnail_url = excluded.thumbnail_url, product_type = coalesce(excluded.product_type, media.product_type),
+        children = excluded.children
+      returning id, likes, comments, shares, saves, reach, views, capture_level`
+    if (m.capture_level === 'none' && hasFiles(p)) await enqueue(tx, orgId, 'capture', m.id)
+    else if (m.capture_level === 'none' && String(p.caption || '').trim()) await enqueue(tx, orgId, 'understand', m.id)
     const [last] = await tx`select likes, comments, shares, saves, reach, views from media_metrics where media_id = ${m.id} order by observed_at desc limit 1`
     const same = last && ['likes', 'comments', 'shares', 'saves', 'reach', 'views'].every((k) => last[k] === m[k])
     if (!same) await tx`insert into media_metrics ${tx({ media_id: m.id, org_id: orgId, likes: m.likes, comments: m.comments, shares: m.shares, saves: m.saves, reach: m.reach, views: m.views })}`
@@ -103,7 +128,7 @@ async function syncInbox(sql, orgId, ch, a, creds, paused) {
     : []
   for (const m of recentMedia) {
     try {
-      incoming.push(...(await a.comments(creds, m.external_id)).map((c) => ({ ...c, kind: 'comment' })))
+      incoming.push(...(await a.comments(creds, m.external_id)).map((c) => ({ ...c, kind: 'comment', mediaExternalId: m.external_id })))
     } catch {}
   }
   await tenant(sql, orgId, async (tx) => {
@@ -118,6 +143,7 @@ async function syncInbox(sql, orgId, ch, a, creds, paused) {
         sender_name: String(x.senderName).slice(0, 120),
         body: String(x.body).slice(0, 5000),
         received_at: x.receivedAt,
+        media_external_id: x.mediaExternalId ? String(x.mediaExternalId) : null,
       })} on conflict (org_id, kind, external_id) do nothing returning *`
       if (!m) continue
       await captureLead(tx, orgId, m)
@@ -155,11 +181,108 @@ async function syncCompetitors(sql, orgId) {
         await recordProfile(tx, orgId, 'competitor', k.id, k.platform, p)
         await tx`update competitors set followers = ${p.followers ?? null}, display_name = ${p.name || null}, last_synced_at = now(), last_error = null where id = ${k.id}`
       })
+      // First sync only: look back up to 90 days, within the workspace's cap. Each page is its own call.
+      if (!k.backfilled_at && a.pagedCompetitors) {
+        const [o] = await tenant(sql, orgId, (tx) => tx`select backfill_cap from orgs where id = ${orgId}`)
+        let older = 0
+        if (o.backfill_cap > 0)
+          older = await backfill({
+            first: p,
+            cap: o.backfill_cap,
+            fetchPage: (after) => a.profile(creds, k.handle, { after }),
+            record: (posts) => tenant(sql, orgId, (tx) => recordProfile(tx, orgId, 'competitor', k.id, k.platform, { ...p, followers: null, posts })),
+          })
+        await tenant(sql, orgId, (tx) => tx`update competitors set backfilled_at = now(), backfill_posts = ${older + p.posts.length} where id = ${k.id}`)
+        await audit(sql, { orgId, action: 'competitor.backfilled', targetType: 'competitor', targetId: k.id, meta: { posts: older + p.posts.length, cap: o.backfill_cap } })
+      }
     } catch (e) {
       const message = e instanceof ProviderError ? e.message : 'Sync failed unexpectedly.'
       await tenant(sql, orgId, (tx) => tx`update competitors set last_error = ${message}, last_synced_at = now() where id = ${k.id}`)
     }
   }
+}
+
+/**
+ * Hourly: competitor move alerts for every workspace that tracks competitors (code only). Weekly, when
+ * AI is configured: category discovery for a few workspaces at a time (one model call at most each).
+ */
+export async function runInsights(sql, { now = new Date(), call = (orgId, opts) => complete(sql, orgId, opts), ai = aiAvailable(), write } = {}) {
+  const orgs = await system(sql, (tx) => tx`select distinct org_id id from competitors`)
+  let alerts = 0
+  for (const o of orgs) alerts += (await scanAlerts(sql, o.id, { now })).length
+  let discovered = 0
+  if (ai) {
+    const due = await system(sql, (tx) => tx`update orgs set categories_checked_at = ${now}
+      where id in (select id from orgs where not paused and (categories_checked_at is null or categories_checked_at < ${new Date(now - 7 * 86400_000)})
+        order by categories_checked_at nulls first limit 3 for update skip locked) returning id`)
+    for (const o of due) {
+      try {
+        const r = await discoverCategories(sql, o.id, { call: (opts) => call(o.id, opts) }, { now })
+        if (r.called) discovered++
+      } catch (e) {
+        log({ level: 'warn', task: 'discover', org: o.id, error: e.message })
+      }
+    }
+  }
+  // Festival and brand-date drafts, a week ahead (one caption each).
+  let drafted = 0
+  if (ai) {
+    const limits = Object.fromEntries(Object.entries(adapters).map(([k, a]) => [k, a.limit]))
+    const media = new Set(Object.entries(adapters).filter(([, a]) => a.needsMedia).map(([k]) => k))
+    const orgs = await system(sql, (tx) => tx`select id from orgs where calendar_enabled and not paused and id in (select org_id from channels where status = 'active')`)
+    for (const o of orgs) {
+      try {
+        const caption = write ? (tx, opts) => write(o.id, tx, opts) : (tx, opts) => writeCaption(sql, o.id, tx, opts)
+        // Each draft is planned from the playbook; a festival keeps its own theme and day.
+        const w = (tx, opts) => {
+          const dow = new Date(opts.day + 'T12:00:00Z').getUTCDay()
+          const kind = dow === 0 || dow === 6 ? 'weekend' : 'weekday'
+          return planAndWrite(tx, { ...opts, write: caption, fixed: opts.kind === 'festival' ? { theme: 'festival' } : {}, allowedSlots: DAYPARTS.map(([p]) => `${kind}-${p}`) })
+        }
+        drafted += (await runCalendar(sql, o.id, { now, write: w, limits, media })).length
+      } catch (e) {
+        log({ level: 'warn', task: 'calendar', org: o.id, error: e.message })
+      }
+    }
+  }
+  // Close the loop: settled results of planned posts.
+  let settled = 0
+  const planned = await system(sql, (tx) => tx`select distinct org_id id from post_plans where outcome is null`)
+  for (const o of planned) settled += await settleOutcomes(sql, o.id, { now })
+  return { alerts, discovered, drafted, settled }
+}
+
+/**
+ * Every minute: read new comments and messages, act where a policy is automatic, approve calendar
+ * posts that pass the checks, and trip any breaker. Code first; the model only reads comments that
+ * code cannot place, and only for workspaces whose comment replies are automatic.
+ */
+export async function runAutomation(sql, { now = new Date(), call = (orgId, opts) => complete(sql, orgId, opts), ai = aiAvailable() } = {}) {
+  const orgs = await system(sql, (tx) => tx`select id from orgs where id in (select org_id from messages where intent is null)
+    or id in (select org_id from automation_policies where mode = 'auto')`)
+  const limits = Object.fromEntries(Object.entries(adapters).map(([k, a]) => [k, a.limit]))
+  const out = []
+  for (const o of orgs) {
+    try {
+      const m = await processMessages(sql, o.id, { now, deps: ai ? { call: (opts) => call(o.id, opts) } : {} })
+      const p = await autoPublish(sql, o.id, { now, limits })
+      const b = await checkBreakers(sql, o.id, { now, notify: (t) => notifyBreaker(sql, o.id, t) })
+      out.push({ org: o.id, ...m, ...p, tripped: b.length })
+    } catch (e) {
+      log({ level: 'error', task: 'automation', org: o.id, error: e.message })
+    }
+  }
+  return out
+}
+
+const ACTION_NAMES = { comment_reply: 'Automatic comment replies', calendar_publish: 'Automatic calendar publishing', dm_intent: 'Automatic private replies' }
+async function notifyBreaker(sql, orgId, t) {
+  const people = await system(sql, (tx) => tx`select u.email, o.name org from memberships m join users u on u.id = m.user_id
+    join orgs o on o.id = m.org_id where m.org_id = ${orgId} and m.role in ('owner', 'admin')`)
+  for (const p of people)
+    await sendMail(p.email, `${ACTION_NAMES[t.action]} stopped in ${p.org}`,
+      `Relay's safety switch moved ${ACTION_NAMES[t.action].toLowerCase()} back to review. ${t.reason}\n\nNothing more goes out automatically until an owner or admin turns it back on:\n${link('/settings?tab=automation')}`,
+    ).catch((e) => log({ level: 'warn', task: 'automation', error: 'mail failed: ' + e.message }))
 }
 
 export async function syncOrg(sql, orgId) {
@@ -332,6 +455,19 @@ export function startWorker(sql) {
       }
     }),
     loop('tokens', 3600_000, () => checkTokens(sql)),
+    // Competitor intelligence: capture files, then one-pass analysis (which deletes the files after).
+    loop('intel', 10_000, () => {
+      const embedder = embedderFrom(config.ml)
+      const handlers = { capture: (s, j) => processCapture(s, j) }
+      // Analysis waits in the queue until an API key is configured, instead of failing.
+      if (aiAvailable())
+        handlers.understand = (s, j) =>
+          processUnderstand(s, j, { call: (opts) => complete(s, j.org_id, opts), embedder, resize: embedder.resize, mode: modeOf(config.intel.analysis) })
+      return drain(sql, handlers)
+    }),
+    loop('retention', 3600_000, () => purgeExpired(sql)),
+    loop('insights', 3600_000, () => runInsights(sql)),
+    loop('automation', 60_000, () => runAutomation(sql)),
     loop('cleanup', 3600_000, () =>
       system(sql, async (tx) => {
         await tx`delete from sessions where expires_at < now()`

@@ -1,0 +1,44 @@
+{
+  "about": "Hand-labelled breakout scenarios. Peers are the account's earlier posts, built from a curve (hours since posting, interactions) times a per-post scale; firstSeenH is the age at which Relay first saw them (400 = found by a later backfill). breakout is the true answer a marketer would give with full information, so cases Relay cannot know count against recall.",
+  "curves": {
+    "steady": [[3, 15], [6, 30], [24, 70], [72, 95], [168, 100]],
+    "small": [[3, 2], [6, 4], [24, 8], [72, 11], [168, 12]],
+    "tiny": [[24, 2], [72, 3], [168, 3]],
+    "zero": [[24, 0], [168, 0]],
+    "big": [[3, 1500], [6, 3000], [24, 7000], [72, 9500], [168, 10000]]
+  },
+  "scales": {
+    "usual": [0.7, 0.8, 0.9, 0.95, 1, 1, 1.05, 1.1, 1.2, 1.3],
+    "tight": [0.95, 0.97, 1, 1, 1.02, 1.03, 1.05, 0.98],
+    "noisy": [0.3, 0.5, 0.8, 1, 1, 1.2, 1.6, 2, 2.5, 3],
+    "viral": [0.7, 0.8, 0.9, 0.95, 1, 1, 1.05, 1.1, 1.2, 1.3, 20],
+    "few": [0.9, 1, 1.1]
+  },
+  "cases": [
+    { "name": "reel at 6x a day in", "breakout": true, "target": { "snaps": [[3, 60], [9, 250], [24, 420]], "untilH": 24 }, "peers": { "curve": "steady", "scales": "usual", "firstSeenH": 3 } },
+    { "name": "3x after three days", "breakout": true, "target": { "snaps": [[5, 60], [24, 220], [72, 290]], "untilH": 72 }, "peers": { "curve": "steady", "scales": "usual", "firstSeenH": 3 } },
+    { "name": "settled at 4x, peers found by backfill", "breakout": true, "target": { "snaps": [[4, 80], [24, 300], [96, 390], [180, 400]], "untilH": 216 }, "peers": { "curve": "steady", "scales": "usual", "firstSeenH": 400 } },
+    { "name": "small account 5x", "breakout": true, "target": { "snaps": [[6, 15], [24, 45]], "untilH": 24 }, "peers": { "curve": "small", "scales": "usual", "firstSeenH": 3 } },
+    { "name": "4x with one viral post in the history", "breakout": true, "target": { "snaps": [[6, 90], [24, 300]], "untilH": 30 }, "peers": { "curve": "steady", "scales": "viral", "firstSeenH": 3 } },
+    { "name": "2.3x on a very consistent account", "breakout": true, "target": { "snaps": [[24, 160]], "untilH": 24 }, "peers": { "curve": "steady", "scales": "tight", "firstSeenH": 3 } },
+    { "name": "3.7x six hours in", "breakout": true, "target": { "snaps": [[2, 40], [6, 110]], "untilH": 6 }, "peers": { "curve": "steady", "scales": "usual", "firstSeenH": 3 } },
+    { "name": "2x at two days, between snapshots", "breakout": true, "target": { "snaps": [[24, 120], [48, 170]], "untilH": 48 }, "peers": { "curve": "steady", "scales": "usual", "firstSeenH": 3 } },
+    { "name": "big account 2.5x", "breakout": true, "target": { "snaps": [[6, 8000], [24, 17500]], "untilH": 24 }, "peers": { "curve": "big", "scales": "usual", "firstSeenH": 3 } },
+    { "name": "exactly 2x with usual spread", "breakout": true, "target": { "snaps": [[24, 140]], "untilH": 24 }, "peers": { "curve": "steady", "scales": "usual", "firstSeenH": 3 } },
+    { "name": "young 2x but history only from backfill", "breakout": true, "target": { "snaps": [[24, 150]], "untilH": 24 }, "peers": { "curve": "steady", "scales": "usual", "firstSeenH": 400 } },
+    { "name": "5x with only three earlier posts", "breakout": true, "target": { "snaps": [[24, 350]], "untilH": 24 }, "peers": { "curve": "steady", "scales": "few", "firstSeenH": 3 } },
+
+    { "name": "ordinary post", "breakout": false, "target": { "snaps": [[24, 75]], "untilH": 24 }, "peers": { "curve": "steady", "scales": "usual", "firstSeenH": 3 } },
+    { "name": "1.8x, good but not a breakout", "breakout": false, "target": { "snaps": [[24, 126]], "untilH": 24 }, "peers": { "curve": "steady", "scales": "usual", "firstSeenH": 3 } },
+    { "name": "tiny numbers, 6x of 2", "breakout": false, "target": { "snaps": [[24, 12]], "untilH": 24 }, "peers": { "curve": "tiny", "scales": "usual", "firstSeenH": 3 } },
+    { "name": "2.1x on a noisy account", "breakout": false, "target": { "snaps": [[24, 165]], "untilH": 24 }, "peers": { "curve": "steady", "scales": "noisy", "firstSeenH": 3 } },
+    { "name": "one hour old", "breakout": false, "target": { "snaps": [[1, 30]], "untilH": 1 }, "peers": { "curve": "steady", "scales": "usual", "firstSeenH": 3 } },
+    { "name": "account that never gets engagement", "breakout": false, "target": { "snaps": [[24, 25]], "untilH": 24 }, "peers": { "curve": "zero", "scales": "usual", "firstSeenH": 3 } },
+    { "name": "settled ordinary, backfilled peers", "breakout": false, "target": { "snaps": [[24, 80], [180, 120]], "untilH": 200 }, "peers": { "curve": "steady", "scales": "usual", "firstSeenH": 400 } },
+    { "name": "settled 1.5x", "breakout": false, "target": { "snaps": [[24, 100], [180, 150]], "untilH": 200 }, "peers": { "curve": "steady", "scales": "usual", "firstSeenH": 3 } },
+    { "name": "big account ordinary", "breakout": false, "target": { "snaps": [[24, 7600]], "untilH": 24 }, "peers": { "curve": "big", "scales": "usual", "firstSeenH": 3 } },
+    { "name": "slow start then normal", "breakout": false, "target": { "snaps": [[6, 10], [72, 100]], "untilH": 72 }, "peers": { "curve": "steady", "scales": "usual", "firstSeenH": 3 } },
+    { "name": "small account 1.5x", "breakout": false, "target": { "snaps": [[24, 12]], "untilH": 24 }, "peers": { "curve": "small", "scales": "usual", "firstSeenH": 3 } },
+    { "name": "below the usual", "breakout": false, "target": { "snaps": [[24, 20]], "untilH": 24 }, "peers": { "curve": "steady", "scales": "usual", "firstSeenH": 3 } }
+  ]
+}

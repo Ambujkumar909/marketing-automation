@@ -81,6 +81,57 @@ test('sync records posts, insights, followers, DMs as leads, and a competitor vi
   assert.equal(k.last_error, null)
 })
 
+test('a new competitor gets a one-time look back of up to 90 days, within the cap; later syncs fetch only new posts', async () => {
+  const orgId = (await owner.get('/api/v1/org')).data.id
+  const page = (handle, from, next) => ({
+    business_discovery: {
+      username: handle, name: handle, followers_count: 500,
+      media: {
+        data: Array.from({ length: 25 }, (_, i) => ({ ...media[1], id: `${handle}-${from + i}`, timestamp: new Date(Date.now() - (from + i) * DAY - 3600_000).toISOString() })),
+        ...(next ? { paging: { cursors: { after: next }, next: 'https://graph.facebook.com/next' } } : {}),
+      },
+    },
+  })
+  const pager = (handle) => (u) => {
+    const after = decodeURIComponent(u.search).match(/media\.after\((\w+)\)/)?.[1]
+    const from = { undefined: 0, c1: 25, c2: 50, c3: 75, c4: 100 }[after]
+    return [200, page(handle, from, from < 100 ? 'c' + (from / 25 + 1) : null)]
+  }
+  graph.on('GET', /business_discovery\.username\(deep\.snacks\)/, pager('deep.snacks')).on('GET', /business_discovery\.username\(capped\.snacks\)/, pager('capped.snacks'))
+  const est = (await owner.get('/api/v1/intel/learning')).data
+  assert.equal(est.backfillCap, 100)
+  assert.ok(est.perCompetitor.usd > 0 && est.perCompetitor.usd < 0.1, JSON.stringify(est))
+  assert.equal((await owner.post('/api/v1/competitors', { platform: 'instagram', handle: 'deep.snacks' })).status, 201)
+  await env.superDb`update competitors set last_synced_at = now() where handle <> 'deep.snacks'`
+  graph.calls.length = 0
+  await syncOrg(env.sql, orgId)
+  const deep = graph.calls.filter((c) => c.path.includes('deep.snacks'))
+  assert.equal(deep.length, 4, 'first page and three older pages, stopping at 90 days')
+  const [k] = await env.superDb`select id, backfilled_at, backfill_posts from competitors where handle = 'deep.snacks'`
+  assert.ok(k.backfilled_at)
+  assert.equal(k.backfill_posts, 90, 'posts of the last 90 days only')
+  const [{ n, oldest }] = await env.superDb`select count(*)::int n, extract(epoch from max(now() - published_at))::float / 86400 oldest from media where account_id = ${k.id}`
+  assert.equal(n, 90)
+  assert.ok(oldest < 90, String(oldest))
+  assert.ok((await env.superDb`select 1 from audit_log where action = 'competitor.backfilled' and target_id = ${String(k.id)}`).length === 1)
+  // Later syncs: the newest page only.
+  await env.superDb`update competitors set last_synced_at = null where id = ${k.id}`
+  graph.calls.length = 0
+  await syncOrg(env.sql, orgId)
+  assert.equal(graph.calls.filter((c) => c.path.includes('deep.snacks')).length, 1)
+  // The cap: 30 posts per competitor means the first page and 5 more.
+  const put = await owner.put('/api/v1/intel/learning', { halfLife: 14, days: 120, trendDays: 14, backfillCap: 30 })
+  assert.equal(put.status, 200)
+  assert.equal((await owner.post('/api/v1/competitors', { platform: 'instagram', handle: 'capped.snacks' })).status, 201)
+  await syncOrg(env.sql, orgId)
+  const [c] = await env.superDb`select backfill_posts from competitors where handle = 'capped.snacks'`
+  assert.equal(c.backfill_posts, 30)
+  // Off: 0 means no look back.
+  assert.equal((await owner.put('/api/v1/intel/learning', { halfLife: 14, days: 120, trendDays: 14, backfillCap: 0 })).status, 200)
+  assert.equal((await owner.put('/api/v1/intel/learning', { halfLife: 30, days: 20, trendDays: 14, backfillCap: 0 })).status, 400, 'window shorter than half-life')
+  assert.equal((await owner.put('/api/v1/intel/learning', { halfLife: 14, days: 120, trendDays: 14, backfillCap: 301 })).status, 400)
+})
+
 test('publishing runs container → status → publish → permalink against Graph', async () => {
   healthyGraph()
   let containerBody
