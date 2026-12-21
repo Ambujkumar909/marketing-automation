@@ -1,0 +1,113 @@
+{
+ "generatedAt": "2026-12-21T17:08:42.330Z",
+ "cases": 160,
+ "scale": {
+  "moomba": {
+   "postsPerMonth": 113,
+   "hit": 0.3076923076923077
+  },
+  "brands100PerWorkspacePrefix": {
+   "postsPerMonth": 18051,
+   "hit": 0.44953686996270903
+  },
+  "brands100SharedPrefix": {
+   "postsPerMonth": 18051,
+   "hit": 0.8792253097558042
+  },
+  "assumptions": "Moomba: 4 competitors x 6 posts/week + 6 own posts/week. 100 brands: 6 competitors each, same rates, syncs spread over the 6-hour cycle. Posting weighted to 09:00-22:00 IST."
+ },
+ "sharing": [
+  {
+   "pool": 100,
+   "trackedLinks": 600,
+   "uniqueAccounts": 94,
+   "competitorCallsSaved": 0.843
+  },
+  {
+   "pool": 300,
+   "trackedLinks": 600,
+   "uniqueAccounts": 167,
+   "competitorCallsSaved": 0.722
+  },
+  {
+   "pool": 1000,
+   "trackedLinks": 600,
+   "uniqueAccounts": 242,
+   "competitorCallsSaved": 0.597
+  }
+ ],
+ "offline": [
+  {
+   "name": "current-full (no image service)",
+   "per": {
+    "prefix": 1009,
+    "image": 2006.0625,
+    "text": 27.26875,
+    "output": 186.38125
+   },
+   "costMoomba": 0.00038694567307692306,
+   "cost100": 0.00037048673929387704,
+   "costMoombaBatch": 0.00019347283653846153
+  },
+  {
+   "name": "current-768",
+   "per": {
+    "prefix": 1009,
+    "image": 665,
+    "text": 27.26875,
+    "output": 186.38125
+   },
+   "costMoomba": 0.0002528394230769231,
+   "cost100": 0.00023638048929387707,
+   "costMoombaBatch": 0.00012641971153846154
+  },
+  {
+   "name": "lean-768",
+   "per": {
+    "prefix": 854,
+    "image": 665,
+    "text": 32.61875,
+    "output": 142.96875
+   },
+   "costMoomba": 0.0002177777884615385,
+   "cost100": 0.00020384723400096235,
+   "costMoombaBatch": 0.00010888889423076924
+  },
+  {
+   "name": "lean-504",
+   "per": {
+    "prefix": 854,
+    "image": 290.25,
+    "text": 32.61875,
+    "output": 142.96875
+   },
+   "costMoomba": 0.00018030278846153846,
+   "cost100": 0.00016637223400096235,
+   "costMoombaBatch": 0.00009015139423076923
+  },
+  {
+   "name": "lean-392",
+   "per": {
+    "prefix": 854,
+    "image": 180.25,
+    "text": 32.61875,
+    "output": 142.96875
+   },
+   "costMoomba": 0.00016930278846153846,
+   "cost100": 0.00015537223400096235,
+   "costMoombaBatch": 0.00008465139423076923
+  },
+  {
+   "name": "lean-text",
+   "per": {
+    "prefix": 854,
+    "image": 0,
+    "text": 37.85,
+    "output": 142.96875
+   },
+   "costMoomba": 0.00015180091346153848,
+   "cost100": 0.00013787035900096237,
+   "costMoombaBatch": 0.00007590045673076924
+  }
+ ]
+}
