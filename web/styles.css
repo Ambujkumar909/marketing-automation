@@ -445,6 +445,7 @@ table,
   min-width: 0;
 }
 .field > span:first-child,
+.field > label:first-child,
 .label {
   font-size: var(--fs-sm);
   font-weight: 600;
@@ -2306,89 +2307,265 @@ dialog.dlg .row.end {
 .auth {
   min-height: 100dvh;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(380px, 520px);
+  place-items: center;
+  padding: 24px;
+  /* sky: each cloud is a cluster of soft puffs, so no edge is ever hard */
+  background:
+    radial-gradient(150px 46px at 7% 33%, var(--cloud-1), var(--cloud-2) 45%, transparent),
+    radial-gradient(90px 56px at 11% 30%, var(--cloud-1), var(--cloud-2) 40%, transparent),
+    radial-gradient(240px 34px at 9% 36%, var(--cloud-2), transparent),
+    radial-gradient(130px 40px at 93% 22%, var(--cloud-1), var(--cloud-2) 45%, transparent),
+    radial-gradient(70px 46px at 90% 19%, var(--cloud-1), transparent),
+    radial-gradient(220px 30px at 95% 25%, var(--cloud-2), transparent),
+    radial-gradient(120px 70px at 96% 68%, var(--cloud-2), transparent),
+    radial-gradient(260px 40px at 91% 72%, var(--cloud-2), transparent),
+    radial-gradient(180px 60px at 24% 95%, var(--cloud-1), var(--cloud-2) 50%, transparent),
+    radial-gradient(110px 72px at 30% 92%, var(--cloud-1), transparent),
+    radial-gradient(380px 58px at 36% 97%, var(--cloud-1), transparent),
+    radial-gradient(200px 56px at 72% 96%, var(--cloud-2), transparent),
+    radial-gradient(160px 30px at 62% 3%, var(--cloud-2), transparent),
+    linear-gradient(180deg, var(--sky-1), var(--sky-2) 55%, var(--sky-3));
 }
-.auth-art {
-  background: var(--ink);
-  color: var(--sheet);
-  padding: 40px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  position: relative;
+.auth-card {
+  width: min(1136px, 100%);
+  min-height: min(680px, 100dvh - 64px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  border: 8px solid var(--frame);
+  outline: 1px solid var(--frame-line);
+  outline-offset: -1px;
+  border-radius: var(--r-xl);
+  background: var(--sheet) padding-box;
+  box-shadow: var(--e4);
   overflow: hidden;
 }
+.auth-art {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 28px 32px 24px;
+  text-align: center;
+  background:
+    radial-gradient(circle, var(--art-dot) 1px, transparent 1.5px) 0 0 / 16px 16px,
+    var(--sheet-2);
+  border-right: 1px solid var(--rule);
+}
 .auth-art .brand {
-  border: 0;
-  padding: 0;
+  align-self: flex-start;
   height: auto;
-  color: var(--sheet);
+  padding: 0;
+  border: 0;
 }
-.plan-sheet {
-  display: grid;
-  grid-template-columns: 64px repeat(7, 1fr);
-  gap: 1px;
-  background: color-mix(in oklab, var(--sheet), transparent 84%);
-  border: 1px solid color-mix(in oklab, var(--sheet), transparent 84%);
-  max-width: 620px;
-  width: 100%;
-  font-size: var(--fs-xs);
-}
-.plan-sheet > div {
-  background: var(--ink);
-  min-height: 34px;
-  padding: 6px;
-  color: color-mix(in oklab, var(--sheet), transparent 45%);
+.art-title {
+  margin-top: auto;
+  padding-top: 12px;
+  font-size: var(--fs-display);
   font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+}
+.art-title span {
+  display: block;
+}
+.art-title em {
+  font-style: normal;
+  color: var(--accent-text);
+}
+.art-sub {
+  max-width: 44ch;
+  color: var(--ink-2);
+}
+.art-foot {
+  margin-top: auto;
+  max-width: 52ch;
+  font-size: var(--fs-xs);
+  color: var(--ink-2);
+}
+
+/* the flow: node geometry and wire coordinates share one 408 x 384 grid */
+.aflow {
   position: relative;
+  display: grid;
+  grid-template-columns: 188px 32px 188px;
+  grid-template-rows: repeat(4, 72px);
+  row-gap: 32px;
+  margin: 12px 0 8px;
+  text-align: left;
 }
-.plan-sheet .b {
+.wires {
   position: absolute;
-  top: 9px;
-  height: 16px;
-  border-radius: 3px;
-  background: var(--accent);
+  inset: 0;
+  width: 408px;
+  height: 384px;
+  fill: none;
+  stroke: var(--art-wire);
+  stroke-width: 1.5;
 }
-.plan-sheet .b.p {
-  background: color-mix(in oklab, var(--sheet), transparent 10%);
+.wires circle {
+  fill: var(--art-wire);
+  stroke: none;
 }
-.plan-sheet .b.h {
-  background: repeating-linear-gradient(135deg, transparent 0 4px, rgba(242, 166, 0, 0.6) 4px 6px);
-  border: 1px solid #f2a600;
+.wires .junction {
+  fill: var(--raised);
+  stroke: var(--art-wire);
 }
-.auth-art h1 {
-  font-size: 2rem;
-  max-width: 18ch;
-  letter-spacing: -0.03em;
-  color: var(--sheet);
+.fnode {
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--r);
+  background: var(--raised);
+  box-shadow: var(--e2);
 }
-.auth-art p {
-  color: color-mix(in oklab, var(--sheet), transparent 35%);
-  max-width: 46ch;
-  margin-top: 10px;
+.n-draft,
+.n-approval,
+.n-sched {
+  grid-column: 1 / 4;
+  justify-self: center;
+  width: 188px;
+}
+.n-draft {
+  grid-row: 1;
+}
+.n-approval {
+  grid-row: 2;
+  border: 1px dashed var(--warn-mark);
+}
+.n-sched {
+  grid-row: 3;
+}
+.n-bench {
+  grid-area: 4 / 1;
+}
+.n-lead {
+  grid-area: 4 / 3;
+}
+.fh {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ft,
+.ff span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fw {
+  display: inline-block;
+}
+.ff {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px;
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+.ff .i {
+  width: 14px;
+  height: 14px;
+}
+.n-approval .ff {
+  background: repeating-linear-gradient(135deg, transparent 0 5px, color-mix(in srgb, var(--warn-mark) 18%, transparent) 5px 8px);
+  border-radius: 0 0 var(--r) var(--r);
+}
+.nchip {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--r-sm);
+  color: #fff;
+}
+.nchip .i {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.2;
+}
+.nchip.blue {
+  background: #4757f0;
+}
+.nchip.violet {
+  background: #7a3fd1;
+}
+.nchip.amber {
+  background: #a96500;
+}
+.nchip.green {
+  background: #0b7a34;
+}
+.live {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--good);
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .tilt {
+    transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateY(var(--ly, 0px));
+    transition:
+      transform var(--dur-2) var(--ease),
+      box-shadow var(--dur-2) var(--ease);
+  }
+  .tilt:hover {
+    --ly: -2px;
+  }
+}
+@media (forced-colors: active) {
+  .auth-card {
+    border-width: 1px;
+    outline: 0;
+  }
+  .wires {
+    stroke: CanvasText;
+  }
 }
 .auth-form {
-  background: var(--sheet);
   display: grid;
+  grid-template-columns: minmax(0, 360px);
+  justify-content: center;
   align-content: center;
-  padding: 40px 48px;
+  padding: 40px 32px;
   gap: 18px;
+  min-width: 0;
 }
 .auth-form form {
   display: grid;
   gap: 14px;
 }
-.auth-form .btn.primary {
+.auth-form .btn.primary,
+.auth-form .input {
   height: 44px;
 }
 .auth-alt {
   color: var(--ink-2);
-  font-size: 0.9rem;
+  font-size: var(--fs-sm);
 }
 .pw-meter {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 3px;
+}
+.pw-meter span {
+  grid-column: 1 / -1;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--ink-3);
 }
 .pw-meter i {
   height: 3px;
@@ -2482,12 +2659,6 @@ dialog.dlg .row.end {
   .span-7,
   .span-8 {
     grid-column: span 12;
-  }
-  .auth {
-    grid-template-columns: minmax(0, 1fr) minmax(360px, 460px);
-  }
-  .auth-art {
-    padding: 28px;
   }
 }
 .dot-count {
@@ -2792,23 +2963,136 @@ dialog.dlg .row.end {
   .mgrid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .auth {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .auth-art {
-    display: none;
-  }
-  .auth-form {
-    padding: 28px 20px;
-    align-content: start;
-    padding-top: 12vh;
-  }
   .hide-sm {
     display: none !important;
   }
   .heat {
     grid-template-columns: 30px repeat(8, minmax(0, 1fr));
     font-size: var(--fs-xs);
+  }
+}
+/* ---------- Auth: stacked below 1024, pill rail below 600 ---------- */
+@media (max-width: 1023px) {
+  .auth-card {
+    width: min(720px, 100%);
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .auth-art {
+    padding: 24px;
+    border-right: 0;
+    border-bottom: 1px solid var(--rule);
+  }
+  .art-title {
+    margin-top: 0;
+    padding-top: 0;
+    font-size: 30px;
+  }
+  .art-foot,
+  .wires,
+  .n-bench,
+  .n-lead {
+    display: none;
+  }
+  .aflow {
+    width: 100%;
+    max-width: 600px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: 72px;
+    column-gap: 20px;
+  }
+  .n-draft,
+  .n-approval,
+  .n-sched {
+    width: auto;
+    justify-self: stretch;
+  }
+  .n-draft {
+    grid-area: 1 / 1;
+  }
+  .n-approval {
+    grid-area: 1 / 2;
+  }
+  .n-sched {
+    grid-area: 1 / 3;
+  }
+  .n-approval::before,
+  .n-sched::before {
+    content: '';
+    position: absolute;
+    right: 100%;
+    top: calc(50% - 1px);
+    width: 21px;
+    height: 1.5px;
+    background: var(--art-wire);
+  }
+}
+/* three cards in a row are too narrow for "Awaiting approval" */
+@media (max-width: 719px) {
+  .fh .wide {
+    display: none;
+  }
+  .fw::first-letter {
+    text-transform: uppercase;
+  }
+}
+@media (max-width: 599px) {
+  .auth {
+    place-items: start center;
+    padding: 12px;
+  }
+  .auth-card {
+    border-width: 6px;
+    border-radius: 20px;
+  }
+  .auth-art {
+    padding: 18px 12px;
+  }
+  .art-title {
+    font-size: 20px;
+    line-height: 1.3;
+  }
+  .art-sub,
+  .ff,
+  .live {
+    display: none;
+  }
+  .aflow {
+    width: auto;
+    grid-template-columns: repeat(3, auto);
+    grid-template-rows: 32px;
+    column-gap: 12px;
+    margin: 4px 0 0;
+  }
+  .fnode {
+    border-radius: var(--r-pill);
+  }
+  .fh {
+    height: 30px;
+    gap: 5px;
+    padding: 0 8px 0 4px;
+    border: 0;
+    font-size: var(--fs-xs);
+  }
+  .nchip {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+  }
+  .n-approval::before,
+  .n-sched::before {
+    width: 13px;
+  }
+  .auth-form {
+    padding: 24px 18px;
+  }
+}
+@media (max-width: 359px) {
+  .aflow .nchip {
+    display: none;
+  }
+  .fh {
+    padding: 0 8px;
   }
 }
 @media (min-width: 720px) {

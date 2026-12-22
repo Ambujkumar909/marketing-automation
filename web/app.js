@@ -1,7 +1,7 @@
 // Relay client: boot, router, app shell and authentication screens.
 import {
   h, icon, state, can, api, get, post, put, fmt, btn, field, input, onSubmit, toast, fail, menu, drawer, closeDrawer,
-  applyTheme, avatar, setUnauthorized, confirmBox, busy, skeleton,
+  applyTheme, avatar, setUnauthorized, confirmBox, busy, skeleton, svg, tilt,
 } from './ui.js'
 
 applyTheme()
@@ -324,46 +324,47 @@ async function sync(b) {
 }
 
 // ---------- Authentication ----------
+// The Relay loop as a flowchart: draft, approval, schedule, then measured and turned into a lead.
+// Decorative only, so no numbers or names that could read as real customer data.
+function authFlow() {
+  const node = (cls, hue, ic, title, foot, extra) =>
+    h('div', { class: 'fnode ' + cls },
+      h('div', { class: 'fh' }, h('span', { class: 'nchip ' + hue }, icon(ic)), h('span', { class: 'ft' }, title), extra),
+      h('div', { class: 'ff' }, h('span', null, foot), icon('right')),
+    )
+  const port = (cx, cy, r = 2.5, cls = 'port') => svg('circle', { class: cls, cx, cy, r })
+  return h('div', { class: 'aflow', 'aria-hidden': 'true' },
+    svg('svg', { class: 'wires', viewBox: '0 0 408 384', focusable: 'false' },
+      svg('path', { d: 'M204 72V104M204 176V208M204 280V296M204 296H102Q94 296 94 304V312M204 296H306Q314 296 314 304V312' }),
+      port(204, 296, 3.5, 'junction'), port(204, 72), port(204, 176), port(94, 312), port(314, 312),
+    ),
+    node('n-draft', 'blue', 'pencil', 'Draft post', 'Caption and media'),
+    node('n-approval', 'amber', 'clock', [h('span', { class: 'wide' }, 'Awaiting '), h('span', { class: 'fw' }, 'approval')], 'Manager reviews'),
+    node('n-sched', 'violet', 'calendar', 'Scheduled', 'Picked time slot'),
+    node('n-bench', 'blue', 'eye', 'Measured', 'vs. competitors'),
+    node('n-lead', 'green', 'inbox', 'Lead captured', 'From a message', h('i', { class: 'live' })),
+  )
+}
 function authArt() {
-  const sheet = h('div', { class: 'plan-sheet', 'aria-hidden': 'true' })
-  const days = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-  days.forEach((d) => sheet.append(h('div', null, d)))
-  const rows = [
-    ['IG', [[1, 0.2, 0.6, ''], [3, 0.1, 0.8, 'p'], [5, 0.3, 0.5, '']]],
-    ['LI', [[2, 0.2, 0.7, 'h'], [4, 0.1, 0.6, '']]],
-    ['X', [[1, 0.5, 0.4, 'p'], [3, 0.2, 0.5, ''], [6, 0.1, 0.7, '']]],
-    ['BS', [[2, 0.3, 0.5, ''], [5, 0.1, 0.8, 'h']]],
-  ]
-  for (const [ch, bars] of rows) {
-    sheet.append(h('div', null, ch))
-    for (let d = 1; d <= 7; d++) {
-      const cell = h('div')
-      for (const [day, left, width, kind] of bars)
-        if (day === d) {
-          const b = h('span', { class: 'b ' + kind })
-          b.style.left = left * 100 + '%'
-          b.style.width = width * 100 + '%'
-          cell.append(b)
-        }
-      sheet.append(cell)
-    }
-  }
   return h(
     'div',
     { class: 'auth-art' },
     h('div', { class: 'brand' }, h('span', { class: 'mark', 'aria-hidden': 'true' }), 'Relay'),
-    h('div', { class: 'stack loose' }, sheet, h('div', null, h('h1', null, 'Plan, approve and measure every post in one place.'), h('p', null, 'Relay schedules across seven networks, benchmarks you against competitors, and tells you what to post next and when.'))),
-    h('p', { class: 'tiny' }, 'Sessions are HttpOnly, two-factor ready, and every change is written to a tamper-evident audit log.'),
+    h('p', { class: 'art-title' }, h('span', null, 'Every post ', h('em', null, 'approved'), '. '), h('span', null, 'Every number ', h('em', null, 'explained'), '.')),
+    h('p', { class: 'art-sub' }, 'Plan, publish and measure across seven networks, and see how you compare with competitors.'),
+    tilt(authFlow(), { max: 2.5, signal: pageCtl.signal }),
+    h('p', { class: 'art-foot' }, 'Sessions are HttpOnly, two-factor ready, and every change is written to a tamper-evident audit log.'),
   )
 }
 function authLayout(...kids) {
-  root.replaceChildren(h('div', { class: 'auth' }, authArt(), h('main', { class: 'auth-form' }, h('div', { class: 'brand show-sm' }, h('span', { class: 'mark', 'aria-hidden': 'true' }), 'Relay'), ...kids)))
+  root.replaceChildren(h('div', { class: 'auth' }, h('div', { class: 'auth-card' }, authArt(), h('main', { class: 'auth-form' }, ...kids))))
   root.querySelector('input')?.focus()
 }
 const pw = (name = 'password', ac = 'new-password') => {
   const i = input({ name, type: 'password', required: true, minlength: 12, maxlength: 256, autocomplete: ac })
   if (ac !== 'new-password') return i
-  const meter = h('div', { class: 'pw-meter', dataset: { s: '0' } }, h('i'), h('i'), h('i'), h('i'))
+  const word = h('span', { 'aria-live': 'polite' }, 'Password strength')
+  const meter = h('div', { class: 'pw-meter', dataset: { s: '0' } }, h('i'), h('i'), h('i'), h('i'), word)
   i.addEventListener('input', () => {
     const v = i.value
     let s = 0
@@ -371,10 +372,17 @@ const pw = (name = 'password', ac = 'new-password') => {
     if (v.length >= 16) s++
     if (/[a-z]/i.test(v) && /\d|[^\w]/.test(v)) s++
     if (new Set(v).size >= 10) s++
-    meter.dataset.s = String(v ? Math.max(1, s) : 0)
+    s = v ? (v.length < 12 ? 1 : Math.max(1, s)) : 0
+    meter.dataset.s = String(s)
+    word.textContent = 'Password strength' + (v ? ': ' + (v.length < 12 ? 'too short' : ['', 'weak', 'fair', 'good', 'strong'][s]) : '')
   })
   i.meter = meter
   return i
+}
+// A password field with its meter and hint; a real <label> so the input keeps its name.
+const pwField = (label, p, hint) => {
+  p.id = 'pw'
+  return h('div', { class: 'field', dataset: { field: 'password' } }, h('label', { for: p.id }, label), p, p.meter, hint && h('span', { class: 'hint' }, hint), Object.assign(h('span', { class: 'err', role: 'alert' }), { hidden: true }))
 }
 const after = async () => {
   await loadSession()
@@ -390,7 +398,7 @@ function authScreen(path, q) {
   if (path === '/signin') {
     document.title = 'Sign in · Relay'
     authLayout(
-      h('h1', null, 'Sign in'),
+      h('div', { class: 'stack tight' }, h('h1', null, 'Sign in'), h('p', { class: 'muted' }, 'Use your work email to open your workspace.')),
       onSubmit(
         h('form', { novalidate: false }, field('Work email', input({ name: 'email', type: 'email', required: true, autocomplete: 'username', maxlength: 254 })), field('Password', pw('password', 'current-password')), h('div', { class: 'row' }, h('span', { class: 'spacer' }), h('a', { href: '/forgot', class: 'small' }, 'Forgot password?')), btn('Sign in', { kind: 'primary', type: 'submit' })),
         async (v) => {
@@ -410,7 +418,7 @@ function authScreen(path, q) {
     authLayout(
       h('h1', null, 'Create your workspace'),
       onSubmit(
-        h('form', null, field('Your name', input({ name: 'name', required: true, maxlength: 120, autocomplete: 'name' })), field('Work email', input({ name: 'email', type: 'email', required: true, autocomplete: 'email', maxlength: 254 })), h('div', { class: 'field', dataset: { field: 'password' } }, h('span', null, 'Password'), p, p.meter, h('span', { class: 'hint' }, 'At least 12 characters. A short phrase works well.'), Object.assign(h('span', { class: 'err', role: 'alert' }), { hidden: true })), field('Brand or company', input({ name: 'orgName', required: true, maxlength: 120, autocomplete: 'organization' }), { name: 'orgName' }), btn('Create workspace', { kind: 'primary', type: 'submit' })),
+        h('form', null, field('Your name', input({ name: 'name', required: true, maxlength: 120, autocomplete: 'name' })), field('Work email', input({ name: 'email', type: 'email', required: true, autocomplete: 'email', maxlength: 254 })), pwField('Password', p, 'At least 12 characters. A short phrase works well.'), field('Brand or company', input({ name: 'orgName', required: true, maxlength: 120, autocomplete: 'organization' }), { name: 'orgName' }), btn('Create workspace', { kind: 'primary', type: 'submit' })),
         async (v) => {
           await post('/auth/signup', { ...v, ...regional() })
           await after()
@@ -435,7 +443,7 @@ function authScreen(path, q) {
     const p = pw()
     authLayout(
       h('h1', null, 'Choose a new password'),
-      onSubmit(h('form', null, h('div', { class: 'field', dataset: { field: 'password' } }, h('span', null, 'New password'), p, p.meter, Object.assign(h('span', { class: 'err', role: 'alert' }), { hidden: true })), btn('Save password', { kind: 'primary', type: 'submit' })), async (v) => {
+      onSubmit(h('form', null, pwField('New password', p), btn('Save password', { kind: 'primary', type: 'submit' })), async (v) => {
         await post('/auth/reset', { token, password: v.password })
         toast('Password updated. Sign in with your new password.')
         nav('/signin', { replace: true })
@@ -460,7 +468,7 @@ function authScreen(path, q) {
         box.replaceChildren(
           h('p', null, 'You are invited to ', h('b', null, inv.org), ' as ', h('b', null, roleName(inv.role)), ' with ', h('b', null, inv.email), '.'),
           onSubmit(
-            h('form', null, !inv.existing && field('Your name', input({ name: 'name', required: true, maxlength: 120, autocomplete: 'name' })), h('div', { class: 'field', dataset: { field: 'password' } }, h('span', null, inv.existing ? 'Your Relay password' : 'Create a password'), p, p.meter, Object.assign(h('span', { class: 'err', role: 'alert' }), { hidden: true })), btn('Accept and join', { kind: 'primary', type: 'submit' })),
+            h('form', null, !inv.existing && field('Your name', input({ name: 'name', required: true, maxlength: 120, autocomplete: 'name' })), pwField(inv.existing ? 'Your Relay password' : 'Create a password', p), btn('Accept and join', { kind: 'primary', type: 'submit' })),
             async (v) => {
               const r = await post('/invites/accept', { token, ...v })
               if (r?.mfaRequired) {

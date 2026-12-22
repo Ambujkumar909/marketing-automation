@@ -111,6 +111,31 @@ export function icon(name, cls = '') {
   return s
 }
 
+// Subtle 3D lean towards the pointer. Fine pointers only and never under reduced motion (checked on
+// every move, so a changed setting applies at once). Listeners live on the node, so they die with it.
+export function tilt(el, { max = 2.5, signal } = {}) {
+  const fine = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)')
+  let frame = 0
+  const reset = () => {
+    cancelAnimationFrame(frame)
+    el.style.removeProperty('--rx')
+    el.style.removeProperty('--ry')
+  }
+  el.classList.add('tilt')
+  el.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch' || !fine.matches) return reset()
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(() => {
+      const r = el.getBoundingClientRect()
+      el.style.setProperty('--rx', (((r.top - e.clientY) / r.height + 0.5) * 2 * max).toFixed(2) + 'deg')
+      el.style.setProperty('--ry', (((e.clientX - r.left) / r.width - 0.5) * 2 * max).toFixed(2) + 'deg')
+    })
+  }, { signal })
+  el.addEventListener('pointerleave', reset, { signal })
+  signal?.addEventListener('abort', reset, { once: true })
+  return el
+}
+
 // ---------- API ----------
 export class ApiError extends Error {
   constructor(status, code, message, fields) {
