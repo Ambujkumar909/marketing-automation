@@ -3,7 +3,7 @@
   "short_name": "Relay",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f6f5f1",
-  "theme_color": "#16171a",
+  "background_color": "#F1F2F5",
+  "theme_color": "#F1F2F5",
   "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
 }

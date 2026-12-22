@@ -287,7 +287,7 @@ function mapModule({ themes, posts }, signal) {
   })
   const legend = h(
     'div',
-    { class: 'row wrap legend' },
+    { class: 'row wrap orbit-legend' },
     h('span', { class: 'small' }, h('i', { class: 'dot comp', 'aria-hidden': 'true' }), 'Competitor post'),
     h('span', { class: 'small' }, h('i', { class: 'dot own', 'aria-hidden': 'true' }), 'Your post'),
     h('span', { class: 'small' }, h('i', { class: 'dot none', 'aria-hidden': 'true' }), `Not sorted yet (${unsorted})`),

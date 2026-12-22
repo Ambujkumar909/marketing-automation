@@ -174,7 +174,7 @@ function buildShell() {
   const rail = h(
     'aside',
     { class: 'rail' },
-    h('div', { class: 'brand' }, h('span', { class: 'mark', 'aria-hidden': 'true' }, h('i')), h('span', null, 'Relay')),
+    h('div', { class: 'brand' }, h('span', { class: 'mark', 'aria-hidden': 'true' }), h('span', null, 'Relay')),
     navEl,
     h('div', { class: 'rail-foot' }, h('button', { class: 'who', type: 'button', 'aria-haspopup': 'menu', onclick: (e) => userMenu(e.currentTarget) }, avatar(s.user.name), h('span', { class: 'clip' }, h('div', { class: 'strong clip' }, s.user.name), h('div', { class: 'tiny faint clip' }, roleName(s.org.role))))),
   )
@@ -328,13 +328,13 @@ function authArt() {
   return h(
     'div',
     { class: 'auth-art' },
-    h('div', { class: 'brand' }, h('span', { class: 'mark' }, h('i')), 'Relay'),
+    h('div', { class: 'brand' }, h('span', { class: 'mark', 'aria-hidden': 'true' }), 'Relay'),
     h('div', { class: 'stack loose' }, sheet, h('div', null, h('h1', null, 'Plan, approve and measure every post in one place.'), h('p', null, 'Relay schedules across seven networks, benchmarks you against competitors, and tells you what to post next and when.'))),
     h('p', { class: 'tiny' }, 'Sessions are HttpOnly, two-factor ready, and every change is written to a tamper-evident audit log.'),
   )
 }
 function authLayout(...kids) {
-  root.replaceChildren(h('div', { class: 'auth' }, authArt(), h('main', { class: 'auth-form' }, h('div', { class: 'brand show-sm' }, h('span', { class: 'mark' }, h('i')), 'Relay'), ...kids)))
+  root.replaceChildren(h('div', { class: 'auth' }, authArt(), h('main', { class: 'auth-form' }, h('div', { class: 'brand show-sm' }, h('span', { class: 'mark', 'aria-hidden': 'true' }), 'Relay'), ...kids)))
   root.querySelector('input')?.focus()
 }
 const pw = (name = 'password', ac = 'new-password') => {
