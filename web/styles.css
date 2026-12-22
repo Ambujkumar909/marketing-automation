@@ -1002,6 +1002,9 @@ input.switch[type='checkbox']:checked {
   flex-wrap: wrap;
   margin-bottom: 16px;
 }
+.pagehead > .headtext {
+  flex: 1 1 260px; /* a long subline wraps instead of pushing the actions to their own row */
+}
 .pagehead .sub {
   color: var(--ink-2);
   margin-top: 3px;
@@ -1168,6 +1171,10 @@ input.switch[type='checkbox']:checked {
 
 /* ---------- KPI tiles: bezel headline, compact rest ---------- */
 .rangebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
   margin-bottom: var(--sp-4);
 }
 .kpis {
@@ -2294,29 +2301,34 @@ table.tbl {
 /* Inbox */
 .split {
   display: grid;
-  grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);
-  min-height: 520px;
+  grid-template-columns: 360px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: clamp(440px, calc(100dvh - 264px), 880px);
+}
+.split > * {
+  min-width: 0;
+  min-height: 0;
 }
 .split > :first-child {
+  position: relative; /* keeps the rows' .sr text inside this scroller */
   border-right: 1px solid var(--rule);
   overflow-y: auto;
-  max-height: calc(100dvh - 210px);
 }
 .msg {
-  padding: 11px 14px;
-  border-bottom: 1px solid var(--rule);
-  cursor: pointer;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 3px;
-  border-left: 0;
-  background: transparent;
   width: 100%;
+  padding: var(--sp-3) var(--sp-4);
+  border: 0;
+  border-bottom: 1px solid var(--rule);
+  background: transparent;
+  color: inherit;
   text-align: left;
-  border-top: 0;
-  border-right: 0;
+  cursor: pointer;
 }
 .msg:hover {
-  background: var(--sheet-2);
+  background: var(--hover);
 }
 .msg[aria-current='true'] {
   background: var(--accent-wash);
@@ -2325,22 +2337,104 @@ table.tbl {
   display: flex;
   gap: 6px;
   align-items: center;
-  font-weight: 700;
   font-size: 0.9rem;
+  font-weight: 500;
+}
+.msg.unread .who-line:first-child,
+.msg.unread .snippet {
+  font-weight: 600;
+}
+.msg .snippet {
+  color: var(--ink-2);
+}
+.msg.unread .snippet {
+  color: var(--ink);
+}
+.msg .meta-line {
+  flex-wrap: wrap;
+  min-height: 24px;
+  font-size: var(--fs-xs);
+}
+.msg .nd {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.conv {
+  display: flex;
+  flex-direction: column;
+}
+.conv > .empty {
+  margin: auto;
+}
+.conv-head > .btn {
+  margin-left: -10px;
+}
+.conv-head {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+.thread {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  gap: var(--sp-4);
+  align-content: start;
+  padding: var(--sp-4);
+}
+.said {
+  display: grid;
+  justify-items: start;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+.said.me {
+  justify-items: end;
+}
+.said-by {
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
 }
 .bubble {
-  max-width: 62ch;
-  padding: 10px 13px;
-  border-radius: 10px;
-  background: var(--sheet-2);
+  max-width: min(62ch, 90%);
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--sunken);
   border: 1px solid var(--rule);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.bubble.me {
-  margin-left: auto;
+.said.me .bubble {
   background: var(--accent-wash);
   border-color: transparent;
+}
+.composer,
+.conv > .banner {
+  padding: var(--sp-3) var(--sp-4);
+}
+.composer {
+  border-top: 1px solid var(--rule);
+  background: var(--sheet);
+}
+.conv > .banner {
+  margin: 0 var(--sp-4) var(--sp-4);
+}
+.composer .input {
+  scroll-margin-bottom: 140px;
+}
+@media (max-width: 1099px) {
+  .split {
+    grid-template-columns: 280px minmax(0, 1fr);
+    height: clamp(440px, calc(100dvh - 316px), 880px);
+  }
 }
 
 /* Overlays */
@@ -3475,9 +3569,28 @@ dialog.dlg .row.end {
   .split {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* reading a thread: give it the screen, the list's header comes back with Back */
+  .content:has(.split.reading) :is(.pagehead .sub, .pagehead .actions, .rangebar) {
+    display: none;
+  }
+  .rangebar > .seg:not(:last-child) {
+    flex: 1;
+    width: auto;
+  }
+  .split {
+    grid-template-rows: none;
+    height: auto;
+  }
   .split > :first-child {
     border-right: 0;
-    max-height: none;
+  }
+  .thread {
+    overflow: visible;
+  }
+  .composer {
+    position: sticky;
+    bottom: calc(57px + env(safe-area-inset-bottom));
+    z-index: 5;
   }
   .split.reading > :first-child {
     display: none;

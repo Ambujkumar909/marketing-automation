@@ -46,7 +46,8 @@ const AUTH = ['/signin', '/signup', '/forgot', '/reset', '/verify', '/invite', '
 const TAB = ['/overview', '/posts', '/inbox', '/analytics']
 
 export function nav(path, { replace } = {}) {
-  if (location.pathname + location.search === path) return route()
+  // Same URL: a pushed in-page view (the phone inbox thread) is left by going back, not reopened by a re-render.
+  if (location.pathname + location.search === path) return history.state ? history.back() : route()
   history[replace ? 'replaceState' : 'pushState'](null, '', path)
   route()
 }
@@ -56,7 +57,9 @@ document.addEventListener('click', (e) => {
   e.preventDefault()
   nav(a.getAttribute('href'))
 })
-addEventListener('popstate', () => route())
+// A page can claim Back/Forward for its own history entries (the phone inbox does) by returning true.
+let pagePop
+addEventListener('popstate', (e) => pagePop?.(e) || route())
 setUnauthorized(() => {
   if (!AUTH.includes(location.pathname)) {
     state.session = null
@@ -77,6 +80,7 @@ async function route() {
   closeDrawer()
   pageCtl?.abort()
   pageCtl = new AbortController()
+  pagePop = null
   const path = location.pathname.replace(/\/+$/, '') || '/'
   const q = new URLSearchParams(location.search)
   const s = state.session
@@ -108,7 +112,7 @@ async function route() {
     const mod = await load()
     if (pageCtl.signal.aborted) return
     const page = h('div')
-    await mod[fn](page, { q, signal: pageCtl.signal, nav, refreshCounts: shell.counts }).finally(() => clearTimeout(slow))
+    await mod[fn](page, { q, signal: pageCtl.signal, nav, refreshCounts: shell.counts, onPop: (fn) => (pagePop = fn) }).finally(() => clearTimeout(slow))
     if (pageCtl.signal.aborted) return
     view.replaceChildren(page)
     if (!q.has('keep')) window.scrollTo({ top: 0 })
