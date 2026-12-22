@@ -169,3 +169,32 @@ test('on this machine, localhost and 127.0.0.1 both work; other hosts and origin
   assert.equal(await status('localhost:' + env.port, { ...json, origin: 'http://localhost:' + env.port }, 'POST', '/api/v1/leads', '{"contact":"Loop"}'), 201)
   assert.equal(await status('localhost:' + env.port, { ...json, origin: 'http://evil.example' }, 'POST', '/api/v1/leads', '{"contact":"x"}'), 403)
 })
+
+// Found by the owner in the preview (22 Dec 2026): one unreadable login stopped the whole sync with a 500.
+test('a channel whose saved login cannot be read is marked for reconnection; everything else still syncs', async () => {
+  const c = env.client()
+  const org = (await signup(c, 'c@gamma.test', 'Gamma')).org.id
+  const good = (await c.post('/api/v1/channels', { platform: 'x', credentials: { token: 'tok-c' } })).data
+  const [broken] = await env.superDb`insert into channels (org_id, platform, handle, external_id, credentials)
+    values (${org}, 'instagram', 'broken', 'broken', ${Buffer.from([0])}) returning id`
+  await env.superDb`update channels set created_at = now() - interval '1 day' where id = ${broken.id}` // synced first
+  adapters.bluesky.profile = async (creds, handle) => ({ handle, followers: 7, posts: [] })
+  const rival = (await c.post('/api/v1/competitors', { platform: 'bluesky', handle: 'rival.bsky.social' })).data
+
+  const r = await c.post('/api/v1/sync')
+  assert.equal(r.status, 200, JSON.stringify(r.data))
+  assert.deepEqual(r.data.failed, { channels: ['Instagram @broken'], competitors: 0 })
+  const list = (await c.get('/api/v1/channels')).data
+  const bad = list.find((x) => x.id === broken.id)
+  assert.deepEqual([bad.status, bad.errorCode], ['error', 'credentials_unreadable'])
+  assert.match(bad.lastError, /Reconnect this account/)
+  assert.equal(list.find((x) => x.id === good.id).status, 'active')
+  assert.equal((await c.get('/api/v1/competitors')).data.find((x) => x.id === rival.id).followers, 7)
+
+  const t = await c.post(`/api/v1/channels/${broken.id}/test`)
+  assert.deepEqual([t.status, t.data.status], [200, 'error'])
+  const { checkTokens } = await import('../src/worker.mjs')
+  await checkTokens(env.sql)
+  const [after] = await env.superDb`select token_checked_at from channels where id = ${broken.id}`
+  assert.ok(after.token_checked_at)
+})

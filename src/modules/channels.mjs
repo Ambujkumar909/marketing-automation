@@ -9,7 +9,7 @@ import { ProviderError, privateAddress } from '../channels/net.mjs'
 import { imageLink } from '../channels/image-link.mjs'
 import { system } from '../db.mjs'
 
-const providerBad = (e) => (e instanceof ProviderError ? bad(e.message) : e)
+export const providerBad = (e) => (e instanceof ProviderError ? bad(e.message) : e)
 
 // Ask the platform when this token expires. Best effort: an unknown expiry is stored as null.
 export async function readTokenExpiry(adapter, creds) {
@@ -82,10 +82,20 @@ const channelView = (c) => ({
   createdAt: c.created_at,
 })
 
+// A login saved under another APP_SECRET, or damaged, cannot be decrypted. Reported as a login problem
+// on that one channel, so callers handle it like an expired token instead of stopping.
+export function openCreds(ch) {
+  try {
+    return decrypt(ch.credentials)
+  } catch {
+    throw new ProviderError('The saved login can no longer be read. Reconnect this account.', { auth: true, reason: 'credentials_unreadable' })
+  }
+}
+
 export async function channelCreds(tx, id) {
   const [c] = await tx`select * from channels where id = ${id}`
   if (!c) throw notFound('Channel')
-  return { channel: c, creds: decrypt(c.credentials), adapter: adapters[c.platform] }
+  return { channel: c, creds: openCreds(c), adapter: adapters[c.platform] }
 }
 
 const IMAGE_TYPES = { 'image/jpeg': 'image', 'image/png': 'image', 'image/webp': 'image', 'video/mp4': 'video' }
@@ -144,8 +154,8 @@ export function routes(app, { sql }) {
   app.route('POST', '/api/v1/channels/:id/test', { perm: 'channels.manage', limit: ['channel-test', 10, 60_000] }, async (ctx) => {
     const id = v.uuid(ctx.params.id, 'channel')
     return ctx.tx(async (tx) => {
-      const { creds, adapter } = await channelCreds(tx, id)
       try {
+        const { creds, adapter } = await channelCreds(tx, id)
         const info = await adapter.connect(creds)
         const expiry = await readTokenExpiry(adapter, creds)
         if (expiry.error?.auth) throw expiry.error

@@ -1,5 +1,5 @@
 import { AppError, bad, notFound, v } from '../http.mjs'
-import { channelCreds } from './channels.mjs'
+import { channelCreds, providerBad } from './channels.mjs'
 import { ProviderError } from '../channels/net.mjs'
 
 // Buying-intent keywords across common languages. Matches create a lead automatically.
@@ -22,7 +22,9 @@ export async function captureLead(tx, orgId, m) {
 
 export async function sendReply(tx, m, text, userId) {
   if (m.reply_attempted) throw bad('A reply to this message was already attempted. Check the platform before replying again.')
-  const { creds, adapter } = await channelCreds(tx, m.channel_id)
+  const { creds, adapter } = await channelCreds(tx, m.channel_id).catch((e) => {
+    throw providerBad(e)
+  })
   const fn = m.kind === 'comment' ? adapter.commentReply : adapter.reply
   if (!fn) throw bad(`${adapter.label} replies are not supported yet.`)
   await tx`update messages set reply_attempted = true where id = ${m.id}`

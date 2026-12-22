@@ -331,9 +331,14 @@ export async function signOut() {
 }
 async function sync(b) {
   try {
-    await busy(b, () => post('/sync'))
-    toast('Channels and competitors are up to date.')
+    const { failed } = await busy(b, () => post('/sync'))
+    const { channels, competitors } = failed
+    if (channels.length) toast(`${channels.length === 1 ? channels[0] : channels.length + ' channels'} could not be updated. Open Channels for details.`, { bad: true })
+    else if (competitors) toast(`${competitors === 1 ? '1 competitor' : competitors + ' competitors'} could not be updated. Open Competitors for details.`, { bad: true })
+    else toast('Channels and competitors are up to date.')
+    shell = null // its reconnect warning may have changed
     route()
+    document.querySelector(`.top [aria-label="${b.getAttribute('aria-label')}"]`)?.focus()
   } catch (e) {
     fail(e)
   }

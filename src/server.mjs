@@ -29,11 +29,10 @@ export async function build(sql) {
     if (syncing.has(ctx.org.id)) throw new AppError(409, 'busy', 'A sync is already running for this workspace.')
     syncing.add(ctx.org.id)
     try {
-      await syncOrg(sql, ctx.org.id)
+      return { ok: true, failed: await syncOrg(sql, ctx.org.id) }
     } finally {
       syncing.delete(ctx.org.id)
     }
-    return { ok: true }
   })
   // Navigation badges in one indexed round trip.
   app.route('GET', '/api/v1/counts', { perm: 'content.view' }, (ctx) =>

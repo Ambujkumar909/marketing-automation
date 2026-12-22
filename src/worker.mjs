@@ -1,11 +1,11 @@
 // Background work: publishing due posts, syncing channels and competitors, inbox automation and
 // weekly AI briefs. Every claim uses FOR UPDATE SKIP LOCKED, so several replicas can run safely.
 import { system, tenant } from './db.mjs'
-import { decrypt, encrypt } from './security.mjs'
+import { encrypt } from './security.mjs'
 import { sendMail, link } from './mailer.mjs'
 import { adapters } from './channels/index.mjs'
 import { ProviderError } from './channels/net.mjs'
-import { mediaFor, readTokenExpiry } from './modules/channels.mjs'
+import { mediaFor, openCreds, readTokenExpiry } from './modules/channels.mjs'
 import { captureLead, sendReply } from './modules/inbox.mjs'
 import { audit } from './modules/audit.mjs'
 import { runBrief } from './modules/ai.mjs'
@@ -79,8 +79,8 @@ export async function recordProfile(tx, orgId, kind, accountId, platform, profil
 
 async function syncChannel(sql, orgId, ch, paused) {
   const a = adapters[ch.platform]
-  const creds = decrypt(ch.credentials)
   try {
+    const creds = openCreds(ch)
     const profile = await a.profile(creds)
     await tenant(sql, orgId, async (tx) => {
       const ours = await tx`select id, external_id from posts where channel_id = ${ch.id} and external_id is not null`
@@ -174,7 +174,7 @@ async function syncCompetitors(sql, orgId) {
         if (!ch) throw new ProviderError(`Connect your own ${a.label} account in Channels to track this competitor.`)
         if (ch.status !== 'active')
           throw new ProviderError(`Competitor tracking goes through your ${a.label} channel @${ch.handle}, which needs reconnecting. ${ch.last_error || ''}`.trim())
-        creds = decrypt(ch.credentials)
+        creds = openCreds(ch)
       }
       const p = await a.profile(creds, k.handle)
       await tenant(sql, orgId, async (tx) => {
@@ -285,11 +285,16 @@ async function notifyBreaker(sql, orgId, t) {
     ).catch((e) => log({ level: 'warn', task: 'automation', error: 'mail failed: ' + e.message }))
 }
 
+/** Syncs every channel and due competitor; returns what could not be updated. */
 export async function syncOrg(sql, orgId) {
   const [org] = await system(sql, (tx) => tx`select paused from orgs where id = ${orgId}`)
   const channels = await tenant(sql, orgId, (tx) => tx`select * from channels where status <> 'disconnected'`)
   for (const ch of channels) await syncChannel(sql, orgId, ch, org.paused)
   await syncCompetitors(sql, orgId)
+  return tenant(sql, orgId, async (tx) => ({
+    channels: (await tx`select platform, handle from channels where status <> 'disconnected' and last_error is not null order by created_at`).map((c) => `${adapters[c.platform]?.label || c.platform} @${c.handle}`),
+    competitors: (await tx`select count(*)::int n from competitors where last_error is not null`)[0].n,
+  }))
 }
 
 const DAY = 86400_000
@@ -307,9 +312,9 @@ export async function checkTokens(sql, { now = new Date(), limit = 20 } = {}) {
     order by token_checked_at nulls first limit ${limit}`)
   for (const ch of due) {
     const a = adapters[ch.platform]
-    let creds = decrypt(ch.credentials)
     let expiresAt = ch.token_expires_at
     try {
+      let creds = openCreds(ch)
       const soon = expiresAt && expiresAt - now < WARN_DAYS * DAY
       // Threads: refresh when the expiry is unknown or close, once the token is at least a day old.
       if (a.refreshToken && (!expiresAt || soon) && now - ch.created_at > DAY) {
@@ -373,7 +378,7 @@ export async function publishOne(sql, post) {
   const a = adapters[result.ch.platform]
   const checkpoint = (fields) => tenant(sql, orgId, (tx) => tx`update posts set ${tx(fields)} where id = ${post.id}`)
   try {
-    const out = await a.publish(decrypt(result.ch.credentials), post, mediaFor(sql, result.asset), checkpoint)
+    const out = await a.publish(openCreds(result.ch), post, mediaFor(sql, result.asset), checkpoint)
     await tenant(sql, orgId, async (tx) => {
       await tx`update posts set status = 'published', published_at = now(), external_id = ${out.externalId}, permalink = ${out.permalink},
         error = null, locked_until = null, version = version + 1, updated_at = now() where id = ${post.id}`
