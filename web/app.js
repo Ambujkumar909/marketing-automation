@@ -356,14 +356,22 @@ function authArt() {
     h('p', { class: 'art-foot' }, 'Sessions are HttpOnly, two-factor ready, and every change is written to a tamper-evident audit log.'),
   )
 }
-function authLayout(...kids) {
-  root.replaceChildren(h('div', { class: 'auth' }, h('div', { class: 'auth-card' }, authArt(), h('main', { class: 'auth-form' }, ...kids))))
-  root.querySelector('input')?.focus()
+const focusFirst = () => root.querySelector('.auth-form input')?.focus()
+// The document title and the heading block are set here, so no auth screen can miss either.
+function authLayout({ title, heading = title, sub }, ...kids) {
+  document.title = `${title} · Relay`
+  const h1 = h('h1', null, heading)
+  const p = sub && h('p', { class: 'muted' }, sub)
+  root.replaceChildren(h('div', { class: 'auth' }, h('div', { class: 'auth-card' }, authArt(), h('main', { class: 'auth-form' }, h('div', { class: 'stack tight' }, h1, p), ...kids))))
+  focusFirst()
+  return { h1, sub: p }
 }
+const errorBox = (message) => h('div', { class: 'form-error', role: 'alert' }, icon('stop', 'sm'), h('span', null, message))
+const backToSignin = (label = 'Back to sign in') => h('p', { class: 'auth-alt' }, h('a', { href: '/signin' }, label))
 const pw = (name = 'password', ac = 'new-password') => {
   const i = input({ name, type: 'password', required: true, minlength: 12, maxlength: 256, autocomplete: ac })
   if (ac !== 'new-password') return i
-  const word = h('span', { 'aria-live': 'polite' }, 'Password strength')
+  const word = h('span', { id: 'pw-strength', 'aria-live': 'polite' }, 'Password strength')
   const meter = h('div', { class: 'pw-meter', dataset: { s: '0' } }, h('i'), h('i'), h('i'), h('i'), word)
   i.addEventListener('input', () => {
     const v = i.value
@@ -380,9 +388,14 @@ const pw = (name = 'password', ac = 'new-password') => {
   return i
 }
 // A password field with its meter and hint; a real <label> so the input keeps its name.
-const pwField = (label, p, hint) => {
+// A new password always states the rule, and the input is described by meter, rule and error.
+const pwField = (label, p) => {
   p.id = 'pw'
-  return h('div', { class: 'field', dataset: { field: 'password' } }, h('label', { for: p.id }, label), p, p.meter, hint && h('span', { class: 'hint' }, hint), Object.assign(h('span', { class: 'err', role: 'alert' }), { hidden: true }))
+  const hint = p.meter && h('span', { class: 'hint', id: 'pw-hint' }, 'At least 12 characters. A short phrase works well.')
+  const err = h('span', { class: 'err', role: 'alert', id: 'pw-err' })
+  err.hidden = true
+  p.setAttribute('aria-describedby', p.meter ? 'pw-strength pw-hint pw-err' : 'pw-err')
+  return h('div', { class: 'field', dataset: { field: 'password' } }, h('label', { for: p.id }, label), p, p.meter, hint, err)
 }
 const after = async () => {
   await loadSession()
@@ -393,12 +406,10 @@ const after = async () => {
 }
 
 function authScreen(path, q) {
-  document.title = 'Relay'
   const token = q.get('token') || ''
   if (path === '/signin') {
-    document.title = 'Sign in · Relay'
     authLayout(
-      h('div', { class: 'stack tight' }, h('h1', null, 'Sign in'), h('p', { class: 'muted' }, 'Use your work email to open your workspace.')),
+      { title: 'Sign in', sub: 'Use your work email to open your workspace.' },
       onSubmit(
         h('form', { novalidate: false }, field('Work email', input({ name: 'email', type: 'email', required: true, autocomplete: 'username', maxlength: 254 })), field('Password', pw('password', 'current-password')), h('div', { class: 'row' }, h('span', { class: 'spacer' }), h('a', { href: '/forgot', class: 'small' }, 'Forgot password?')), btn('Sign in', { kind: 'primary', type: 'submit' })),
         async (v) => {
@@ -413,12 +424,11 @@ function authScreen(path, q) {
       h('p', { class: 'auth-alt' }, 'New to Relay? ', h('a', { href: '/signup' }, 'Create a workspace')),
     )
   } else if (path === '/signup') {
-    document.title = 'Create account · Relay'
     const p = pw()
     authLayout(
-      h('h1', null, 'Create your workspace'),
+      { title: 'Create account', heading: 'Create your workspace' },
       onSubmit(
-        h('form', null, field('Your name', input({ name: 'name', required: true, maxlength: 120, autocomplete: 'name' })), field('Work email', input({ name: 'email', type: 'email', required: true, autocomplete: 'email', maxlength: 254 })), pwField('Password', p, 'At least 12 characters. A short phrase works well.'), field('Brand or company', input({ name: 'orgName', required: true, maxlength: 120, autocomplete: 'organization' }), { name: 'orgName' }), btn('Create workspace', { kind: 'primary', type: 'submit' })),
+        h('form', null, field('Your name', input({ name: 'name', required: true, maxlength: 120, autocomplete: 'name' })), field('Work email', input({ name: 'email', type: 'email', required: true, autocomplete: 'email', maxlength: 254 })), pwField('Password', p), field('Brand or company', input({ name: 'orgName', required: true, maxlength: 120, autocomplete: 'organization' }), { name: 'orgName' }), btn('Create workspace', { kind: 'primary', type: 'submit' })),
         async (v) => {
           await post('/auth/signup', { ...v, ...regional() })
           await after()
@@ -427,46 +437,56 @@ function authScreen(path, q) {
       h('p', { class: 'auth-alt' }, 'Already have an account? ', h('a', { href: '/signin' }, 'Sign in')),
     )
   } else if (path === '/forgot') {
-    const box = h('div', { class: 'stack' })
-    authLayout(
-      h('h1', null, 'Reset your password'),
-      box,
-      h('p', { class: 'auth-alt' }, h('a', { href: '/signin' }, 'Back to sign in')),
-    )
-    box.append(
-      onSubmit(h('form', null, h('p', { class: 'muted' }, 'Enter your account email. If it exists, we send a reset link valid for 30 minutes.'), field('Email', input({ name: 'email', type: 'email', required: true, autocomplete: 'username' })), btn('Send reset link', { kind: 'primary', type: 'submit' })), async () => {
-        await post('/auth/forgot', values(box.querySelector('form')))
-        box.replaceChildren(h('div', { class: 'banner' }, icon('check', 'sm'), 'If that address has an account, a reset link is on its way. Check your inbox.'))
-      }),
-    )
+    // The live region exists before the result lands in it, so the swap is announced.
+    const sent = h('div', { role: 'status' })
+    const form = onSubmit(h('form', null, field('Email', input({ name: 'email', type: 'email', required: true, autocomplete: 'username' })), btn('Send reset link', { kind: 'primary', type: 'submit' })), async (v) => {
+      await post('/auth/forgot', v)
+      head.sub.remove()
+      form.remove()
+      sent.append(h('div', { class: 'banner good' }, icon('check', 'sm'), h('span', null, 'If that address has an account, a reset link is on its way. Check your inbox.')))
+    })
+    const head = authLayout({ title: 'Reset your password', sub: 'Enter your account email. If it exists, we send a reset link valid for 30 minutes.' }, form, sent, backToSignin())
   } else if (path === '/reset') {
     const p = pw()
     authLayout(
-      h('h1', null, 'Choose a new password'),
+      { title: 'Choose a new password' },
       onSubmit(h('form', null, pwField('New password', p), btn('Save password', { kind: 'primary', type: 'submit' })), async (v) => {
         await post('/auth/reset', { token, password: v.password })
         toast('Password updated. Sign in with your new password.')
         nav('/signin', { replace: true })
       }),
+      backToSignin(),
     )
   } else if (path === '/verify') {
-    const box = h('div', { class: 'stack' }, h('p', { class: 'muted' }, 'Confirming your email…'))
-    authLayout(h('h1', null, 'Confirm email'), box)
+    const body = h('div', { class: 'stack' })
+    const { h1, sub } = authLayout({ title: 'Confirm email', sub: 'Confirming your email…' }, body)
+    sub.setAttribute('role', 'status')
     post('/auth/verify', { token })
       .then(async () => {
-        box.replaceChildren(h('div', { class: 'banner' }, icon('check', 'sm'), 'Email confirmed.'), h('a', { class: 'btn primary', href: '/' }, 'Continue'))
+        if (sub.isConnected) {
+          h1.textContent = 'Email confirmed'
+          document.title = 'Email confirmed · Relay'
+          sub.className = 'banner good'
+          sub.replaceChildren(icon('check', 'sm'), h('span', null, 'Your address is verified. You can now invite teammates and use it to recover your account.'))
+          body.append(h('a', { class: 'btn primary', href: '/' }, 'Continue'))
+        }
         await loadSession().catch(() => {})
         shell = null
       })
-      .catch((e) => box.replaceChildren(h('div', { class: 'form-error' }, icon('stop', 'sm'), e.message), h('a', { href: '/signin' }, 'Back to sign in')))
+      .catch((e) => {
+        sub.textContent = ''
+        body.append(errorBox(e.message), backToSignin())
+      })
   } else if (path === '/invite') {
-    const box = h('div', { class: 'stack' }, h('p', { class: 'muted' }, 'Checking your invitation…'))
-    authLayout(h('h1', null, 'Join workspace'), box)
+    const body = h('div', { class: 'stack' })
+    const { sub } = authLayout({ title: 'Join workspace', sub: 'Checking your invitation…' }, body)
+    sub.setAttribute('role', 'status')
     post('/invites/preview', { token })
       .then((inv) => {
+        if (!sub.isConnected) return
         const p = inv.existing ? pw('password', 'current-password') : pw()
-        box.replaceChildren(
-          h('p', null, 'You are invited to ', h('b', null, inv.org), ' as ', h('b', null, roleName(inv.role)), ' with ', h('b', null, inv.email), '.'),
+        sub.replaceChildren('You are invited to ', h('b', null, inv.org), ' as ', h('b', null, roleName(inv.role)), ' with ', h('b', null, inv.email), '.')
+        body.append(
           onSubmit(
             h('form', null, !inv.existing && field('Your name', input({ name: 'name', required: true, maxlength: 120, autocomplete: 'name' })), pwField(inv.existing ? 'Your Relay password' : 'Create a password', p), btn('Accept and join', { kind: 'primary', type: 'submit' })),
             async (v) => {
@@ -479,14 +499,18 @@ function authScreen(path, q) {
             },
           ),
         )
+        focusFirst()
       })
-      .catch((e) => box.replaceChildren(h('div', { class: 'form-error' }, icon('stop', 'sm'), e.message), h('a', { href: '/signin' }, 'Go to sign in')))
+      .catch((e) => {
+        sub.textContent = ''
+        body.append(errorBox(e.message), backToSignin('Go to sign in'))
+      })
   } else if (path === '/mfa') {
     if (!state.session?.mfaPending) return nav('/signin', { replace: true })
     let recovery = false
     const code = input({ name: 'code', required: true, inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, pattern: '[0-9]{6}' })
     const lab = h('span', null, 'Six-digit code from your authenticator app')
-    const toggle = h('button', { type: 'button', class: 'btn ghost sm' }, 'Use a recovery code instead')
+    const toggle = h('button', { type: 'button', class: 'linkish alt' }, 'Use a recovery code instead')
     toggle.onclick = () => {
       recovery = !recovery
       lab.textContent = recovery ? 'Recovery code' : 'Six-digit code from your authenticator app'
@@ -499,7 +523,7 @@ function authScreen(path, q) {
       code.focus()
     }
     authLayout(
-      h('h1', null, 'Two-step verification'),
+      { title: 'Two-step verification' },
       onSubmit(h('form', null, h('label', { class: 'field', dataset: { field: 'code' } }, lab, code, Object.assign(h('span', { class: 'err', role: 'alert' }), { hidden: true })), btn('Verify', { kind: 'primary', type: 'submit' }), toggle), async (v) => {
         await post('/auth/mfa', { code: v.code })
         await after()
@@ -509,8 +533,7 @@ function authScreen(path, q) {
   } else if (path === '/welcome') {
     if (!state.session) return nav('/signin', { replace: true })
     authLayout(
-      h('h1', null, 'Create a workspace'),
-      h('p', { class: 'muted' }, 'You are not a member of any workspace yet. Create one, or ask a teammate to invite you.'),
+      { title: 'Create a workspace', sub: 'You are not a member of any workspace yet. Create one, or ask a teammate to invite you.' },
       onSubmit(h('form', null, field('Brand or company', input({ name: 'name', required: true, maxlength: 120 })), btn('Create workspace', { kind: 'primary', type: 'submit' })), async (v) => {
         state.session = await post('/orgs', { ...v, ...regional() })
         shell = null
@@ -520,7 +543,6 @@ function authScreen(path, q) {
     )
   }
 }
-const values = (form) => Object.fromEntries(new FormData(form))
 
 // Session refresh when returning to the tab after a long absence.
 let hiddenAt = 0
