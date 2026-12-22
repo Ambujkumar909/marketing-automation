@@ -123,7 +123,7 @@ export function trendsModule(t) {
           { label: 'By week', hide: true, cell: (r) => weekBars(r.weeks, nm(r.value)) },
         ],
         rows,
-        { empty: empty('Nothing analysed in this period yet', side === 'own' ? 'Your own posts are analysed as they are published.' : 'Track competitors on the Competitors page; Relay looks back up to 90 days when you add one.', side !== 'own' && h('a', { class: 'btn sm', href: '/competitors' }, 'Go to Competitors')) },
+        { empty: empty('Nothing analysed in this period yet', side === 'own' ? 'Your own posts are analysed as they are published.' : 'Trends appear once competitors\u2019 posts are analysed. Add or check competitors on the Competitors page.', side !== 'own' && h('a', { class: 'btn sm', href: '/competitors' }, 'Go to Competitors')) },
       ),
       h('p', { class: 'tiny faint' }, `Engagement is each post against its own account\u2019s usual (1.0× is usual), counted once a post is 3 days old. A trend needs 3 posts in both periods.`),
     )
@@ -137,13 +137,13 @@ export function trendsModule(t) {
     body: h('div', { class: 'stack' },
       body,
       h('div', { class: 'grid2' },
-        h('div', null, h('h3', null, 'Best time to post'),
+        h('div', { class: 'stack' }, h('div', null, h('h3', null, 'Best time to post'),
           ['competitor', 'own'].map((s) => {
             const b = best(s)
             return h('p', { class: 'small' }, h('span', { class: 'strong' }, s === 'own' ? 'You: ' : 'Competitors: '), b ? ev(`${SLOT_NAME(b.slot)}, ${x(b.lift)} usual over ${b.n} posts`, b.ids, `Best time: ${SLOT_NAME(b.slot)}`) : 'not enough posts yet')
-          }),
-          h('h3', null, 'Offers'),
-          h('p', { class: 'small' }, 'Competitors ran ', ev(`${k.now.n} offer${k.now.n === 1 ? '' : 's'}`, k.now.ids, 'Competitor offers, last ' + t.days + ' days'), ` in the last ${t.days} days${k.now.kinds.length ? ' (' + k.now.kinds.join(', ') + ')' : ''}, against ${k.before.n} before.`)),
+          })),
+          h('div', null, h('h3', null, 'Offers'),
+          h('p', { class: 'small' }, 'Competitors ran ', ev(`${k.now.n} offer${k.now.n === 1 ? '' : 's'}`, k.now.ids, 'Competitor offers, last ' + t.days + ' days'), ` in the last ${t.days} days${k.now.kinds.length ? ' (' + k.now.kinds.join(', ') + ')' : ''}, against ${k.before.n} before.`))),
         h('div', null, h('h3', null, 'Posting rate'),
           table(
             [
@@ -169,7 +169,7 @@ export function playbookModule(pb, learning, reload) {
     h('form', { class: 'row wrap' },
       field('Half-life (days)', input({ name: 'halfLife', type: 'number', min: 3, max: 90, value: learning.halfLife, disabled: !edit }), { hint: 'A post this old counts half' }),
       field('Look back (days)', input({ name: 'days', type: 'number', min: 14, max: 365, value: learning.days, disabled: !edit }), { hint: 'Older posts are ignored' }),
-      field('Trend period (days)', input({ name: 'trendDays', type: 'number', min: 7, max: 30, value: learning.trendDays, disabled: !edit })),
+      field('Trend period (days)', input({ name: 'trendDays', type: 'number', min: 7, max: 30, value: learning.trendDays, disabled: !edit }), { hint: 'Compared with the same before' }),
       h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'auto', checked: learning.auto, disabled: !edit }), h('span', null, 'Let the backtest pick')),
       field('New competitor look back (posts)', input({ name: 'backfillCap', type: 'number', min: 0, max: 300, value: learning.backfillCap, disabled: !edit }), { hint: `Up to ${learning.backfillDays} days; about $${learning.perCompetitor.usd} each; 0 turns it off` }),
       edit && btn('Save', { sm: true, type: 'submit' })),

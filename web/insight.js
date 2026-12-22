@@ -1,6 +1,6 @@
 // Planner, post analytics, post analysis, competitors and AI briefs.
 import {
-  h, icon, get, post, del, fmt, btn, mod, table, empty, drawer, state, can, statusMark, toast, fail, busy, field, input, select,
+  h, icon, skeleton, get, post, del, fmt, btn, mod, table, empty, drawer, state, can, statusMark, toast, fail, busy, field, input, select,
   onSubmit, confirmBox,
 } from './ui.js'
 import { rankBars } from './charts.js'
@@ -324,11 +324,11 @@ export async function competitors(view, { signal, nav }) {
         flush: true,
         body: table(
           [
-            { label: 'Account', cell: (c) => h('div', null, h('div', { class: 'strong clip' }, '@' + c.handle), h('div', { class: 'tiny faint' }, fmt.platform(c.platform))) },
+            { label: 'Account', cls: 'cap', cell: (c) => h('div', null, h('div', { class: 'strong anywhere' }, '@' + c.handle), h('div', { class: 'tiny faint' }, fmt.platform(c.platform))) },
             { label: 'Followers', r: true, cell: (c) => fmt.compact(c.followers) },
             { label: 'Posts, 28 days', r: true, cell: (c) => fmt.n(c.recent) },
             { label: 'Measured', r: true, hide: true, cell: (c) => fmt.n(c.posts) },
-            { label: 'Last sync', hide: true, cell: (c) => (c.last_error ? h('span', { class: 'st bad', title: c.last_error }, icon('stop'), 'Failed') : h('span', { class: 'small muted' }, fmt.ago(c.last_synced_at))) },
+            { label: 'Last sync', hide: true, cls: 'cap', cell: syncState },
           ],
           list,
           {
@@ -341,15 +341,23 @@ export async function competitors(view, { signal, nav }) {
   )
 }
 
+// The worker stamps last_synced_at on a failed attempt too, so a failure says "tried", not "synced".
+function syncState(c) {
+  if (c.last_error) return h('div', null, h('span', { class: 'st bad' }, icon('stop'), 'Sync failed'), h('div', { class: 'small muted anywhere' }, c.last_error), c.last_synced_at && h('div', { class: 'tiny faint' }, 'Tried ' + fmt.ago(c.last_synced_at)))
+  return h('span', { class: 'small muted' }, c.last_synced_at ? fmt.ago(c.last_synced_at) : 'Not synced yet')
+}
+
 async function rivalDrawer(c, done) {
   const dr = drawer('@' + c.handle, { wide: true })
-  const list = await get(`/competitors/${c.id}/posts`).catch((e) => (fail(e), []))
-  dr.body.append(
+  dr.body.append(skeleton(4))
+  let failed
+  const list = await get(`/competitors/${c.id}/posts`).catch((e) => ((failed = e), []))
+  dr.body.replaceChildren(
     h(
       'div',
       { class: 'stack loose' },
       c.last_error && h('div', { class: 'form-error' }, icon('stop', 'sm'), c.last_error),
-      h('div', { class: 'facts' }, h('div', null, h('span', null, 'Followers'), h('b', null, fmt.compact(c.followers))), h('div', null, h('span', null, 'Posts, 28 days'), h('b', null, fmt.n(c.recent))), h('div', null, h('span', null, 'Last sync'), h('b', null, fmt.ago(c.last_synced_at)))),
+      h('div', { class: 'facts fill' }, h('div', null, h('span', null, 'Followers'), h('b', null, fmt.compact(c.followers))), h('div', null, h('span', null, 'Posts, 28 days'), h('b', null, fmt.n(c.recent))), h('div', null, h('span', null, c.last_error ? 'Last try' : 'Last sync'), h('b', null, c.last_synced_at ? fmt.ago(c.last_synced_at) : 'Not yet'))),
       h(
         'div',
         { class: 'sheet' },
@@ -361,7 +369,7 @@ async function rivalDrawer(c, done) {
               { label: 'Engagement', r: true, cell: (p) => fmt.compact(p.interactions) },
             ],
             list,
-            { onRow: (p) => postDrawer(p.id), empty: h('div', { class: 'mb' }, empty('No posts measured yet', 'They appear after the next sync.')) },
+            { onRow: (p) => postDrawer(p.id), empty: h('div', { class: 'mb' }, failed ? empty('Posts could not load', failed.message, btn('Try again', { sm: true, ic: 'refresh', onclick: () => rivalDrawer(c, done) })) : empty('No posts measured yet', 'They appear after the next sync.')) },
           ),
         }),
       ),

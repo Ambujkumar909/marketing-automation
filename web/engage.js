@@ -223,7 +223,11 @@ const STAGES = [
 export async function leads(view, { signal, nav }) {
   const [list, campaigns] = await Promise.all([get('/leads', { signal }), get('/campaigns', { signal }).catch(() => [])])
   const manage = can('leads.manage')
-  const reload = () => nav('/leads?keep=1')
+  // After a save the page is rebuilt; put focus back on the card that was edited or moved.
+  const reload = async (id) => {
+    await nav('/leads?keep=1')
+    if (id) document.querySelector(`.lcard[data-id="${id}"]`)?.focus()
+  }
   const open = list.filter((l) => !['won', 'lost'].includes(l.stage))
   const won = list.filter((l) => l.stage === 'won')
   view.append(
@@ -235,12 +239,12 @@ export async function leads(view, { signal, nav }) {
     ),
   )
   const board = h('div', { class: 'board' })
-  for (const [stage, label] of STAGES) {
+  for (const [i, [stage, label]] of STAGES.entries()) {
     const items = list.filter((l) => l.stage === stage)
     const lane = h(
       'section',
       { class: 'lane', 'aria-label': label, dataset: { stage } },
-      h('header', { class: 'mh' }, h('h2', null, label), h('span', { class: 'meta' }, `${items.length} · ${fmt.moneyCompact(items.reduce((s, l) => s + l.value, 0))}`)),
+      h('header', { class: 'mh' }, h('h2', null, label, h('span', { class: 'show-sm' }, ` · ${i + 1} of ${STAGES.length}`)), h('span', { class: 'meta' }, `${items.length} · ${fmt.moneyCompact(items.reduce((s, l) => s + l.value, 0))}`)),
       h(
         'div',
         { class: 'cards' },
@@ -248,11 +252,13 @@ export async function leads(view, { signal, nav }) {
           h(
             'button',
             { class: 'lcard', type: 'button', draggable: manage ? 'true' : null, dataset: { id: l.id }, onclick: () => leadForm(l, campaigns, reload) },
-            h('span', { class: 'row' }, h('span', { class: 'strong clip' }, l.contact), h('span', { class: 'spacer' }), l.value ? h('span', { class: 'strong num' }, fmt.moneyCompact(l.value)) : null),
-            h('span', { class: 'tiny faint clip' }, [l.platform && fmt.platform(l.platform), l.campaign, fmt.ago(l.updated_at)].filter(Boolean).join(' · ')),
+            h('span', { class: 'row' }, h('span', { class: 'strong clamp2' }, l.contact), h('span', { class: 'spacer' }), l.value ? h('span', { class: 'strong num' }, fmt.moneyCompact(l.value)) : null),
+            (l.platform || l.campaign) && h('span', { class: 'tiny faint clamp2' }, [l.platform && fmt.platform(l.platform), l.campaign].filter(Boolean).join(' · ')),
             l.notes && h('span', { class: 'small muted clamp2' }, l.notes),
+            h('span', { class: 'tiny faint' }, fmt.ago(l.updated_at)),
           ),
         ),
+        !items.length && h('p', { class: 'tiny faint none' }, 'No leads'),
       ),
     )
     if (manage) {
@@ -266,7 +272,7 @@ export async function leads(view, { signal, nav }) {
         try {
           await put('/leads/' + l.id, { stage, value: l.value, notes: l.notes, campaignId: l.campaign_id })
           toast(`Moved to ${label}.`)
-          reload()
+          reload(l.id)
         } catch (err) {
           fail(err)
         }
@@ -283,9 +289,13 @@ export async function leads(view, { signal, nav }) {
   board.addEventListener('dragend', (e) => e.target.closest?.('.lcard')?.classList.remove('dragging'))
   view.append(
     list.length
-      ? h('div', { class: 'sheet' }, board)
-      : h('div', { class: 'sheet' }, h('div', { class: 'mod' }, empty('No leads yet', 'Messages that ask about price, orders or availability become leads automatically. You can also add them by hand.', manage && btn('Add lead', { kind: 'primary', ic: 'plus', onclick: () => leadForm(null, campaigns, reload) })))),
+      ? board
+      : h('div', { class: 'sheet' }, h('div', { class: 'mod' }, empty('No leads yet', 'Messages that ask about price, orders or availability become leads automatically.' + (manage ? ' You can also add them by hand.' : ''), manage && btn('Add lead', { kind: 'primary', ic: 'plus', onclick: () => leadForm(null, campaigns, reload) })))),
   )
+  // Fade the right edge while more lanes are off screen. The observer also fires once the board is on the page.
+  const cue = () => board.classList.toggle('peek', board.scrollWidth - board.clientWidth - board.scrollLeft > 1)
+  board.addEventListener('scroll', cue, { passive: true })
+  new ResizeObserver(cue).observe(board)
 }
 
 function leadForm(l, campaigns, done) {
@@ -294,13 +304,12 @@ function leadForm(l, campaigns, done) {
   const form = onSubmit(
     h(
       'form',
-      { class: 'stack' },
+      { class: 'stack', id: 'lead-form' },
       !l && field('Contact', input({ name: 'contact', required: true, maxlength: 120, placeholder: 'Name or handle' })),
       l && field('Stage', select({ name: 'stage', value: l.stage, disabled: !manage }, STAGES)),
       field(`Value (${state.session.org.currency})`, input({ name: 'value', type: 'number', min: 0, step: '0.01', value: l?.value ?? '', disabled: !manage })),
       field('Campaign', select({ name: 'campaignId', value: l?.campaign_id || '', disabled: !manage }, [['', 'Unattributed'], ...campaigns.map((c) => [c.id, c.name])])),
       field('Notes', textarea({ name: 'notes', rows: 5, maxlength: 2000, value: l?.notes || '', disabled: !manage })),
-      manage && btn(l ? 'Save lead' : 'Add lead', { kind: 'primary', type: 'submit' }),
     ),
     async (v) => {
       const body = { ...v, value: v.value === '' ? 0 : Number(v.value), campaignId: v.campaignId || null }
@@ -308,12 +317,14 @@ function leadForm(l, campaigns, done) {
       else await post('/leads', body)
       toast(l ? 'Lead saved.' : 'Lead added.')
       dr.close()
-      done()
+      done(l?.id)
     },
   )
   dr.body.append(h('div', { class: 'stack loose' }, l && h('p', { class: 'small muted' }, `${l.platform ? 'From ' + fmt.platform(l.platform) + ' · ' : ''}created ${fmt.ago(l.created_at)}`), form))
-  if (l && manage) {
-    dr.foot.hidden = false
+  if (!manage) return
+  dr.foot.hidden = false
+  if (l) {
     dr.foot.append(btn('Delete lead', { kind: 'danger', ic: 'trash', onclick: async (e) => (await confirmBox({ title: `Delete ${l.contact}?`, ok: 'Delete', danger: true })) && busy(e.currentTarget, () => del('/leads/' + l.id)).then(() => (toast('Lead deleted.'), dr.close(), done())).catch(fail) }))
   }
+  dr.foot.append(btn(l ? 'Save lead' : 'Add lead', { kind: 'primary', type: 'submit', attrs: { form: 'lead-form' } }))
 }

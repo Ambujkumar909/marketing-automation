@@ -30,8 +30,7 @@ export async function intel(view, { signal, nav }) {
     h('div', { class: 'sheet' }, movesModule(alerts, reload)),
     h('div', { class: 'sheet' }, trendsModule(trends)),
     h('div', { class: 'sheet' }, mapModule(map, signal)),
-    h('div', { class: 'sheet grid2' }, gapsModule(gaps), themesModule(cats, reload)),
-    h('div', { class: 'sheet grid2' }, hookModule(), calendarModule(cal, reload)),
+    h('div', { class: 'sheet grid2 trio' }, gapsModule(gaps), themesModule(cats, reload), hookModule(), calendarModule(cal, reload)),
     h('div', { class: 'sheet' }, playbookModule(playbook, learning, reload)),
   )
 }

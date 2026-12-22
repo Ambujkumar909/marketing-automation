@@ -540,7 +540,7 @@ export async function campaigns(view, { q, signal, nav }) {
         flush: true,
         body: table(
           [
-            { label: 'Campaign', cls: 'cap', cell: (c) => h('div', null, h('div', { class: 'strong' }, c.name), h('div', { class: 'tiny faint clip' }, c.offer || c.goal || '')) },
+            { label: 'Campaign', cls: 'cap', cell: (c) => h('div', { class: 'anywhere' }, h('div', { class: 'strong' }, c.name), h('div', { class: 'tiny faint clip' }, c.offer || c.goal || '')) },
             { label: 'Status', hide: true, cell: (c) => statusMark(c.status) },
             { label: 'Posts', r: true, cell: (c) => h('span', { title: `${c.drafts} drafts, ${c.scheduled} scheduled, ${c.published} published` }, `${c.published}/${c.posts}`) },
             { label: 'Engagement', r: true, hide: true, cell: (c) => fmt.compact(c.interactions) },

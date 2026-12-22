@@ -49,7 +49,7 @@ export function nav(path, { replace } = {}) {
   // Same URL: a pushed in-page view (the phone inbox thread) is left by going back, not reopened by a re-render.
   if (location.pathname + location.search === path) return history.state ? history.back() : route()
   history[replace ? 'replaceState' : 'pushState'](null, '', path)
-  route()
+  return route()
 }
 document.addEventListener('click', (e) => {
   const a = e.target.closest('a[href^="/"]')
