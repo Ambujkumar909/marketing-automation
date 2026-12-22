@@ -2142,21 +2142,64 @@ table.tbl {
   align-content: start;
   min-height: 64px;
 }
-.week .d > span {
+.week .wd {
   font-size: var(--fs-xs);
   font-weight: 700;
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 .week .slot {
+  display: grid;
+  justify-items: center;
   background: var(--accent);
   color: var(--accent-ink);
+  border: 1px solid transparent;
   font-size: var(--fs-xs);
-  font-weight: 750;
-  border-radius: 3px;
-  padding: 3px 5px;
+  font-weight: 700;
+  border-radius: 6px;
+  padding: 3px 0;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+}
+.slot-why {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--sp-1);
+}
+.slot-why li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--sp-2);
+}
+.plan-row > .mod {
+  background: var(--sheet);
+}
+@media (max-width: 1099px) {
+  .plan-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 719px) {
+  .week {
+    gap: 2px;
+  }
+}
+
+/* Intelligence */
+.intel .empty {
+  padding: var(--sp-3) var(--sp-4);
+}
+.intel .empty .art {
+  display: none;
+}
+.intel .row.ends {
+  align-items: flex-end;
+}
+.intel .row.center {
+  justify-content: center;
+}
+.intel .sheet.grid2 {
+  align-items: start;
 }
 .week .slot.guess {
   background: transparent;
@@ -3923,7 +3966,7 @@ canvas.orbit {
   height: 420px;
   touch-action: none;
   cursor: grab;
-  border-radius: var(--r);
+  border-radius: var(--r-in);
   background: var(--sheet-2);
 }
 canvas.orbit:active {

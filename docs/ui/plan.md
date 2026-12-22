@@ -42,6 +42,7 @@ Strict CSP and no build are kept. Manrope is self-hosted and is the only font. N
 | B7 posts and campaigns | done; judged at the end | this commit |
 | B8 inbox | done; judged at the end | this commit |
 | B9 post analytics | done; judged at the end | this commit |
-| B10 intelligence and planner | **in progress** | |
-| B11 to B14 (`design.md` §7) | to do, in order | |
+| B10 intelligence and planner | done; judged at the end | this commit |
+| B11 campaigns, leads, competitors | **in progress** | |
+| B12 to B14 (`design.md` §7) | to do, in order | |
 | Final checks, final judge, push | to do | |

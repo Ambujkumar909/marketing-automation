@@ -1,7 +1,7 @@
 // Intelligence, self-learning part: "Suggest a post" (a creative brief from the playbook, with its
 // reasons and the posts behind them), "Trending now" (the last 14 days against the 14 before), and the
 // playbook with its track record and settings. Every number that rests on posts opens them.
-import { h, icon, get, post, put, fmt, btn, mod, table, empty, drawer, can, toast, fail, busy, field, input, onSubmit, svg } from './ui.js'
+import { h, icon, get, post, put, fmt, btn, mod, table, empty, drawer, state, can, toast, fail, busy, field, input, onSubmit, svg } from './ui.js'
 
 const FORMAT_NAME = { static: 'Photo', carousel: 'Carousel', reel: 'Reel', ugc: 'Customer video', recipe: 'Recipe', meme: 'Meme', 'before-after': 'Before and after', unboxing: 'Unboxing', 'talking-head': 'Talking to camera', 'product-close-up': 'Product close-up' }
 const HOOK_NAME = { question: 'Question', offer: 'Offer', number: 'Number', none: 'Plain statement', 'bold-claim': 'Bold claim', 'visual-surprise': 'Visual surprise', trend: 'Trend' }
@@ -38,14 +38,15 @@ export function suggestModule() {
     const r = await busy(b, () => post('/intel/next-post', { day: day.value }))
     if (r) showSuggestion(r)
   }
+  const off = !(can('content.create') && can('ai.use')) ? 'Your role cannot create posts.' : !state.session.ai && 'AI is off on this server, so Relay cannot write suggestions. Add an AI key in the server settings.'
   return mod('Suggest a post', {
-    meta: 'About $0.001 a suggestion',
+    meta: off ? null : 'About $0.001 a suggestion',
     body: h('div', { class: 'stack' },
       h('p', { class: 'small' }, 'Relay picks a theme, format, hook and time from what is working for your competitors and for you lately, writes the caption and a brief for the photo or reel, and saves it as a draft for that day.'),
-      h('p', { class: 'small muted' }, 'Relay does not make the photo or video. You shoot or design it from the brief, add it to the draft and submit it for approval.'),
-      can('content.create') && can('ai.use')
-        ? h('div', { class: 'row wrap' }, field('Day', day), btn('Suggest a post', { kind: 'primary', ic: 'wand', onclick: (e) => run(e.currentTarget).catch(fail) }))
-        : h('p', { class: 'small muted' }, 'Your role cannot create posts.'),
+      !off && h('p', { class: 'small muted' }, 'Relay does not make the photo or video. You shoot or design it from the brief, add it to the draft and submit it for approval.'),
+      off
+        ? h('p', { class: 'small muted' }, off)
+        : h('div', { class: 'row wrap ends' }, field('Day', day), btn('Suggest a post', { kind: 'primary', ic: 'wand', onclick: (e) => run(e.currentTarget).catch(fail) })),
     ),
   })
 }
@@ -122,7 +123,7 @@ export function trendsModule(t) {
           { label: 'By week', hide: true, cell: (r) => weekBars(r.weeks, nm(r.value)) },
         ],
         rows,
-        { empty: empty('Nothing analysed in this period yet', side === 'own' ? 'Your own posts are analysed as they are published.' : 'Track competitors in Channels; Relay looks back up to 90 days when you add one.') },
+        { empty: empty('Nothing analysed in this period yet', side === 'own' ? 'Your own posts are analysed as they are published.' : 'Track competitors on the Competitors page; Relay looks back up to 90 days when you add one.', side !== 'own' && h('a', { class: 'btn sm', href: '/competitors' }, 'Go to Competitors')) },
       ),
       h('p', { class: 'tiny faint' }, `Engagement is each post against its own account\u2019s usual (1.0× is usual), counted once a post is 3 days old. A trend needs 3 posts in both periods.`),
     )
@@ -151,6 +152,7 @@ export function trendsModule(t) {
               { label: 'Before', r: true, cell: (r) => String(r.before) },
             ],
             t.cadence,
+            { empty: h('p', { class: 'small muted' }, 'No posting history yet.') },
           )),
       ),
     ),

@@ -14,7 +14,7 @@ export async function planner(view, { signal, nav }) {
     h(
       'div',
       { class: 'pagehead' },
-      h('div', null, h('h1', null, 'Planner'), h('p', { class: 'sub' }, 'How often and when to post, set from what the stronger competitors do and what your own posts prove.')),
+      h('div', { class: 'headtext' }, h('h1', null, 'Planner'), h('p', { class: 'sub' }, 'How often and when to post, set from what the stronger competitors do and what your own posts prove.')),
       h('div', { class: 'actions' }, can('campaigns.manage') && h('a', { class: 'btn primary', href: '/campaigns?new=1' }, icon('wand'), 'Plan a campaign')),
     ),
   )
@@ -22,7 +22,11 @@ export async function planner(view, { signal, nav }) {
     view.append(h('div', { class: 'sheet' }, h('div', { class: 'mod' }, empty('No evidence yet', 'The planner needs posts from your channels or tracked competitors. Connect a channel or add competitors, then sync.', h('div', { class: 'row wrap' }, h('a', { class: 'btn primary', href: '/channels' }, 'Connect a channel'), h('a', { class: 'btn', href: '/competitors' }, 'Add competitors'))))))
     return
   }
+  const at = (hour) => String(hour).padStart(2, '0') + ':00'
+  const why = (s) => (s.score == null ? 'Default time until more posts are measured.' : `${s.score}× the account median across ${s.n} posts.`)
   for (const p of plans) {
+    // Monday first, like the week above it
+    const slotWhy = [...p.slots].sort((x, y) => ((x.dow + 6) % 7) - ((y.dow + 6) % 7) || x.hour - y.hour)
     const week = h(
       'div',
       { class: 'week', 'aria-label': 'Recommended weekly slots' },
@@ -30,8 +34,8 @@ export async function planner(view, { signal, nav }) {
         h(
           'div',
           { class: 'd' },
-          h('span', null, DAYS[d]),
-          p.slots.filter((s) => s.dow === d).map((s) => h('span', { class: 'slot' + (s.score == null ? ' guess' : ''), title: s.score == null ? 'Default time until more posts are measured' : `${s.score}× account median across ${s.n} posts` }, `${String(s.hour).padStart(2, '0')}–${String(s.hour + 3).padStart(2, '0')}`)),
+          h('span', { class: 'wd' }, DAYS[d]),
+          p.slots.filter((s) => s.dow === d).map((s) => h('span', { class: 'slot' + (s.score == null ? ' guess' : ''), title: why(s) }, h('span', null, at(s.hour)), h('span', null, '–' + at(s.hour + 3)))),
         ),
       ),
     )
@@ -54,7 +58,7 @@ export async function planner(view, { signal, nav }) {
           h(
             'div',
             { class: 'plan-row' },
-            h('div', { class: 'mod' }, h('div', { class: 'mb stack' }, h('h3', null, 'Weekly slots'), week, h('p', { class: 'tiny faint' }, 'Solid: measured windows ranked by performance relative to each account’s median. Dashed: default evening times until enough posts are measured.'))),
+            h('div', { class: 'mod' }, h('div', { class: 'mb stack' }, h('h3', null, 'Weekly slots'), week, h('ul', { class: 'slot-why small' }, slotWhy.map((s) => h('li', null, h('span', { class: 'strong' }, `${DAYS[s.dow]} ${at(s.hour)}–${at(s.hour + 3)}`), h('span', { class: 'muted' }, why(s))))), h('p', { class: 'tiny faint' }, 'Solid: measured windows ranked by performance relative to each account’s median. Dashed: default evening times until enough posts are measured.'))),
             h(
               'div',
               { class: 'mod' },

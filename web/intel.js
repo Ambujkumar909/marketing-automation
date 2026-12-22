@@ -1,7 +1,7 @@
 // Intelligence: competitor moves, the category view, content gaps and grounded questions.
 // Everything shown here is computed by the server from stored posts; only "Draft a counter-post"
 // and "Ask" call the model, and only when pressed.
-import { h, icon, get, post, put, del, fmt, btn, mod, table, empty, drawer, can, toast, fail, busy, field, input, textarea, tip, onSubmit } from './ui.js'
+import { h, icon, get, post, put, del, fmt, btn, mod, table, empty, drawer, state, can, toast, fail, busy, field, input, textarea, tip, onSubmit } from './ui.js'
 import { rotate, project, layout, churn, nearest } from './orbit.js'
 import { suggestModule, trendsModule, playbookModule } from './learn.js'
 
@@ -23,15 +23,16 @@ export async function intel(view, { signal, nav }) {
     get('/intel/learning', { signal }),
   ])
   const reload = () => nav('/intel?keep=1')
+  view.classList.add('intel')
   view.append(
     h('div', { class: 'pagehead' }, h('div', null, h('h1', null, 'Intelligence'), h('p', { class: 'sub' }, 'What tracked competitors are doing, worked out from every post Relay has analysed.'))),
-    h('div', { class: 'sheet grid2' }, suggestModule(), movesModule(alerts, reload)),
+    h('div', { class: 'sheet grid2' }, suggestModule(), askModule()),
+    h('div', { class: 'sheet' }, movesModule(alerts, reload)),
     h('div', { class: 'sheet' }, trendsModule(trends)),
     h('div', { class: 'sheet' }, mapModule(map, signal)),
     h('div', { class: 'sheet grid2' }, gapsModule(gaps), themesModule(cats, reload)),
     h('div', { class: 'sheet grid2' }, hookModule(), calendarModule(cal, reload)),
     h('div', { class: 'sheet' }, playbookModule(playbook, learning, reload)),
-    h('div', { class: 'sheet' }, askModule()),
   )
 }
 
@@ -67,6 +68,8 @@ function hookModule() {
 }
 
 // ---------- Festival calendar ----------
+const FIRST_DATES = 6
+let allDates = false // stays open across the reloads that saving causes
 function calendarModule(cal, reload) {
   const edit = can('campaigns.manage')
   const s = cal.settings
@@ -76,10 +79,14 @@ function calendarModule(cal, reload) {
       checked: f.enabled,
       disabled: !edit,
       'aria-label': 'Post for ' + f.name,
-      onchange: (e) => put('/calendar/festivals/' + f.key, { enabled: e.currentTarget.checked }).then(() => toast(e.currentTarget.checked ? `Relay will draft a ${f.name} post.` : `No ${f.name} post.`), fail),
+      onchange: (e) => {
+        const box = e.currentTarget // gone from the event by the time the request returns
+        const on = box.checked
+        put('/calendar/festivals/' + f.key, { enabled: on }).then(() => toast(on ? `Relay will draft a ${f.name} post.` : `No ${f.name} post.`), (err) => ((box.checked = !on), fail(err)))
+      },
     })
   const settings = onSubmit(
-    h('form', { class: 'row wrap' },
+    h('form', { class: 'row wrap ends' },
       h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'enabled', checked: s.enabled, disabled: !edit }), h('span', null, 'Draft posts for these dates')),
       field('Days ahead', input({ name: 'leadDays', type: 'number', min: 1, max: 30, value: s.leadDays, disabled: !edit })),
       field('Posting hour', input({ name: 'postHour', type: 'number', min: 0, max: 23, value: s.postHour, disabled: !edit })),
@@ -94,26 +101,49 @@ function calendarModule(cal, reload) {
     h('form', { class: 'row wrap' }, input({ name: 'title', required: true, maxlength: 120, placeholder: 'Your own date, like a launch', 'aria-label': 'Title' }), input({ name: 'day', type: 'date', required: true, 'aria-label': 'Date' }), input({ name: 'note', maxlength: 500, placeholder: 'Note for the draft (optional)', 'aria-label': 'Note' }), btn('Add', { sm: true, type: 'submit' })),
     async (v) => {
       await post('/calendar/events', v)
+      allDates = true // the new date may sit below the first six
       toast('Added. Relay drafts a post for it ahead of the day.')
       reload()
     },
   )
-  const rows = [...cal.festivals.map((f) => ({ ...f, kind: 'festival' })), ...cal.events.map((e) => ({ ...e, name: e.title, kind: 'event' }))].sort((x, y) => x.day.localeCompare(y.day)).slice(0, 25)
+  const rows = [...cal.festivals.map((f) => ({ ...f, kind: 'festival' })), ...cal.events.map((e) => ({ ...e, name: e.title, kind: 'event' }))].sort((x, y) => x.day.localeCompare(y.day))
+  const cols = [
+    { label: '', cell: (r) => (r.kind === 'festival' ? toggle(r) : edit && btn('', { sm: true, kind: 'ghost', ic: 'trash', title: 'Remove ' + r.name, onclick: (e) => busy(e.currentTarget, () => del('/calendar/events/' + r.id)).then(reload, fail) })) },
+    { label: 'Date', cell: (r) => fmt.date(r.day + 'T12:00:00Z', { day: 'numeric', month: 'short', year: 'numeric' }) },
+    { label: 'Occasion', cell: (r) => h('span', null, r.name, r.moon_dependent ? h('span', { class: 'tiny faint' }, ' (may move a day)') : null) },
+    { label: 'Draft', cell: (r) => (r.post_id ? h('a', { href: '/posts?keep=1' }, 'Made') : h('span', { class: 'tiny faint' }, '—')) },
+  ]
+  const draw = (list) => table(cols, list, { empty: h('p', { class: 'small muted' }, 'No dates ahead.') })
+  let tbl = draw(allDates ? rows : rows.slice(0, FIRST_DATES))
+  const more =
+    !allDates &&
+    rows.length > FIRST_DATES &&
+    h(
+      'div',
+      { class: 'row center' },
+      btn(`Show all ${rows.length} dates`, {
+        sm: true,
+        onclick: () => {
+          allDates = true
+          const full = draw(rows)
+          tbl.replaceWith(full)
+          tbl = full
+          more.remove()
+          const next = full.querySelectorAll('tbody tr')[FIRST_DATES]
+          const target = next.querySelector('input, button, a') || next
+          if (target === next) next.tabIndex = -1
+          target.focus()
+        },
+      }),
+    )
   return mod('Festival calendar', {
     meta: 'Dates from the Government of India holiday list',
     body: h(
       'div',
       { class: 'stack' },
       settings,
-      table(
-        [
-          { label: '', cell: (r) => (r.kind === 'festival' ? toggle(r) : edit && btn('', { sm: true, kind: 'ghost', ic: 'trash', title: 'Remove ' + r.name, onclick: (e) => busy(e.currentTarget, () => del('/calendar/events/' + r.id)).then(reload, fail) })) },
-          { label: 'Date', cell: (r) => fmt.date(r.day + 'T12:00:00Z', { day: 'numeric', month: 'short', year: 'numeric' }) },
-          { label: 'Occasion', cell: (r) => h('span', null, r.name, r.moon_dependent ? h('span', { class: 'tiny faint' }, ' (may move a day)') : null) },
-          { label: 'Draft', cell: (r) => (r.post_id ? h('a', { href: '/posts?keep=1' }, 'Made') : h('span', { class: 'tiny faint' }, '—')) },
-        ],
-        rows,
-      ),
+      tbl,
+      more,
       edit && addEvent,
     ),
   })
@@ -153,7 +183,7 @@ function movesModule(alerts, reload) {
         'div',
         { class: 'row wrap' },
         a.permalink && h('a', { class: 'btn sm ghost', href: a.permalink, target: '_blank', rel: 'noopener noreferrer' }, icon('external'), 'Open post'),
-        can('ai.use') && a.kind !== 'cadence' && btn('Draft a counter-post', { sm: true, ic: 'wand', onclick: (e) => draft(a, e.currentTarget).catch(fail) }),
+        can('ai.use') && state.session.ai && a.kind !== 'cadence' && btn('Draft a counter-post', { sm: true, ic: 'wand', onclick: (e) => draft(a, e.currentTarget).catch(fail) }),
         can('competitors.manage') && btn('Dismiss', { sm: true, kind: 'ghost', onclick: (e) => dismiss(a, e.currentTarget).catch(fail) }),
       ),
     )
@@ -161,7 +191,7 @@ function movesModule(alerts, reload) {
   return mod('Competitor moves', {
     meta: alerts.length ? `${alerts.length} open` : null,
     body: alerts.length
-      ? h('ul', { class: 'moves' }, alerts.map(item))
+      ? h('div', null, can('ai.use') && !state.session.ai && h('p', { class: 'small muted' }, 'AI is off on this server, so counter-posts cannot be drafted.'), h('ul', { class: 'moves' }, alerts.map(item)))
       : empty('No moves right now', 'Relay checks every hour for a post far above its account\u2019s usual engagement, a new offer, or a jump in posting rate.'),
   })
 }
@@ -300,7 +330,7 @@ function mapModule({ themes, posts }, signal) {
 function gapsModule(g) {
   const rows = g.themes
   const body = !g.competitorAnalysed
-    ? empty('No competitor posts analysed yet', null)
+    ? empty('No competitor posts analysed yet', 'Gaps show once tracked competitors’ posts are analysed.', h('a', { class: 'btn sm', href: '/competitors' }, 'Go to Competitors'))
     : h(
         'div',
         { class: 'stack' },
@@ -346,6 +376,7 @@ function themesModule(cats, reload) {
         },
       ],
       cats,
+      { empty: empty('No themes yet', 'Relay proposes themes weekly once posts are analysed.') },
     ),
   })
 }
@@ -373,8 +404,9 @@ function askModule() {
         ),
     )
   }
+  const off = !can('ai.use') ? 'Your role cannot use AI features.' : !state.session.ai && 'AI is off on this server, so questions cannot be answered. Add an AI key in the server settings.'
   return mod('Ask about competitors', {
-    meta: 'Answers cite the posts they rest on',
-    body: h('div', { class: 'stack' }, q, h('div', { class: 'row' }, can('ai.use') ? btn('Ask', { kind: 'primary', onclick: (e) => run(e.currentTarget).catch(fail) }) : h('span', { class: 'small muted' }, 'Your role cannot use AI features.')), out),
+    meta: off ? null : 'Answers cite the posts they rest on',
+    body: off ? h('p', { class: 'small muted' }, off) : h('div', { class: 'stack' }, q, h('div', { class: 'row' }, btn('Ask', { kind: 'primary', onclick: (e) => run(e.currentTarget).catch(fail) })), out),
   })
 }
