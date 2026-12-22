@@ -64,3 +64,20 @@ invite expired next step; focus after forgot is sent; `.linkish:focus-visible` u
 
 ## Not judged
 Real server round trips, screen readers, motion, hover and pressed states, 320 and 1024 widths, 200% zoom, forced colours.
+
+---
+
+# Round 3: after B4c (`ebe4073`) — PASS
+
+Judge: reality-checker on Opus 5.6. Evidence: `shots/b4c`, `b4c-dark`, `b4c-auth`. No automatic failures, no regressions found.
+
+| Screen | signin | signup | welcome | forgot | invite | mfa | reset | verify |
+|---|---|---|---|---|---|---|---|---|
+| Round 3 | 8.7 | 8.4 | 8.3 (carried over) | 8.3 | 8.3 | 8.3 | **8.1** | **8.0** |
+| Round 2 | 8.6 | 8.4 | 8.3 | 8.1 | 8.1 | 8.1 | 7.9 | 7.7 |
+
+reset: Visual 8, Hierarchy 8, Consistency 8, Responsive 9, A11y 8, Polish 8, Match 8. verify: 8 on all seven.
+
+Optional, for B14: on reset, put "Link expired?" above "Back to sign in"; no focus outline on the forgot heading (not interactive); same border and radius for success and error boxes.
+
+Not judged: a real field error with `aria-invalid`, screen readers, reduced motion, dark at 768 for these states.
