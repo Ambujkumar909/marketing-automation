@@ -35,11 +35,15 @@ const add = [
 if (add.length) appendFileSync(file, (have && !have.endsWith('\n') ? '\n' : '') + add.map(([k, v]) => `${k}=${v}`).join('\n') + '\n', { mode: 0o600 })
 console.log(add.length ? `Added ${add.map(([k]) => k).join(', ')} to ${file}.` : `${file} already complete.`)
 
-// On Linux the containers read these 0600 files as their own users: Postgres (uid 70) reads db_app
-// when it creates the app role, and the app (uid 1000) reads .env.relay. Docker Desktop on Windows
-// and macOS does not enforce file owners, so this only matters on Linux.
+// On Linux the containers read these 0600 files as their own users: Postgres reads db_app when it
+// creates the app role, and the app (uid 1000) reads .env.relay. The database image is
+// pgvector/pgvector (Debian), whose postgres user is uid 999; the earlier postgres:17-alpine image
+// used uid 70, so files set up for it are moved to 999 when this runs again. Docker Desktop on
+// Windows and macOS does not enforce file owners, so this only matters on Linux.
+const DB_UID = 999
+const APP_UID = 1000
 if (process.platform === 'linux') {
-  const owners = [[`${dir}/db_app`, 70], [file, 1000]]
+  const owners = [[`${dir}/db_app`, DB_UID], [file, APP_UID]]
   const wrong = owners.filter(([f, uid]) => statSync(f).uid !== uid)
   if (wrong.length && process.getuid?.() === 0) {
     for (const [f, uid] of wrong) chownSync(f, uid, statSync(f).gid)
