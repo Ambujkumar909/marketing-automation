@@ -24,18 +24,14 @@ Start Claude Code in `C:/Users/ambuj/Downloads/marketing_automation/relay-ui` so
 - Tests read web files: keep `'/intel': ['Intelligence'` in `app.js`, `from './orbit.js'` in `intel.js`, and the exports of `orbit.js` free of DOM use.
 - Never touch ports 4180/4173, Docker projects `relay`/`relay-studio`, the `studio` folder or live APIs.
 
-## For the final report to the owner (backend, not fixed here)
-- "1 post need attention" and lowercase "video posts earn" come from `src/modules/analytics.mjs:139,150`.
+## Current state (22 Dec 2026)
+- B1 to B14 are done and the branch is pushed, not merged. From B12 on the lead worked alone, without agents, by owner request.
+- Final evidence: `eval/scores-final.md`. The scores after B11 are the lead's own, not an independent judge's.
+- `src/` changed in B12: message wording only, plus one log line that keeps the cause of AI provider errors.
+- Workspace wide rule: no file names, keys, costs, model ids or event codes in anything a user can read.
 
-## State at handover
-- Committed: B1 to B5. Next: B4b, then B6 (overview), then judge the overview.
-- Two checks are open from B5. Have `frontend-developer` do them at the start of B4b:
-  1. The clipped-content check at 375 and 768 on every route (scrollWidth over clientWidth, overflow hidden, no ellipsis). The builder's B5 report never reached the lead, so there is no result on record. The lead looked at overview-768, campaigns-375 and channels-375 only.
-  2. Confirm the dots on the auth left panel no longer run behind the small text (requested with B5, not verified).
-- Tests: one full run during B5 gave 478 of 480. The names of the two failures were not captured, and the builder may have been working at the same time. Three later runs on the same files passed 480 of 480. If it happens again, save the full output and find the cause.
-- Faster test run: split `test/*.test.mjs` into three groups and run them side by side, each with `node --test --test-concurrency=1` (about 13 seconds).
-- Both dev servers were stopped at handover; start them again as described above.
-
-## Added during B7
-- Intermittent test failure: `test/intel.db.test.mjs` "photo: stores the image with a 7-day hard limit" (6 instead of 7). `expires_at` uses the app clock, `created_at` the database clock, and the test truncates to whole days, so it fails when the database runs about 0.5s or more ahead. Measured offset on 22 Dec: 0.1s ahead, so this is the likely cause, not proven. Not a web/ problem; report to the owner.
-- B13 owns the drawer styling of `design.md` §4.9 (surface, 16px corners, 90dvh); B7 left it alone.
+## Open points for the owner
+- Post analytics compares a post over 120 days, the post drawer over 90 days, so the two can differ slightly.
+- `test/intel.db.test.mjs` "photo: stores the image with a 7-day hard limit" failed once: `expires_at` uses the app clock and `created_at` the database clock. Clock offset is the likely cause, not proven.
+- Not tested: screen readers, a real phone, Firefox and Safari, live networks, AI features with a key.
+- AI and email are switched on in the server settings; see the README.

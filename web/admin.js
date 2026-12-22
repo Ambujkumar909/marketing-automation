@@ -715,10 +715,10 @@ export async function audit(view, { q, signal, nav }) {
   let next = first.next
   const detail = (text) => text && h('span', { class: 'small muted anywhere' }, text) // no text leaves the cell empty, so phones drop the line
   const cols = [
-    { label: 'When', cls: 'nowrap', cell: (r) => h('div', null, h('div', { class: 'small strong' }, fmt.dateTime(r.created_at)), h('div', { class: 'tiny faint' }, '#' + r.id)) },
+    { label: 'When', cls: 'nowrap', cell: (r) => h('span', { class: 'small strong' }, fmt.dateTime(r.created_at)) },
     { label: 'Event', cell: (r) => h('span', { class: 'tag' }, eventName(r.action)) },
-    { label: 'Actor', cell: (r) => h('div', { class: 'anywhere' }, h('div', null, r.actor_email || 'system'), r.ip && h('div', { class: 'tiny faint' }, r.ip)) },
-    { label: 'Detail', cell: (r) => detail(Object.entries(r.meta || {}).map(([k, x]) => `${sentence(k)}: ${plain(x)}`).join(' · ').slice(0, 160)) },
+    { label: 'Actor', cell: (r) => h('div', { class: 'anywhere actor' }, h('div', null, r.actor_email || 'system'), r.ip && h('div', { class: 'tiny faint' }, r.ip)) },
+    { label: 'Detail', cell: (r) => detail(Object.entries(r.meta || {}).sort(([a], [b]) => (b === 'from') - (a === 'from')).map(([k, x]) => `${sentence(k)}: ${plain(x)}`).join(' · ').slice(0, 160)) },
   ]
   const list = table(cols, first.items, { empty: h('div', { class: 'mb' }, empty('No events', 'Nothing matches this filter yet.')) })
   // "Load older" adds rows built the same way to the table already on screen.

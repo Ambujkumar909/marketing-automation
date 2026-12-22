@@ -2478,6 +2478,10 @@ button.li {
   text-align: center;
   padding: var(--sp-3) 0;
 }
+/* room for a usual address on one line; longer ones still wrap */
+.actor {
+  min-width: 150px;
+}
 .anywhere {
   overflow-wrap: anywhere;
 }
@@ -4262,8 +4266,44 @@ dialog.dlg .row.end {
   .heat .c {
     border: 1px solid CanvasText;
   }
+  .seg button[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+  }
+  .legend i {
+    forced-color-adjust: none;
+  }
 }
 @media print {
+  /* always the light palette on paper */
+  :root,
+  :root[data-theme='dark'] {
+    --L: initial;
+    --D: ;
+    color-scheme: light;
+  }
+  .mod,
+  .kpi,
+  .tile,
+  tr {
+    break-inside: avoid;
+    box-shadow: none;
+  }
+  .mod:has(tr:nth-child(12)) {
+    break-inside: auto;
+  }
+  .seg,
+  .toasts {
+    display: none;
+  }
+  /* charts are drawn for the screen's width, so scale them to the paper */
+  .chart.fill {
+    flex: none;
+  }
+  .chart.fill svg {
+    position: static;
+    width: 100%;
+    height: auto;
+  }
   .rail,
   .top,
   .tabbar,

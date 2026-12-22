@@ -46,5 +46,5 @@ Strict CSP and no build are kept. Manrope is self-hosted and is the only font. N
 | B11 campaigns, leads, competitors | done; judged at the end | this commit |
 | B12 AI briefs, media, channels, settings, team, audit; login fit; plain wording | done (lead builds from here, no subagents, by owner request) | this commit |
 | B13 overlays, empty states, 404; actions after a confirmation work again | done | this commit |
-| B14 sweep, then final checks | **in progress** | |
-| Final checks, final judge, push | to do | |
+| B14 sweep, then final checks (`eval/scores-final.md`) | done | this commit |
+| Final checks, scores (by the lead), push | done; not merged | this commit |
