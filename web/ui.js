@@ -237,14 +237,16 @@ export const btn = (label, { kind = '', ic, onclick, type = 'button', title, sm,
 export async function busy(button, fn) {
   if (button.getAttribute('aria-busy') === 'true') return
   button.setAttribute('aria-busy', 'true')
+  button.style.width = button.offsetWidth + 'px' // hold the width while the spinner is in
   const old = button.querySelector('.i')
-  const spin = icon('refresh')
+  const spin = icon('refresh', 'sm')
   if (old) old.replaceWith(spin)
   else button.prepend(spin)
   try {
     return await fn()
   } finally {
     button.removeAttribute('aria-busy')
+    button.style.width = ''
     if (old) spin.replaceWith(old)
     else spin.remove()
   }
@@ -267,7 +269,7 @@ const STATUS = {
 }
 export const statusMark = (s, label) => {
   const [cls, ic, text] = STATUS[s] || ['', 'info', s]
-  return h('span', { class: 'st ' + cls }, icon(ic), label || text)
+  return h('span', { class: 'st ' + cls + (s === 'pending_approval' ? ' hatch' : '') }, icon(ic), label || text)
 }
 export const statusLabel = (s) => (STATUS[s] || [, , s])[2]
 
@@ -359,7 +361,7 @@ export function formError(form, e) {
       if (f) {
         f.classList.add('invalid')
         const er = f.querySelector('.err')
-        er.textContent = e.message
+        er.replaceChildren(icon('alert', 'sm'), e.message)
         er.hidden = false
         if (!placed) f.querySelector('input,textarea,select')?.focus()
         placed = true
