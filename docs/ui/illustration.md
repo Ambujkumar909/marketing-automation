@@ -153,20 +153,22 @@ Only those with a daily series already in the dashboard payload (`data.series`):
 
 | KPI | Hue class | Bucket rule |
 |---|---|---|
-| followers, reach | `sp-blue` | followers: last non-null per bucket (a level); reach: sum |
-| interactions, posts | `sp-amber` | sum |
-| leads | `sp-violet` | sum |
+| followers, reach | `sp-blue` | followers: last non-null per bucket (a level); reach: mean per day |
+| interactions, posts | `sp-amber` | mean per day |
+| leads | `sp-violet` | mean per day |
+
+Mean, never sum: buckets hold unequal numbers of days (31 days in 24 columns), so a sum draws peaks that are not in the data.
 
 Hue only groups; it never signals good or bad (the delta does that).
 
 ### Build (`sparkDots(values, hue, agg)` in charts.js)
 
 - Columns: `N = min(values.length, matchMedia('(max-width: 599px)').matches ? 12 : 24)`. Bucket i is `values.slice(floor(i*len/N), floor((i+1)*len/N))`; all-null bucket stays null.
-- Rows: 8. `max = Math.max(0, ...buckets)`. Filled rows: null or `v<=0` gives 0; otherwise `max(1, round(v/max*8))`. Zero baseline always, so a flat audience looks flat.
+- Rows: 8. `max = Math.max(0, ...buckets)`. Filled rows: null or `v<=0` gives 0; otherwise `max(1, round(v/max*8))`. Zero baseline always, so a flat audience looks flat. Level series (followers): the top filled dot of each column at full strength, those below at .35.
 - `svg.spark`, `viewBox="0 0 N*5 40"`, `width=N*5 height=40`. For column c and row r (0 at the bottom): `circle cx=c*5+2.5 cy=37.5-r*5 r=1.6`, class `on` if `r < filled`, else `off`. Null column: draw only the bottom dot as `off`. Maximum 192 circles.
 - Return `null` (render nothing) when `values.length < 2` or every value is null or 0.
 - CSS: `.spark{flex:none;max-width:45%;height:auto} .spark circle{fill:var(--hue)} .spark .off{opacity:.14} .sp-blue{--hue:var(--art-blue)} .sp-amber{--hue:#E89A1C} .sp-violet{--hue:var(--art-violet)}`; dark `.off{opacity:.2}`, amber `#F0AA3A`. Forced colours: `.on{fill:CanvasText}`, `.off{display:none}`.
 - Placement: in the KPI card's white inner panel, bottom right, value and delta on the left (`display:flex; justify-content:space-between; align-items:flex-end; gap:8px`, left side `min-width:0`). If the card is under about 180px wide (2-up at 375), put the spark below the delta instead of shrinking the number.
 - Accessibility: `aria-hidden="true"` and `focusable="false"`. No title, tooltip or hover. The KPI button's `aria-label` (label and value) plus the drill-down chart and its table carry the meaning. No animation.
 
-Check to leave behind (developer): bucket/level helper is pure; assert that `[0,0]` yields no SVG, a single positive value in a series fills 8 rows in its column and 0 elsewhere, and 90 days gives 24 (12) columns.
+Check to leave behind (developer): bucket/level helper is pure; assert that `[0,0]` yields no SVG, a single positive value in a series fills 8 rows in its column and 0 elsewhere, 90 days gives 24 (12) columns, and an even 31-day series gives equal columns.

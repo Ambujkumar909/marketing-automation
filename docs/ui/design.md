@@ -268,7 +268,7 @@ Radius 12, 1px border (status colour at 30% via color-mix), wash fill, padding 1
 Frame: card with title and metric `.seg` in header. Plot height 240 (200 ≤719), `--sheet` ground, gridlines `--grid` dashed `3 4`, baseline `--axis` solid, axis text 12 `--ink-3`. Lines 2.5px, round joins, no smoothing. You: `--s1` solid with vertical gradient area (.22 to 0; unique gradient id per chart). Competitors: `--s2`, `stroke-dasharray: 6 4`, no area. Hover: 1px `--axis` crosshair, 9px dots with `--sheet` ring.
 **Legend:** top left, 12/600, 16px between items, 6px between key and text; key is a line matching the stroke (dashed for competitors).
 **Tooltip** (`.tip`): `--raised`, 1px `--rule`, radius 12, `--e2`, padding 10 12, min 140; date 12/700, rows with 3px colour key, name `--ink-2`, value `--ink` 700 right.
-**Sparse series (Overview trend only):** when the range is over 14 days, bucket by week counted back from the last day (interactions, reach, leads = sum; audience = last value). Note reads "... per week". "Show as table" keeps daily values. Do not bucket 7 days or drawer charts.
+**Sparse series (Overview trend only):** when the range is over 14 days, bucket by week counted back from the last day (interactions, reach, leads = sum; audience = last value). Plot full weeks only (a part week reads as a false dip); say so in the note. Note reads "... per week". "Show as table" keeps daily values. Do not bucket 7 days or drawer charts.
 States: no data = the existing `.chart-none` sentence in a 200px dashed `--rule-2` box; loading = dim after 120ms; keyboard readout and table toggle stay.
 Heatmap cells radius 6, gap 3, legend kept. Funnel and `.meter`: 8px pill bars on `--sunken`, fill `--accent`.
 

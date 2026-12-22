@@ -37,6 +37,7 @@ Strict CSP and no build are kept. Manrope is self-hosted and is the only font. N
 | B4b auth fix round | done; round 2: six of eight pass, reset 7.9, verify 7.7 | 886482a |
 | B4c expired links and result boxes (list in `eval/scores-auth.md`, round 2) | **in progress** | |
 | B5 cards and tables | done; both open checks closed in B4b | 0bbd586 |
-| B6 overview | done; judging | this commit |
+| B6 overview | done; judge 7.7 | 4b19a46 |
+| B6b overview fixes (list in `eval/scores-overview.md`) | to do, after B4c | |
 | B7 to B14 (`design.md` §7) | to do, in order | |
 | Final checks, final judge, push | to do | |
