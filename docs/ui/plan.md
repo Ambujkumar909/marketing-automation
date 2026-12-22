@@ -34,5 +34,7 @@ Strict CSP and no build are kept. Manrope is self-hosted and is the only font. N
 | B2 controls | done | 25f4cbc |
 | B3 app shell | done | c9f2c41 |
 | B4 auth | done; judge: signin 8.4, signup 8.1, other six 7.0-7.7 | 56afe60 |
-| B4b auth fix round | queued after B5 | |
-| B5 cards and tables | in progress | |
+| B4b auth fix round (list in `eval/scores-auth.md`) | **next** | |
+| B5 cards and tables | done, two checks open (see `handover.md`) | 0bbd586 |
+| B6 to B14 (`design.md` §7) | to do, in order | |
+| Final checks, final judge, push | to do | |
