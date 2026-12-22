@@ -297,6 +297,7 @@ export const statusMark = (s, label) => {
   return h('span', { class: 'st ' + cls + (s === 'pending_approval' ? ' hatch' : '') }, icon(ic), label || text)
 }
 export const statusLabel = (s) => (STATUS[s] || [, , s])[2]
+export const statusIcon = (s) => (STATUS[s] || [, 'info'])[1]
 
 export function delta(k, { suffix = '' } = {}) {
   if (!k || k.delta == null || !isFinite(k.delta)) return h('span', { class: 'delta flat' }, 'No prior data')

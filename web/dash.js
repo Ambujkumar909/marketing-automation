@@ -176,7 +176,7 @@ export async function overview(view, { signal, nav }) {
             h('span', { class: 'sev ' + cls }, icon(ic)),
             // floated, so the text below the button gets the tile's full width
             h('div', null, go && btn('', { kind: 'ghost', sm: true, ic: 'right', title: 'Open', onclick: go, attrs: { 'aria-label': 'Open: ' + i.title } }), h('span', { class: 'sevword ' + cls }, word), h('h3', null, i.title), h('p', null, i.detail)),
-                      )
+          )
         }),
       )
     : empty('Nothing needs attention', 'Relay checks cadence, format performance, approvals, failed posts, open messages and competitors every time this page loads.')

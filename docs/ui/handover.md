@@ -35,3 +35,7 @@ Start Claude Code in `C:/Users/ambuj/Downloads/marketing_automation/relay-ui` so
 - Tests: one full run during B5 gave 478 of 480. The names of the two failures were not captured, and the builder may have been working at the same time. Three later runs on the same files passed 480 of 480. If it happens again, save the full output and find the cause.
 - Faster test run: split `test/*.test.mjs` into three groups and run them side by side, each with `node --test --test-concurrency=1` (about 13 seconds).
 - Both dev servers were stopped at handover; start them again as described above.
+
+## Added during B7
+- Intermittent test failure: `test/intel.db.test.mjs` "photo: stores the image with a 7-day hard limit" (6 instead of 7). `expires_at` uses the app clock, `created_at` the database clock, and the test truncates to whole days, so it fails when the database runs about 0.5s or more ahead. Measured offset on 22 Dec: 0.1s ahead, so this is the likely cause, not proven. Not a web/ problem; report to the owner.
+- B13 owns the drawer styling of `design.md` §4.9 (surface, 16px corners, 90dvh); B7 left it alone.

@@ -1,12 +1,15 @@
 // Posts (week flowchart, list, approvals, composer) and campaigns.
 import {
   h, icon, get, post, put, del, fmt, btn, mod, table, empty, drawer, state, can, statusMark, toast, fail, busy, field, input, textarea,
-  select, group, onSubmit, formError, confirmBox, partsIn, zoned, dayKey, toLocalInput, fromLocalInput, zone, menu,
+  select, group, onSubmit, formError, confirmBox, partsIn, zoned, dayKey, toLocalInput, fromLocalInput, zone, menu, statusLabel, statusIcon,
 } from './ui.js'
 
 let platformsCache
 const platforms = async () => (platformsCache ||= get('/platforms').then((l) => Object.fromEntries(l.map((p) => [p.id, p]))))
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+// Most urgent first: a day in the phone picker has room for only three marks.
+const STATUSES = ['failed', 'needs_review', 'pending_approval', 'publishing', 'scheduled', 'draft', 'published']
+const SHORT = { instagram: 'IG', facebook: 'FB', threads: 'TH', mastodon: 'MA', bluesky: 'BS', linkedin: 'IN', x: 'X' }
 const thumbUrl = (a) => (a.has_thumb ? `/api/v1/assets/${a.id}/thumb` : a.kind === 'image' ? `/api/v1/assets/${a.id}/file` : null)
 
 // ---------- Posts page ----------
@@ -29,13 +32,14 @@ export async function posts(view, ctx) {
       'div',
       { class: 'pagehead' },
       h('div', null, h('h1', null, 'Posts'), h('p', { class: 'sub' }, `Times shown in ${zone()}`)),
-      h('div', { class: 'actions' }, seg, can('content.create') && channels.length > 0 && btn('New post', { kind: 'primary', ic: 'plus', onclick: () => composer({ channels, plats, onDone: () => go({ view: mode, keep: 1 }) }) })),
+      h('div', { class: 'actions' }, can('content.create') && channels.length > 0 && btn('New post', { kind: 'primary', ic: 'plus', onclick: () => composer({ channels, plats, onDone: () => go({ view: mode, keep: 1 }) }) })),
     ),
   )
   if (!channels.length) {
     view.append(h('div', { class: 'sheet' }, h('div', { class: 'mod' }, empty('Connect a channel first', 'Posts are planned per channel. Connect Instagram, LinkedIn, X, Threads, Facebook, Mastodon or Bluesky.', can('channels.manage') && h('a', { class: 'btn primary', href: '/channels' }, icon('plug'), 'Connect a channel')))))
     return
   }
+  view.append(h('div', { class: 'rangebar' }, seg))
   const reload = () => go({ ...Object.fromEntries(q), keep: 1, post: '', new: '' })
   const openPost = (id) => postDrawer(id, { channels, plats, onDone: () => (reload(), ctx.refreshCounts?.()) })
 
@@ -54,7 +58,8 @@ async function weekBoard(view, { q, signal, channels, openPost, go }) {
   const mondayShift = (p.dow + 6) % 7
   const days = Array.from({ length: 7 }, (_, i) => zoned(p.y, p.m, p.d - mondayShift + i + offset * 7))
   const end = zoned(p.y, p.m, p.d - mondayShift + 7 + offset * 7)
-  const list = await get(`/posts?from=${days[0].toISOString()}&to=${end.toISOString()}`, { signal })
+  // the pending count covers every week, so the phone banner cannot miss a post outside this one
+  const [list, counts] = await Promise.all([get(`/posts?from=${days[0].toISOString()}&to=${end.toISOString()}`, { signal }), get('/counts', { signal }).catch(() => ({}))])
   const todayKey = dayKey(now)
   const byCell = new Map()
   for (const x of list) {
@@ -64,22 +69,22 @@ async function weekBoard(view, { q, signal, channels, openPost, go }) {
   for (const arr of byCell.values()) arr.sort((a, b) => new Date(a.scheduled_at || a.created_at) - new Date(b.scheduled_at || b.created_at))
   const label = `${fmt.date(days[0], { day: 'numeric', month: 'short' })} – ${fmt.date(days[6], { day: 'numeric', month: 'short', year: 'numeric' })}`
   const flow = h('div', { class: 'flow' })
-  flow.append(h('div', { class: 'fh' }, 'Channel'))
+  flow.append(h('div', { class: 'fh' }, h('span', { class: 'chn' }, 'Channel')))
   days.forEach((d) => flow.append(h('div', { class: 'fh' + (dayKey(d) === todayKey ? ' today' : '') }, fmt.date(d, { weekday: 'short' }), h('small', null, fmt.date(d, { day: 'numeric', month: 'short' })))))
   const cellsByDay = days.map(() => [])
   for (const c of channels) {
-    flow.append(h('div', { class: 'ch' }, h('div', { class: 'clip' }, h('div', { class: 'clip' }, '@' + c.handle), h('div', { class: 'tiny faint' }, c.label))))
+    flow.append(h('div', { class: 'ch', title: `${c.label} · @${c.handle}` }, h('span', { class: 'avatar', 'aria-hidden': 'true' }, SHORT[c.platform] || c.label.slice(0, 2)), h('div', { class: 'chn' }, h('div', { class: 'clip' }, '@' + c.handle), h('div', { class: 'tiny faint' }, c.label))))
     days.forEach((d, i) => {
       const key = dayKey(d)
       const items = byCell.get(c.id + '|' + key) || []
       const cell = h(
         'div',
-        { class: 'cell' + (key < todayKey ? ' past' : ''), dataset: { ch: `${c.label} · @${c.handle}` } },
+        { class: 'cell' + (key < todayKey ? ' past' : key === todayKey ? ' today' : ''), dataset: { ch: `${c.label} · @${c.handle}` } },
         items.map((x) =>
           h(
             'button',
             { class: 'flight ' + x.status, type: 'button', onclick: () => openPost(x.id), 'aria-label': `${x.status.replace('_', ' ')} post at ${fmt.time(x.scheduled_at || x.published_at)}: ${x.caption?.slice(0, 80) || 'no caption'}` },
-            h('span', { class: 'ft' }, x.status === 'pending_approval' ? icon('hourglass') : x.status === 'published' ? icon('check') : ['failed', 'needs_review'].includes(x.status) ? icon('alert') : null, fmt.time(x.scheduled_at || x.published_at || x.created_at)),
+            h('span', { class: 'ft' }, icon(statusIcon(x.status)), fmt.time(x.scheduled_at || x.published_at || x.created_at), h('span', { class: 'fw' }, statusLabel(x.status))),
             h('span', { class: 'fc' }, x.caption?.split('\n')[0] || 'No caption'),
           ),
         ),
@@ -97,16 +102,22 @@ async function weekBoard(view, { q, signal, channels, openPost, go }) {
     pick.querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', String(j === i)))
   }
   days.forEach((d, i) => {
-    const has = channels.some((c) => byCell.get(c.id + '|' + dayKey(d)))
-    pick.append(h('button', { type: 'button', onclick: () => setDay(i) }, fmt.date(d, { weekday: 'narrow' }), h('b', null, fmt.date(d, { day: 'numeric' })), has ? h('i') : h('span', { class: 'sr' }, 'no posts')))
+    const found = channels.flatMap((c) => byCell.get(c.id + '|' + dayKey(d)) || []).map((x) => x.status)
+    const kinds = STATUSES.filter((s) => found.includes(s))
+    const said = kinds.length ? kinds.map((s) => `${statusLabel(s)}: ${found.filter((x) => x === s).length}`).join(', ') : 'no posts'
+    pick.append(h('button', { type: 'button', onclick: () => setDay(i) }, fmt.date(d, { weekday: 'narrow' }), h('b', null, fmt.date(d, { day: 'numeric' })), h('span', { class: 'dots' }, kinds.slice(0, 3).map((s) => icon(statusIcon(s), s))), h('span', { class: 'sr' }, said)))
   })
   setDay(active)
   const legend = h(
     'div',
-    { class: 'row wrap tiny muted hide-sm' },
-    [['scheduled', 'Scheduled'], ['pending_approval', 'Awaiting approval'], ['draft', 'Draft'], ['published', 'Published'], ['failed', 'Failed']].map(([s, l]) => h('span', { class: 'row' }, h('span', { class: 'flight ' + s, 'aria-hidden': 'true' }, h('span', { class: 'ft' }, ' ')), l)),
+    { class: 'flow-key tiny muted hide-sm' },
+    ['scheduled', 'pending_approval', 'draft', 'publishing', 'published', 'failed', 'needs_review'].map((s) => h('span', { class: 'row' }, h('span', { class: 'flight ' + s, 'aria-hidden': 'true' }, icon(statusIcon(s))), statusLabel(s))),
   )
-  const counts = list.reduce((m, x) => ((m[x.status] = (m[x.status] || 0) + 1), m), {})
+  const waiting = list.filter((x) => x.status === 'pending_approval').length
+  if (counts.approvals)
+    view.append(
+      h('div', { class: 'banner warn show-sm' }, icon('hourglass', 'sm'), h('span', null, `${counts.approvals} post${counts.approvals === 1 ? ' is' : 's are'} awaiting approval.`), h('a', { class: 'btn', href: can('content.approve') ? '/posts?view=approvals' : '/posts?status=pending_approval' }, can('content.approve') ? 'Open Approvals' : 'See them')),
+    )
   view.append(
     h(
       'div',
@@ -121,11 +132,11 @@ async function weekBoard(view, { q, signal, channels, openPost, go }) {
           h('h2', { class: 'nowrap' }, label),
           btn('', { kind: 'ghost', sm: true, ic: 'right', title: 'Next week', onclick: () => go({ view: 'week', week: offset + 1 }) }),
           offset !== 0 && btn('This week', { sm: true, onclick: () => go({ view: 'week' }) }),
-          h('span', { class: 'meta hide-sm' }, `${list.length} post${list.length === 1 ? '' : 's'}${counts.pending_approval ? ` · ${counts.pending_approval} awaiting approval` : ''}`),
-          h('div', { class: 'tools' }, legend),
+          h('span', { class: 'meta hide-sm' }, `${list.length} post${list.length === 1 ? '' : 's'}${waiting ? ` · ${waiting} awaiting approval` : ''}`),
         ),
         pick,
         h('div', { class: 'flow-wrap' }, flow),
+        legend,
       ),
     ),
   )
@@ -144,6 +155,7 @@ async function listView(view, { signal, openPost, go, statusQ }) {
   const list = await get('/posts' + (status ? '?status=' + status : ''), { signal })
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Status' }, FILTERS.map(([s, l]) => h('button', { type: 'button', 'aria-pressed': String(s === status), onclick: () => go({ view: 'list', status: s }) }, l)))
   view.append(
+    h('div', { class: 'rangebar' }, seg),
     h(
       'div',
       { class: 'sheet' },
@@ -152,11 +164,10 @@ async function listView(view, { signal, openPost, go, statusQ }) {
         body: h(
           'div',
           null,
-          h('div', { class: 'mh' }, seg),
           table(
             [
-              { label: 'When', cell: (p) => h('div', { class: 'nowrap' }, h('div', { class: 'strong' }, fmt.date(p.scheduled_at || p.published_at || p.created_at, { day: 'numeric', month: 'short' })), h('div', { class: 'tiny faint' }, p.scheduled_at || p.published_at ? fmt.time(p.scheduled_at || p.published_at) : 'No time')) },
               { label: 'Post', cls: 'cap', cell: (p) => h('div', null, h('div', { class: 'clip' }, p.caption?.split('\n')[0] || 'No caption'), h('div', { class: 'tiny faint clip' }, `${fmt.platform(p.platform)} · @${p.handle}${p.created_by_name ? ' · ' + p.created_by_name : ''}`)) },
+              { label: 'When', cell: (p) => h('div', { class: 'nowrap' }, h('div', { class: 'strong' }, fmt.date(p.scheduled_at || p.published_at || p.created_at, { day: 'numeric', month: 'short' })), h('div', { class: 'tiny faint' }, p.scheduled_at || p.published_at ? fmt.time(p.scheduled_at || p.published_at) : 'No time')) },
               { label: 'Status', cell: (p) => statusMark(p.status) },
             ],
             list,
@@ -180,7 +191,7 @@ async function approvals(view, { signal, openPost, refresh }) {
         body: list.length
           ? h(
               'div',
-              { class: 'list' },
+              { class: 'list appr' },
               list.map((p) =>
                 h(
                   'div',
@@ -245,7 +256,7 @@ export async function postDrawer(id, { channels, plats, onDone } = {}) {
     h('div', null, h('span', null, p.published_at ? 'Published' : 'Scheduled'), h('b', null, p.published_at || p.scheduled_at ? fmt.dateTime(p.published_at || p.scheduled_at) : '—')),
     h('div', null, h('span', null, 'Author'), h('b', { class: 'clip' }, p.created_by_name || '—')),
   )
-  dr.body.append(
+  dr.body.replaceChildren(
     h(
       'div',
       { class: 'stack loose' },
@@ -324,7 +335,7 @@ export async function composer({ channels, plats, post: existing, campaignId, on
     campaigns = await get('/campaigns')
   } catch {}
 
-  const cap = textarea({ name: 'caption', rows: 7, maxlength: 5000, value: existing?.caption || '', placeholder: 'Write the post. The first line is what people see in the feed.' })
+  const cap = textarea({ name: 'caption', 'aria-label': 'Caption', rows: 7, maxlength: 5000, value: existing?.caption || '', placeholder: 'Write the post. The first line is what people see in the feed.' })
   const counter = h('div', { class: 'counter' })
   const limitFor = () => Math.min(...[...chosen].map((id) => plats[channels.find((c) => c.id === id)?.platform]?.limit || 5000), 5000)
   const count = () => {
@@ -361,7 +372,7 @@ export async function composer({ channels, plats, post: existing, campaignId, on
   }
   drawMedia(existing?.asset_id ? { id: existing.asset_id, title: existing.asset_title, kind: existing.asset_kind } : null)
 
-  const when = input({ type: 'datetime-local', name: 'when', value: toLocalInput(existing?.scheduled_at) })
+  const when = input({ type: 'datetime-local', name: 'when', 'aria-label': 'Publish at', value: toLocalInput(existing?.scheduled_at) })
   const suggest = btn('Best slot', {
     sm: true,
     ic: 'compass',
@@ -386,7 +397,7 @@ export async function composer({ channels, plats, post: existing, campaignId, on
   // AI writer
   const aiBox = h('div', { class: 'stack tight' })
   if (state.session.ai && can('ai.use')) {
-    const goal = input({ placeholder: 'Goal, for example: launch peri-peri flavour, drive orders', maxlength: 300 })
+    const goal = input({ 'aria-label': 'Goal for the AI draft', placeholder: 'Goal, for example: launch peri-peri flavour, drive orders', maxlength: 300 })
     const out = h('div')
     aiBox.append(
       h('span', { class: 'label' }, 'Write with AI'),
@@ -525,10 +536,11 @@ export async function campaigns(view, { q, signal, nav }) {
       'div',
       { class: 'sheet' },
       mod(null, {
+        cls: 'camp',
         flush: true,
         body: table(
           [
-            { label: 'Campaign', cell: (c) => h('div', null, h('div', { class: 'strong' }, c.name), h('div', { class: 'tiny faint clip' }, c.offer || c.goal || '')) },
+            { label: 'Campaign', cls: 'cap', cell: (c) => h('div', null, h('div', { class: 'strong' }, c.name), h('div', { class: 'tiny faint clip' }, c.offer || c.goal || '')) },
             { label: 'Status', hide: true, cell: (c) => statusMark(c.status) },
             { label: 'Posts', r: true, cell: (c) => h('span', { title: `${c.drafts} drafts, ${c.scheduled} scheduled, ${c.published} published` }, `${c.published}/${c.posts}`) },
             { label: 'Engagement', r: true, hide: true, cell: (c) => fmt.compact(c.interactions) },
@@ -652,8 +664,8 @@ async function campaignDrawer(c, done) {
         }),
         body: table(
           [
-            { label: 'When', cell: (p) => h('span', { class: 'nowrap' }, p.scheduled_at ? fmt.dateTime(p.scheduled_at) : '—') },
             { label: 'Post', cls: 'cap', cell: (p) => h('div', null, h('div', { class: 'clip' }, p.caption?.split('\n')[0] || 'No caption'), h('div', { class: 'tiny faint' }, fmt.platform(p.platform))) },
+            { label: 'When', cell: (p) => h('span', { class: 'nowrap' }, p.scheduled_at ? fmt.dateTime(p.scheduled_at) : '—') },
             { label: 'Status', cell: (p) => statusMark(p.status) },
           ],
           list,

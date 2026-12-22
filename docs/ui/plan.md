@@ -39,6 +39,7 @@ Strict CSP and no build are kept. Manrope is self-hosted and is the only font. N
 | B5 cards and tables | done; both open checks closed in B4b | 0bbd586 |
 | B6 overview | done; judge 7.7 | 4b19a46 |
 | B6b overview fixes | done; round 2: 8.0 | 0f7d653 |
-| B7 posts and campaigns | **in progress** | |
-| B8 to B14 (`design.md` §7) | to do, in order | |
+| B7 posts and campaigns | done; judged at the end | this commit |
+| B8 inbox | **in progress** | |
+| B9 to B14 (`design.md` §7) | to do, in order | |
 | Final checks, final judge, push | to do | |
