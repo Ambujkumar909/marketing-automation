@@ -96,7 +96,12 @@ describe('planned drafts', () => {
 describe('calendar and routes', () => {
   test('calendar drafts from the worker carry a plan; a festival keeps its theme and day', async () => {
     await env.superDb`delete from posts where org_id = ${orgA}`
-    const r = await W.runInsights(env.sql, { now: new Date('2026-12-25T06:30:00Z'), ai: true, call: async () => ({ out: { themes: [] }, usage: {}, model: 'x' }), write: async (orgId, tx, o) => ({ caption: o.plan.hook === 'question' ? 'Ready for New Year?' : o.plan.hook === 'number' ? '2027 starts now' : 'New Year, new crunch.', review: { pass: true } }) })
+    // One caption per hook the plan may pick, each opening with that hook as the code reads it
+    // ("New Year, new …" would read as an offer), so the draft is grounded whichever hook is drawn.
+    const { hookType } = await import('../src/modules/intel/hooks.mjs')
+    const CAPTIONS = { question: 'Ready for New Year?', number: '2027 starts now', none: 'Wishing you a crunchy year ahead.' }
+    for (const [hook, c] of Object.entries(CAPTIONS)) assert.equal(hookType(c), hook, c)
+    const r = await W.runInsights(env.sql, { now: new Date('2026-12-25T06:30:00Z'), ai: true, call: async () => ({ out: { themes: [] }, usage: {}, model: 'x' }), write: async (orgId, tx, o) => ({ caption: CAPTIONS[o.plan.hook], review: { pass: true } }) })
     assert.ok(r.drafted >= 1)
     const [pp] = await env.superDb`select pp.plan, pp.grounded, p.scheduled_at from post_plans pp join posts p on p.id = pp.post_id where pp.org_id = ${orgA}`
     assert.equal(pp.plan.theme, 'festival')
