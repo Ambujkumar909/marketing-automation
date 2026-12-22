@@ -443,6 +443,9 @@ function authScreen(path, q) {
       await post('/auth/forgot', v)
       head.sub.remove()
       form.remove()
+      // Focus goes to the heading, so the message below is announced once, by its live region.
+      head.h1.tabIndex = -1
+      head.h1.focus()
       sent.append(h('div', { class: 'banner good' }, icon('check', 'sm'), h('span', null, 'If that address has an account, a reset link is on its way. Check your inbox.')))
     })
     const head = authLayout({ title: 'Reset your password', sub: 'Enter your account email. If it exists, we send a reset link valid for 30 minutes.' }, form, sent, backToSignin())
@@ -455,12 +458,14 @@ function authScreen(path, q) {
         toast('Password updated. Sign in with your new password.')
         nav('/signin', { replace: true })
       }),
-      backToSignin(),
+      h('div', { class: 'stack tight' }, backToSignin(), h('p', { class: 'auth-alt' }, 'Link expired? ', h('a', { href: '/forgot' }, 'Request a new one'))),
     )
   } else if (path === '/verify') {
     const body = h('div', { class: 'stack' })
     const { h1, sub } = authLayout({ title: 'Confirm email', sub: 'Confirming your email…' }, body)
     sub.setAttribute('role', 'status')
+    sub.classList.add('loading-line')
+    sub.prepend(icon('refresh', 'sm spin'))
     post('/auth/verify', { token })
       .then(async () => {
         if (sub.isConnected) {
@@ -475,7 +480,7 @@ function authScreen(path, q) {
       })
       .catch((e) => {
         sub.textContent = ''
-        body.append(errorBox(e.message), backToSignin())
+        body.append(errorBox(e.message), h('p', { class: 'auth-alt' }, 'If the link has expired, sign in and choose Resend email.'), backToSignin())
       })
   } else if (path === '/invite') {
     const body = h('div', { class: 'stack' })
@@ -503,7 +508,8 @@ function authScreen(path, q) {
       })
       .catch((e) => {
         sub.textContent = ''
-        body.append(errorBox(e.message), backToSignin('Go to sign in'))
+        // only a refused token (400) is fixed by a new invitation, not a lost connection
+        body.append(errorBox(e.message), ...(e.status === 400 ? [h('p', { class: 'auth-alt' }, 'Ask your teammate to send a new invitation.')] : []), backToSignin('Go to sign in'))
       })
   } else if (path === '/mfa') {
     if (!state.session?.mfaPending) return nav('/signin', { replace: true })

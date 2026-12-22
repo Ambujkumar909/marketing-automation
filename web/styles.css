@@ -425,14 +425,14 @@ table,
     transform: scale(0.98);
   }
 }
-.btn:disabled,
-.btn[aria-busy='true'] {
+.btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 .btn[aria-busy='true'] {
   cursor: progress;
 }
+.i.spin,
 .btn[aria-busy='true'] .i {
   animation: spin 0.8s linear infinite;
 }
@@ -2785,8 +2785,40 @@ dialog.dlg .row.end {
 .auth-form [role='status']:empty {
   position: absolute;
 }
+/* result boxes: same gap under the heading and same anatomy as the error box, icon on the first line */
 .auth-form .banner {
-  margin: 6px 0 0;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  font-size: var(--fs-sm);
+}
+.auth-form .stack > .banner {
+  margin-top: 12px;
+}
+.auth-form .banner > .i {
+  margin-top: 2px;
+}
+.banner > span,
+.form-error > span {
+  text-wrap: pretty;
+}
+.loading-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+@media (min-width: 1024px) {
+  /* more air under the logo, only as far as the screen is tall enough to take it */
+  .auth-art .brand {
+    margin-bottom: clamp(0px, calc(100dvh - 800px), 44px);
+  }
+}
+/* the split card is about 730px tall: trim the margin around it before the page has to scroll */
+@media (min-width: 1024px) and (max-height: 800px) {
+  .auth {
+    padding-block: 16px;
+  }
 }
 .auth-form .linkish.alt {
   justify-self: start;
@@ -3602,7 +3634,7 @@ canvas.orbit:active {
   cursor: pointer;
 }
 .linkish:focus-visible {
-  outline: 2px solid var(--accent, currentColor);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 .pre {

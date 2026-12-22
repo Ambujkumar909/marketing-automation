@@ -380,6 +380,7 @@ export function formError(form, e) {
     f.classList.remove('invalid')
     f.querySelector('.err').hidden = true
   })
+  form.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'))
   form.querySelector(':scope > .form-error')?.remove()
   if (!e) return
   let placed = false
@@ -391,7 +392,9 @@ export function formError(form, e) {
         const er = f.querySelector('.err')
         er.replaceChildren(icon('alert', 'sm'), e.message)
         er.hidden = false
-        if (!placed) f.querySelector('input,textarea,select')?.focus()
+        const control = f.querySelector('input,textarea,select')
+        control?.setAttribute('aria-invalid', 'true')
+        if (!placed) control?.focus()
         placed = true
       }
     }
