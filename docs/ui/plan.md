@@ -29,4 +29,10 @@ Strict CSP and no build are kept. Manrope is self-hosted and is the only font. N
 ## Status
 | Task | State | Commit |
 |---|---|---|
-| Audit, design, before scores | done | |
+| Audit, design, before scores | done | 0d68241 |
+| B1 tokens | done | ead47cf |
+| B2 controls | done | 25f4cbc |
+| B3 app shell | done | c9f2c41 |
+| B4 auth | done; judge: signin 8.4, signup 8.1, other six 7.0-7.7 | 56afe60 |
+| B4b auth fix round | queued after B5 | |
+| B5 cards and tables | in progress | |
