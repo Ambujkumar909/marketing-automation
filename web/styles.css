@@ -997,7 +997,7 @@ input.switch[type='checkbox']:checked {
 }
 .pagehead {
   display: flex;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 12px;
   flex-wrap: wrap;
   margin-bottom: 16px;
@@ -1260,6 +1260,19 @@ input.switch[type='checkbox']:checked {
 .spark .off {
   opacity: var(--L, 0.14) var(--D, 0.2);
 }
+.spark .under {
+  opacity: 0.35;
+}
+/* narrow three-up tiles: the sparkline takes its own line rather than shrink */
+@media (min-width: 720px) and (max-width: 1099px) {
+  .kp {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .spark {
+    max-width: 100%;
+  }
+}
 .sp-s1 {
   --hue: var(--s1);
 }
@@ -1408,9 +1421,13 @@ input.switch[type='checkbox']:checked {
 }
 
 /* Insights list */
+.insight .btn {
+  float: right;
+  margin-left: var(--sp-2);
+}
 .insight {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 10px;
   align-items: start;
 }
@@ -1514,7 +1531,7 @@ table.tbl {
 .bar-cell i {
   display: block;
   height: 6px;
-  border-radius: 0 3px 3px 0;
+  border-radius: var(--r-pill);
   background: var(--s1);
   min-width: 2px;
 }
@@ -1571,6 +1588,9 @@ table.tbl {
 }
 .empty h3 {
   color: var(--ink);
+}
+.empty > .row {
+  justify-content: center;
 }
 .empty p {
   max-width: 46ch;
@@ -1647,7 +1667,7 @@ table.tbl {
   stop-color: var(--s1);
 }
 .chart .xh {
-  stroke: var(--ink-3);
+  stroke: var(--axis);
   stroke-width: 1;
   shape-rendering: crispEdges;
 }
@@ -2915,7 +2935,6 @@ dialog.dlg .row.end {
   }
   .nav a .dot-count {
     display: block;
-    background: var(--accent);
     box-shadow: 0 0 0 2px var(--paper);
   }
   .content {
@@ -2946,7 +2965,7 @@ dialog.dlg .row.end {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--bad);
+  background: var(--accent);
 }
 
 /* ---------- Phone: bottom tab bar, stacked modules, bottom sheets ---------- */
@@ -2997,7 +3016,7 @@ dialog.dlg .row.end {
   .pagehead .actions > .btn.primary {
     flex: 1;
   }
-  .pagehead .actions > a.btn.primary,
+  .pagehead .actions > a.btn,
   .pagehead .actions > button.btn {
     flex: 1 1 auto;
     height: 44px;
@@ -3164,6 +3183,28 @@ dialog.dlg .row.end {
   }
   .trendrow > .span-4 {
     order: -1;
+  }
+  /* tighter, so the range and metric choices each stay on one line */
+  .rangebar .seg button,
+  .ov .seg button {
+    padding-inline: 6px;
+  }
+  /* two metrics to a row in the stacked table cards, so these two lists are half as long */
+  .pairs table.tbl.cards tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--sp-5, 20px);
+  }
+  .pairs .tbl.cards tr > td:first-child {
+    grid-column: 1 / -1;
+  }
+  /* in a half-width cell the label wraps, never the number */
+  .pairs .cards td:not(:first-child)::before {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .pairs .cards td:not(:first-child) .v {
+    flex: none;
   }
   .grid2 {
     grid-template-columns: minmax(0, 1fr);

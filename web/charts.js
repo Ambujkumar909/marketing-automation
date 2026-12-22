@@ -40,7 +40,8 @@ export function sparkDots(values, hue, how) {
   const width = levels.length * 5
   const root = svg('svg', { class: 'spark sp-' + hue, viewBox: `0 0 ${width} 40`, width, height: 40, 'aria-hidden': 'true', focusable: 'false' })
   levels.forEach((filled, c) => {
-    for (let r = 0; r < (filled == null ? 1 : 8); r++) root.append(svg('circle', { class: r < filled ? 'on' : 'off', cx: c * 5 + 2.5, cy: 37.5 - r * 5, r: 1.6 }))
+    // a level series (audience) keeps full strength for its top dot only
+    for (let r = 0; r < (filled == null ? 1 : 8); r++) root.append(svg('circle', { class: r >= (filled ?? 0) ? 'off' : how === 'last' && r < filled - 1 ? 'on under' : 'on', cx: c * 5 + 2.5, cy: 37.5 - r * 5, r: 1.6 }))
   })
   return root
 }

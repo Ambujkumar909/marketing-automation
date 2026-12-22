@@ -17,12 +17,13 @@ function greeting(name) {
   return `Good ${part}${first ? ', ' + first : ''}`
 }
 // The most pressing thing from the insights already loaded, else what the numbers compare.
-function subline(insights, period) {
+function subline(insights, period, unconnected) {
   const count = (match) => parseInt(insights.find((i) => match(i.drill || {}))?.title, 10)
   const approvals = count((x) => x.filter === 'pending_approval')
   if (approvals) return `${plural(approvals, 'post is', 'posts are')} waiting for approval.`
   const waiting = count((x) => x.page === 'inbox')
   if (waiting) return `${plural(waiting, 'message has', 'messages have')} been waiting over 12 hours.`
+  if (unconnected) return `${state.session.org.name}: no data yet.`
   return `${state.session.org.name}: last ${period} against the ${period} before.`
 }
 
@@ -62,8 +63,8 @@ export async function overview(view, { signal, nav }) {
     h(
       'div',
       { class: 'pagehead' },
-      h('div', null, h('h1', null, greeting(state.session.user.name)), h('p', { class: 'sub' }, subline(data.insights, period))),
-      h('div', { class: 'actions' }, brief, can('content.create') && h('a', { class: 'btn primary', href: '/posts?new=1' }, icon('plus'), 'New post')),
+      h('div', null, h('h1', null, greeting(state.session.user.name)), h('p', { class: 'sub' }, subline(data.insights, period, empty0))),
+      h('div', { class: 'actions' }, brief, can('content.create') && h('a', { class: empty0 ? 'btn' : 'btn primary', href: '/posts?new=1' }, icon('plus'), 'New post')),
     ),
   )
 
@@ -135,7 +136,7 @@ export async function overview(view, { signal, nav }) {
     leads: () => [[{ name: 'New leads', values: numbers(S.leads), cls: 's1', area: true }], (u) => `New leads per ${u}, captured from messages or added by the team.`, 'sum'],
   }
   // Long ranges are unreadable day by day, so plot weeks; the table keeps every day.
-  const spans = d > 14 ? weeks(S.labels.length) : null
+  const full = d > 14 ? weeks(S.labels.length) : []
   const dayName = (day) => fmt.date(day + 'T12:00:00Z', { day: 'numeric', month: 'short', timeZone: 'UTC' })
   const chartBox = h('div', { class: 'chartfill' })
   const note = h('p', { class: 'tiny faint' })
@@ -143,8 +144,9 @@ export async function overview(view, { signal, nav }) {
   const drawTrend = (m) => {
     modeSeg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === m)))
     const [series, words, how] = modes[m]()
-    const short = spans && spans[0][1] - spans[0][0]
-    note.textContent = words(spans ? 'week' : 'day') + (short && short < 7 ? ` The first point covers ${plural(short, 'day', 'days')}.` : '')
+    // a new workspace with data in only one week would plot as a single dot, so it stays daily
+    const spans = full.filter(([a, b]) => series.some((x) => combine(x.values.slice(a, b), how))).length >= 2 ? full : null
+    note.textContent = words(spans ? 'week' : 'day') + (spans ? ' Full weeks only; the table has every day.' : '')
     chartBox.replaceChildren(
       lineChart({
         labels: spans ? spans.map(([, end]) => S.labels[end - 1]) : S.labels,
@@ -172,9 +174,9 @@ export async function overview(view, { signal, nav }) {
             'div',
             { class: 'insight tile' },
             h('span', { class: 'sev ' + cls }, icon(ic)),
-            h('div', null, h('span', { class: 'sevword ' + cls }, word), h('h3', null, i.title), h('p', null, i.detail)),
-            go && btn('', { kind: 'ghost', sm: true, ic: 'right', title: 'Open', onclick: go }),
-          )
+            // floated, so the text below the button gets the tile's full width
+            h('div', null, go && btn('', { kind: 'ghost', sm: true, ic: 'right', title: 'Open', onclick: go, attrs: { 'aria-label': 'Open: ' + i.title } }), h('span', { class: 'sevword ' + cls }, word), h('h3', null, i.title), h('p', null, i.detail)),
+                      )
         }),
       )
     : empty('Nothing needs attention', 'Relay checks cadence, format performance, approvals, failed posts, open messages and competitors every time this page loads.')
@@ -204,7 +206,7 @@ export async function overview(view, { signal, nav }) {
         body: data.heatmap.length ? heatGrid(data.heatmap) : empty('Not enough posts yet', 'Timing patterns appear once posts are measured.'),
       }),
       mod('Competitive position', {
-        cls: 'span-7',
+        cls: 'span-7 pairs',
         flush: true,
         tools: h('a', { class: 'btn sm ghost', href: '/competitors' }, 'Manage', icon('right', 'sm')),
         body: table(
@@ -253,13 +255,13 @@ export async function overview(view, { signal, nav }) {
       }),
       mod('Coming up', {
         cls: 'span-4',
-        meta: data.upcoming.length > 4 ? 'next 4' : null,
+        meta: data.upcoming.length > 3 ? 'next 3' : null,
         tools: h('a', { class: 'btn sm ghost', href: '/posts' }, 'Calendar', icon('right', 'sm')),
         body: data.upcoming.length
           ? h(
               'div',
               { class: 'tiles' },
-              data.upcoming.slice(0, 4).map((p) =>
+              data.upcoming.slice(0, 3).map((p) =>
                 h(
                   'a',
                   { class: 'li click tile up', href: '/posts?post=' + p.id },
@@ -279,7 +281,7 @@ export async function overview(view, { signal, nav }) {
       'div',
       { class: 'sheet cols-12 ov' },
       mod('Top posts', {
-        cls: 'span-7',
+        cls: 'span-7 pairs',
         flush: true,
         tools: h('a', { class: 'btn sm ghost', href: '/analytics' }, 'All posts', icon('right', 'sm')),
         body: table(
@@ -324,6 +326,8 @@ export async function metricDrawer(key, d = range()) {
     return dr.body.replaceChildren(empty('This metric could not load', e.message))
   }
   dr.heading.textContent = m.title
+  // share of voice has no daily share: the series is your own interactions, so the chart says so
+  const sov = key === 'shareOfVoice'
   const fmtFor = { engagementRate: (v) => fmt.pct(v, 2), revenue: fmt.moneyCompact, pipeline: fmt.moneyCompact, responseTime: fmt.minutes }[key] || fmt.compact
   const labels = m.series.map((x) => x.day)
   const parts = []
@@ -332,7 +336,8 @@ export async function metricDrawer(key, d = range()) {
   } else if (key === 'posts' || key === 'leads') {
     parts.push(mod('Per day', { body: columnChart({ labels, values: m.series.map((x) => x.value || 0), format: fmtFor, name: m.title, label: m.title + ' per day' }) }))
   } else {
-    parts.push(mod('Over time', { body: lineChart({ labels, series: [{ name: m.title, values: m.series.map((x) => x.value), cls: 's1', area: true }], format: fmtFor, label: m.title + ' over time' }) }))
+    const title = sov ? 'Your interactions per day' : 'Over time'
+    parts.push(mod(title, { body: lineChart({ labels, series: [{ name: sov ? 'Interactions' : m.title, values: m.series.map((x) => x.value), cls: 's1', area: true }], format: fmtFor, label: sov ? title : m.title + ' over time' }) }))
   }
   if (m.breakdown?.length) {
     if (key === 'followers' || key === 'growth')
