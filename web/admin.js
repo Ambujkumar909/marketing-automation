@@ -86,13 +86,11 @@ export async function media(view, { signal, nav }) {
   fileIn.onchange = () => fileIn.files.length && upload([...fileIn.files])
   const drop = h(
     'div',
-    { class: 'drop' },
+    { class: list.length ? 'drop hide-sm' : 'drop' }, // phones cannot drop files; Upload in the header covers them
     icon('upload', 'lg'),
     h('strong', null, 'Drop images or MP4 videos here'),
     h('span', { class: 'small' }, 'JPEG, PNG or WebP are resized to 2048 px before upload. Up to 15 MB each.'),
     btn('Choose files', { onclick: () => fileIn.click() }),
-    progress,
-    fileIn,
   )
   if (creator) {
     drop.addEventListener('dragover', (e) => (e.preventDefault(), drop.classList.add('over')))
@@ -105,11 +103,13 @@ export async function media(view, { signal, nav }) {
   }
   const byUrl = () => {
     const dr = drawer('Add media by link')
+    dr.foot.hidden = false
+    dr.foot.append(btn('Add to library', { kind: 'primary', type: 'submit', attrs: { form: 'link-form' } }))
     dr.body.append(
       onSubmit(
         h(
           'form',
-          { class: 'stack' },
+          { class: 'stack', id: 'link-form' },
           h('p', { class: 'small muted' }, 'Use a public HTTPS link to an image or MP4 hosted elsewhere, such as your CDN.'),
           field('Title', input({ name: 'title', required: true, maxlength: 150 })),
           field(
@@ -128,7 +128,6 @@ export async function media(view, { signal, nav }) {
               placeholder: 'https://',
             }),
           ),
-          btn('Add to library', { kind: 'primary', type: 'submit' }),
         ),
         async (v) => {
           await post('/assets', v)
@@ -156,15 +155,12 @@ export async function media(view, { signal, nav }) {
           }),
       ),
     ),
-    creator ? h('div', { class: 'stack' }, drop) : '',
   )
+  if (creator) view.append(progress, fileIn, drop)
   // Items imported without a thumbnail get one made here, once, so the grid never loads full-size files again.
   const backfill = []
   if (list.length)
     view.append(
-      h(
-        'div',
-        { class: 'sheet', style: null },
         h(
           'div',
           { class: 'mgrid' },
@@ -193,7 +189,6 @@ export async function media(view, { signal, nav }) {
             )
           }),
         ),
-      ),
     )
   if (backfill.length)
     queueMicrotask(async () => {
@@ -213,7 +208,7 @@ export async function media(view, { signal, nav }) {
         } catch {}
       }
     })
-  if (!list.length) view.append(h('div', { class: 'sheet' }, h('div', { class: 'mod' }, empty('No media yet', 'Upload product photos and videos once, then reuse them across posts and campaigns.'))))
+  if (!list.length && !creator) view.append(h('div', { class: 'sheet' }, h('div', { class: 'mod' }, empty('No media yet', 'Product photos and videos appear here once a teammate uploads them.'))))
 }
 
 function assetDrawer(a, done) {
@@ -233,8 +228,8 @@ function assetDrawer(a, done) {
         : h('img', { src, alt: a.title, class: 'preview' }),
       h(
         'div',
-        { class: 'facts' },
-        h('div', null, h('span', null, 'Type'), h('b', null, a.mime || a.kind)),
+        { class: 'facts fill' },
+        h('div', null, h('span', null, 'Type'), h('b', null, a.mime ? `${a.mime.split('/')[1].toUpperCase()} ${a.mime.split('/')[0]}` : sentence(a.kind))),
         h('div', null, h('span', null, 'Size'), h('b', null, a.size ? fmt.n(a.size / 1024) + ' KB' : 'External')),
         h(
           'div',
@@ -251,7 +246,6 @@ function assetDrawer(a, done) {
           ),
         ),
       ),
-      a.sha256 && h('p', { class: 'tiny faint' }, 'SHA-256 ', h('span', { class: 'code' }, a.sha256)),
     ),
   )
   if (can('content.create')) {
@@ -285,8 +279,8 @@ export async function channels(view, { signal, nav }) {
     const dr = drawer('Connect ' + p.label)
     const form = h(
       'form',
-      { class: 'stack' },
-      h('p', { class: 'small muted' }, 'Credentials are encrypted with AES-256-GCM before they are stored and are never shown again. Relay checks them with ' + p.label + ' before saving.'),
+      { class: 'stack', id: 'connect-form' },
+      h('p', { class: 'small muted' }, 'Your credentials are encrypted and never shown again. Relay checks them with ' + p.label + ' before saving.'),
       p.fields.map((f) =>
         field(
           f.label + (f.optional ? ' (optional)' : ''),
@@ -305,8 +299,9 @@ export async function channels(view, { signal, nav }) {
         { class: 'tiny faint' },
         `Posts up to ${fmt.n(p.limit)} characters${p.needsMedia ? ' · needs an image or video' : ''}${p.inbox ? ' · messages and comments' : ''}${p.competitors ? ' · competitor tracking' : ''}`,
       ),
-      btn('Check and connect', { kind: 'primary', type: 'submit', ic: 'plug' }),
     )
+    dr.foot.hidden = false
+    dr.foot.append(btn('Check and connect', { kind: 'primary', type: 'submit', ic: 'plug', attrs: { form: 'connect-form' } }))
     dr.body.append(
       onSubmit(form, async (v) => {
         const credentials = Object.fromEntries(Object.entries(v).filter(([, x]) => x !== ''))
@@ -330,7 +325,7 @@ export async function channels(view, { signal, nav }) {
             h(
               'button',
               {
-                class: 'li click plain',
+                class: 'li click',
                 type: 'button',
                 onclick: () => (dr.close(true), connect(p.id)),
               },
@@ -372,11 +367,11 @@ export async function channels(view, { signal, nav }) {
           [
             {
               label: 'Channel',
-              cell: (c) => h('div', null, h('div', { class: 'strong' }, '@' + c.handle), h('div', { class: 'tiny faint' }, c.label)),
+              cell: (c) => h('div', null, h('div', { class: 'strong anywhere' }, '@' + c.handle), h('div', { class: 'tiny faint' }, c.label)),
             },
             {
               label: 'Status',
-              cell: (c) => h('span', { title: c.lastError || '' }, statusMark(c.status)),
+              cell: (c) => h('div', null, statusMark(c.status), c.lastError && h('div', { class: 'tiny muted anywhere why' }, c.lastError)),
             },
             {
               label: 'Followers',
@@ -384,7 +379,7 @@ export async function channels(view, { signal, nav }) {
               cell: (c) => fmt.compact(c.followers),
             },
             {
-              label: 'Token',
+              label: 'Access',
               hide: true,
               cell: (c) => tokenCell(c),
             },
@@ -399,7 +394,7 @@ export async function channels(view, { signal, nav }) {
               cell: (c) =>
                 h(
                   'div',
-                  { class: 'row', style: null },
+                  { class: 'row' },
                   btn('Test', {
                     sm: true,
                     onclick: (e) => (
@@ -422,7 +417,7 @@ export async function channels(view, { signal, nav }) {
                     sm: true,
                     kind: 'ghost',
                     ic: 'trash',
-                    title: 'Disconnect',
+                    title: 'Disconnect @' + c.handle + ' on ' + c.label,
                     onclick: async (e) => (
                       e.stopPropagation(),
                       (await confirmBox({
@@ -460,12 +455,6 @@ export async function channels(view, { signal, nav }) {
       }),
     ),
   )
-  const bad = list.filter((c) => c.status !== 'active')
-  if (bad.length)
-    view.insertBefore(
-      h('div', { class: 'banner warn' }, icon('alert', 'sm'), `${bad.length} channel${bad.length === 1 ? ' needs' : 's need'} attention: ${bad.map((c) => c.lastError || '@' + c.handle).join(' · ')}`),
-      view.children[1],
-    )
 }
 
 // Token expiry as the platform reported it: a warning inside the last 7 days.
@@ -488,11 +477,13 @@ export async function team(view, { signal, nav }) {
       onClose: () => created && reload(),
     })
     const out = h('div')
+    dr.foot.hidden = false
+    dr.foot.append(btn('Send invitation', { kind: 'primary', type: 'submit', ic: 'send', attrs: { form: 'invite-form' } }))
     dr.body.append(
       onSubmit(
         h(
           'form',
-          { class: 'stack' },
+          { class: 'stack', id: 'invite-form' },
           field(
             'Email',
             input({
@@ -507,7 +498,7 @@ export async function team(view, { signal, nav }) {
             h(
               'div',
               { class: 'stack tight' },
-              ROLES.slice(1).map(([r, l, d], i) =>
+              ROLES.slice(1).map(([r, l, d]) =>
                 h(
                   'label',
                   { class: 'check' },
@@ -523,11 +514,6 @@ export async function team(view, { signal, nav }) {
             ),
             'role',
           ),
-          btn('Send invitation', {
-            kind: 'primary',
-            type: 'submit',
-            ic: 'send',
-          }),
           out,
         ),
         async (v, form) => {
@@ -538,7 +524,7 @@ export async function team(view, { signal, nav }) {
               h(
                 'div',
                 { class: 'stack tight' },
-                h('p', { class: 'small' }, (r.mailFailed ? 'The invitation email could not be sent.' : 'Email is not configured on this server.') + ' Send this one-time link to ' + v.email + ' yourself. It expires in 7 days.'),
+                h('p', { class: 'small' }, (r.mailFailed ? 'The invitation email could not be sent.' : 'Email is not set up yet.') + ' Send this one-time link to ' + v.email + ' yourself. It expires in 7 days.'),
                 code,
                 btn('Copy link', {
                   sm: true,
@@ -573,6 +559,7 @@ export async function team(view, { signal, nav }) {
           [
             {
               label: 'Person',
+              cls: 'cap',
               cell: (m) =>
                 h(
                   'div',
@@ -627,11 +614,10 @@ export async function team(view, { signal, nav }) {
                           .catch(fail),
                     })
                   : manage &&
-                    btn('', {
+                    btn('Remove', {
                       sm: true,
                       kind: 'ghost',
-                      ic: 'trash',
-                      title: 'Remove ' + m.name,
+                      attrs: { 'aria-label': 'Remove ' + m.name },
                       onclick: async () =>
                         (await confirmBox({
                           title: `Remove ${m.name}?`,
@@ -661,7 +647,7 @@ export async function team(view, { signal, nav }) {
             [
               {
                 label: 'Email',
-                cell: (i) => h('span', { class: 'strong' }, i.email),
+                cell: (i) => h('span', { class: 'strong anywhere' }, i.email),
               },
               { label: 'Role', cell: (i) => roleLabel(i.role) },
               {
@@ -676,6 +662,7 @@ export async function team(view, { signal, nav }) {
                   btn('Revoke', {
                     sm: true,
                     kind: 'ghost',
+                    attrs: { 'aria-label': 'Revoke the invitation for ' + i.email },
                     onclick: () =>
                       del('/invites/' + i.id)
                         .then(() => (toast('Invitation revoked.'), reload()))
@@ -713,16 +700,25 @@ export async function team(view, { signal, nav }) {
 }
 
 // ---------- Audit log ----------
+const sentence = (s) => ((s = s.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[._]/g, ' ').toLowerCase()), s.charAt(0).toUpperCase() + s.slice(1))
+const plain = (x) => (x == null ? 'none' : Array.isArray(x) ? x.map(plain).join(', ') : typeof x === 'object' ? Object.entries(x).map(([k, v]) => `${sentence(k).toLowerCase()} ${plain(v)}`).join(', ') : x === true ? 'yes' : x === false ? 'no' : String(x))
+const EVENTS = {
+  'auth.signin': 'Signed in', 'auth.signin_failed': 'Failed sign-in', 'auth.signout': 'Signed out', 'auth.signup': 'Account created', 'auth.session_revoked': 'Device signed out',
+  'auth.mfa_enabled': 'Two-factor turned on', 'auth.mfa_disabled': 'Two-factor turned off', 'auth.mfa_failed': 'Failed two-factor code', 'auth.reset_requested': 'Password reset requested',
+  'automation.breaker_tripped': 'Automation safety stop', 'automation.policy_signed': 'Automation policy approved', 'channel.token_expiry_warned': 'Channel expiry warning', 'channel.token_refreshed': 'Channel access renewed',
+  'competitor.backfilled': 'Competitor history loaded', 'intel.retention_purged': 'Old analysis data removed', 'mail.tested': 'Test email sent', 'message.auto_dm': 'Automatic private reply sent', 'message.auto_replied': 'Automatic reply sent',
+}
+const eventName = (a) => EVENTS[a] || sentence(a.replace(/^(auth|intel)\./, '').replace(/^org\./, 'workspace.').replace(/^asset\./, 'media.').replace(/^rule\./, 'auto-reply.').replace(/^category_/, 'theme_'))
 export async function audit(view, { q, signal, nav }) {
   const action = q.get('action') || ''
   const first = await get('/audit?limit=50' + (action ? '&action=' + encodeURIComponent(action) : ''), { signal })
   let next = first.next
+  const detail = (text) => text && h('span', { class: 'small muted anywhere' }, text) // no text leaves the cell empty, so phones drop the line
   const cols = [
     { label: 'When', cls: 'nowrap', cell: (r) => h('div', null, h('div', { class: 'small strong' }, fmt.dateTime(r.created_at)), h('div', { class: 'tiny faint' }, '#' + r.id)) },
-    { label: 'Event', cell: (r) => h('span', { class: 'tag' }, r.action) },
-    { label: 'Actor', cell: (r) => r.actor_email || 'system' },
-    { label: 'Detail', cell: (r) => h('span', { class: 'small muted' }, [r.target_type, ...Object.entries(r.meta || {}).map(([k, x]) => `${k}: ${typeof x === 'object' ? JSON.stringify(x) : x}`)].filter(Boolean).join(' · ').slice(0, 160)) },
-    { label: 'IP', cell: (r) => h('span', { class: 'small faint nowrap' }, r.ip || '') },
+    { label: 'Event', cell: (r) => h('span', { class: 'tag' }, eventName(r.action)) },
+    { label: 'Actor', cell: (r) => h('div', { class: 'anywhere' }, h('div', null, r.actor_email || 'system'), r.ip && h('div', { class: 'tiny faint' }, r.ip)) },
+    { label: 'Detail', cell: (r) => detail(Object.entries(r.meta || {}).map(([k, x]) => `${sentence(k)}: ${plain(x)}`).join(' · ').slice(0, 160)) },
   ]
   const list = table(cols, first.items, { empty: h('div', { class: 'mb' }, empty('No events', 'Nothing matches this filter yet.')) })
   // "Load older" adds rows built the same way to the table already on screen.
@@ -733,13 +729,14 @@ export async function audit(view, { q, signal, nav }) {
         const r = await busy(e.currentTarget, () => get(`/audit?limit=100&before=${next}` + (action ? '&action=' + encodeURIComponent(action) : '')))
         append(r.items)
         next = r.next
-        more.hidden = !next
+        moreRow.hidden = !next
       } catch (err) {
         fail(err)
       }
     },
   })
-  more.hidden = !next
+  const moreRow = h('div', { class: 'mb row' }, more)
+  moreRow.hidden = !next
   const filter = select(
     {
       'aria-label': 'Filter by action',
@@ -766,7 +763,7 @@ export async function audit(view, { q, signal, nav }) {
     onclick: async (e) => {
       try {
         const r = await busy(e.currentTarget, () => get('/audit/verify'))
-        r.ok ? toast(`Chain intact: ${fmt.n(r.checked)} events verified.`) : toast(`Chain broken at event #${r.brokenAt}. Contact your administrator.`, { bad: true })
+        r.ok ? toast(`Audit log intact: ${fmt.n(r.checked)} events verified.`) : toast(`The log was altered at event #${r.brokenAt}. Contact your administrator.`, { bad: true })
       } catch (err) {
         fail(err)
       }
@@ -776,7 +773,7 @@ export async function audit(view, { q, signal, nav }) {
     h(
       'div',
       { class: 'pagehead' },
-      h('div', null, h('h1', null, 'Audit log'), h('p', { class: 'sub' }, 'Append-only and hash-chained: every event is linked to the one before, so edits or deletions are detectable.')),
+      h('div', { class: 'headtext' }, h('h1', null, 'Audit log'), h('p', { class: 'sub' }, 'A permanent record of every change. Any edit or deletion can be detected.')),
       h(
         'div',
         { class: 'actions' },
@@ -801,7 +798,7 @@ export async function audit(view, { q, signal, nav }) {
         'div',
         { class: 'mod' },
         list,
-        h('div', { class: 'mb row' }, more),
+        moreRow,
       ),
     ),
   )
@@ -821,10 +818,7 @@ export async function settings(view, { q, signal, nav }) {
     h(
       'div',
       { class: 'pagehead' },
-      h('div', null, h('h1', null, 'Settings')),
-      h(
-        'div',
-        { class: 'actions' },
+      h('h1', null, 'Settings'),
         h(
           'div',
           { class: 'seg', role: 'tablist' },
@@ -841,9 +835,9 @@ export async function settings(view, { q, signal, nav }) {
             ),
           ),
         ),
-      ),
     ),
   )
+  view.classList.add('settings')
   if (tab === 'workspace') await workspaceTab(view, signal, nav)
   else if (tab === 'brand') await brandTab(view, signal)
   else if (tab === 'account') await accountTab(view, signal, nav)
@@ -935,10 +929,9 @@ async function workspaceTab(view, signal, nav) {
   view.append(
     h(
       'div',
-      { class: 'sheet cols-12' },
-      mod('Workspace', { cls: 'span-7', body: form }),
+      { class: 'sheet' },
+      mod('Workspace', { body: form }),
       mod('Automation', {
-        cls: 'span-5',
         flush: true,
         body: h(
           'div',
@@ -962,8 +955,8 @@ async function workspaceTab(view, signal, nav) {
               'p',
               { class: 'muted grow' },
               state.session.mail
-                ? 'Invitations, password resets and token expiry warnings go out by email. Send yourself a test to check the mail settings.'
-                : 'Email is not configured, so invitation and reset links show here in the app instead. Set SMTP_URL and MAIL_FROM in .env.relay to send them.',
+                ? 'Invitations, password resets and channel expiry warnings go out by email. Send yourself a test to check delivery.'
+                : 'Email is not set up, so invitation links are shown in the app for you to share. Contact your administrator to connect an email service.',
             ),
             state.session.mail &&
               btn('Send test email', {
@@ -1073,7 +1066,7 @@ async function automationTab(view, signal, nav) {
             const box = textarea({ rows: 2, maxlength: 1000, value: t?.body || '', disabled: !edit, 'aria-label': INTENT_LABEL[intent] })
             return field(
               INTENT_LABEL[intent],
-              h('div', { class: 'row top' }, box, edit && btn('Save', { sm: true, onclick: (e) => busy(e.currentTarget, async () => {
+              h('div', { class: 'row start' }, box, edit && btn('Save', { sm: true, onclick: (e) => busy(e.currentTarget, async () => {
                 if (!box.value.trim()) {
                   if (t) await api('DELETE', `/api/v1/automation/templates/${kind}/${intent}`)
                 } else await put(`/automation/templates/${kind}/${intent}`, { body: box.value })
@@ -1112,7 +1105,7 @@ async function brandTab(view, signal) {
       'div',
       { class: 'sheet' },
       mod('Brand voice', {
-        meta: 'used by every AI caption, reply and brief',
+        meta: 'Used by every AI caption, reply and brief',
         body: onSubmit(
           h(
             'form',
@@ -1170,7 +1163,7 @@ async function brandTab(view, signal) {
                 placeholder: 'One fact per line: prices, ingredients, claims you can prove.',
               }),
               {
-                hint: 'AI may only state facts listed here. Anything else is rejected by the review step.',
+                hint: 'AI states only the facts listed here.',
               },
             ),
             edit && btn('Save brand voice', { kind: 'primary', type: 'submit' }),
@@ -1306,7 +1299,7 @@ async function accountTab(view, signal, nav) {
                     s.user.totp = true
                     twofa.replaceChildren(
                       statusMark('active', 'Two-factor is on'),
-                      h('p', { class: 'small' }, h('b', null, 'Save these recovery codes now.'), ' Each works once if you lose your phone. They will not be shown again.'),
+                      h('p', { class: 'small', tabindex: -1 }, h('b', null, 'Save these recovery codes now.'), ' Each works once if you lose your phone. They will not be shown again.'),
                       h(
                         'div',
                         { class: 'codes' },
@@ -1322,9 +1315,11 @@ async function accountTab(view, signal, nav) {
                         onclick: draw2fa,
                       }),
                     )
+                    twofa.querySelector('p').focus()
                   },
                 ),
               )
+              twofa.querySelector('input').focus()
             } catch (err) {
               fail(err)
             }
@@ -1361,19 +1356,13 @@ async function accountTab(view, signal, nav) {
   view.append(
     h(
       'div',
-      { class: 'sheet cols-12' },
+      { class: 'sheet' },
       mod('Profile', {
-        cls: 'span-6',
         body: h('div', { class: 'stack loose' }, profile, h('div', { class: 'stack tight' }, h('span', { class: 'label' }, 'Appearance'), themeSeg)),
       }),
-      mod('Password', { cls: 'span-6', body: pass }),
-    ),
-    h(
-      'div',
-      { class: 'sheet cols-12' },
-      mod('Two-factor authentication', { cls: 'span-6', body: twofa }),
+      mod('Password', { body: pass }),
+      mod('Two-factor authentication', { body: twofa }),
       mod('Signed-in devices', {
-        cls: 'span-6',
         flush: true,
         body: table(
           [
@@ -1383,7 +1372,7 @@ async function accountTab(view, signal, nav) {
                 h(
                   'div',
                   null,
-                  h('div', { class: 'strong' }, device(x.userAgent), x.current ? h('span', { class: 'tag', style: null }, 'This device') : null),
+                  h('div', { class: 'row wrap strong' }, device(x.userAgent), x.current && h('span', { class: 'tag' }, 'This device')),
                   h('div', { class: 'tiny faint' }, `${x.ip || 'unknown IP'} · active ${fmt.ago(x.lastSeenAt)}`),
                 ),
             },
@@ -1400,6 +1389,7 @@ async function accountTab(view, signal, nav) {
                   : btn('Revoke', {
                       sm: true,
                       kind: 'ghost',
+                      attrs: { 'aria-label': `Revoke ${device(x.userAgent)}, ${x.ip || 'unknown IP'}` },
                       onclick: () =>
                         del('/auth/sessions/' + x.id)
                           .then(() => (toast('Session revoked.'), nav('/settings?tab=account&keep=1')))
@@ -1414,6 +1404,8 @@ async function accountTab(view, signal, nav) {
   )
 }
 
+// claude-haiku-5-5 -> Claude Haiku 5.5
+const modelName = (m) => m.replace(/^claude-(\w)(\w*)-(\d+)-(\d+).*$/, (_, a, b, x, y) => `Claude ${a.toUpperCase()}${b} ${x}.${y}`)
 async function usageTab(view, signal) {
   const rows = await get('/ai/usage', { signal })
   view.append(
@@ -1422,17 +1414,16 @@ async function usageTab(view, signal) {
       { class: 'sheet' },
       mod('AI usage, last 30 days', {
         flush: true,
-        meta: 'small tasks run on Claude Haiku 5.5, analysis on Claude Sonnet 5.5',
         body: table(
           [
             {
               label: 'Task',
-              cell: (r) => h('span', { class: 'strong' }, r.task.replace(/_/g, ' ')),
+              cell: (r) => h('span', { class: 'strong' }, sentence(r.task)),
             },
             {
               label: 'Model',
               hide: true,
-              cell: (r) => h('span', { class: 'small muted' }, r.model),
+              cell: (r) => h('span', { class: 'small muted' }, modelName(r.model)),
             },
             { label: 'Calls', r: true, cell: (r) => fmt.n(r.calls) },
             {

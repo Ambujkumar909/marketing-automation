@@ -2,6 +2,8 @@ import { bad, notFound, v } from '../http.mjs'
 import { adapters } from '../channels/index.mjs'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+// CAROUSEL_ALBUM -> Carousel album
+export const formatName = (f) => f.charAt(0) + f.slice(1).toLowerCase().replace(/_/g, ' ')
 const median = (a) => {
   if (!a.length) return null
   const s = [...a].sort((x, y) => x - y)
@@ -114,7 +116,7 @@ export async function cadence(tx, org) {
       reasons.push(`Your median interactions per follower are ${ownRate >= rivalRate ? 'ahead of' : 'behind'} competitors (${(ownRate * 100).toFixed(2)}% vs ${(rivalRate * 100).toFixed(2)}%).`)
     if (ownWeek > target * 1.5 && ownRate != null && rivalRate != null && ownRate < rivalRate)
       reasons.push('You post more often than leaders with lower engagement per post: fewer, stronger posts are likely to perform better.')
-    if (formats[0] && formats[0].lift > 1.15) reasons.push(`${formats[0].format.toLowerCase()} posts run ${formats[0].lift}× the typical account median: lean into them.`)
+    if (formats[0] && formats[0].lift > 1.15) reasons.push(`${formatName(formats[0].format)} posts get ${formats[0].lift}× the typical result, so plan more of them.`)
     if (fallback) reasons.push('Some slots use default evening times until more posts are measured.')
 
     plans.push({

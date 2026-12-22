@@ -48,10 +48,10 @@ function hookModule() {
     out.replaceChildren(
       h('p', { class: 'small' }, h('span', { class: 'strong' }, HOOK_NAME[r.hookType] || r.hookType), ' hook', mine ? `: past posts with this kind of hook got ${mine.median}× their account\u2019s usual engagement (${mine.n} posts).` : '.'),
       r.prediction
-        ? h('p', { class: 'small' }, h('span', { class: 'strong' }, `Predicted ${r.prediction.lift}× usual engagement`), ` from the ${r.prediction.basedOn} most similar openings. This forecast passed its check on your posts (rank correlation ${r.quality.spearman} over ${r.quality.n}).`)
+        ? h('p', { class: 'small' }, h('span', { class: 'strong' }, `Predicted ${r.prediction.lift}× usual engagement`), ` from the ${r.prediction.basedOn} most similar openings. Checked against ${r.quality.n} of your past posts.`)
         : h('p', { class: 'small muted' }, r.quality
-            ? `No forecast yet: similar openings have not predicted results well enough on your posts (needs 0.3 over 30 posts; now ${r.quality.spearman ?? 'n/a'} over ${r.quality.n}). The examples below are for reference only.`
-            : 'No forecast: the embedding service is not running, so only hook types are compared.'),
+            ? 'No forecast yet: Relay needs more of your measured posts to predict reliably. The examples below are for reference only.'
+            : 'No forecast is available right now, so only hook types are compared.'),
       r.neighbours.length && h('ul', { class: 'cites small' }, r.neighbours.map((n) => h('li', null, `\u201c${n.hook || ''}\u201d `, h('span', { class: 'tiny faint' }, `@${n.handle || '?'}, ${n.ratio == null ? '—' : n.ratio.toFixed(1) + '×'}`)))),
       r.typeStats.length > 1 && table(
         [
@@ -63,7 +63,7 @@ function hookModule() {
       ),
     )
   }
-  return mod('Hook lab', { meta: 'No AI cost', body: h('div', { class: 'stack' }, q, h('div', { class: 'row' }, btn('Check the hook', { kind: 'primary', onclick: (e) => run(e.currentTarget).catch(fail) })), out) })
+  return mod('Hook lab', { body: h('div', { class: 'stack' }, q, h('div', { class: 'row' }, btn('Check the hook', { kind: 'primary', onclick: (e) => run(e.currentTarget).catch(fail) })), out) })
 }
 
 // ---------- Festival calendar ----------
@@ -190,7 +190,7 @@ function movesModule(alerts, reload) {
   return mod('Competitor moves', {
     meta: alerts.length ? `${alerts.length} open` : null,
     body: alerts.length
-      ? h('div', null, can('ai.use') && !state.session.ai && h('p', { class: 'small muted' }, 'AI is off on this server, so counter-posts cannot be drafted.'), h('ul', { class: 'moves' }, alerts.map(item)))
+      ? h('div', null, can('ai.use') && !state.session.ai && h('p', { class: 'small muted' }, 'AI features are turned off, so counter-posts cannot be drafted.'), h('ul', { class: 'moves' }, alerts.map(item)))
       : empty('No moves right now', 'Relay checks every hour for a post far above its account\u2019s usual engagement, a new offer, or a jump in posting rate.'),
   })
 }
@@ -223,7 +223,7 @@ function mapModule({ themes, posts }, signal) {
     { empty: empty('No themes yet', null) },
   )
   if (!posts.length)
-    return mod('Category view', { body: empty('Nothing analysed yet', 'Posts appear here once competitors are synced and Relay has analysed them. Analysis needs the AI key in the server settings.') })
+    return mod('Category view', { body: empty('Nothing analysed yet', 'Posts appear here once competitors are synced and Relay has analysed them.') })
 
   const placed = layout(posts, themes)
   const style = getComputedStyle(document.documentElement)
@@ -403,7 +403,7 @@ function askModule() {
         ),
     )
   }
-  const off = !can('ai.use') ? 'Your role cannot use AI features.' : !state.session.ai && 'AI is off on this server, so questions cannot be answered. Add an AI key in the server settings.'
+  const off = !can('ai.use') ? 'Your role cannot use AI features.' : !state.session.ai && 'AI features are turned off. Contact your administrator to turn them on.'
   return mod('Ask about competitors', {
     meta: off ? null : 'Answers cite the posts they rest on',
     body: off ? h('p', { class: 'small muted' }, off) : h('div', { class: 'stack' }, q, h('div', { class: 'row' }, btn('Ask', { kind: 'primary', onclick: (e) => run(e.currentTarget).catch(fail) })), out),

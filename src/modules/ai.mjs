@@ -49,7 +49,7 @@ export function buildParams({ tier = 'fast', model, instructions, cachePrefix, d
 // With withUsage the result is { out, usage, model } so callers can account tokens.
 export async function complete(sql, orgId, opts) {
   const { task, withUsage = false } = opts
-  if (!client) throw new AppError(503, 'ai_unavailable', 'AI is not configured. Add ANTHROPIC_API_KEY to the server settings.')
+  if (!client) throw new AppError(503, 'ai_unavailable', 'AI features are turned off. Contact your administrator to turn them on.')
   const [use] = await sys(sql, (tx) => tx`select count(*)::int n, (select ai_daily_limit from orgs where id = ${orgId}) lim
     from ai_usage where org_id = ${orgId} and created_at > now() - interval '24 hours'`)
   if (use.n >= use.lim) throw new AppError(429, 'ai_limit', `Daily AI limit of ${use.lim} requests reached. It resets on a rolling 24-hour basis.`)
@@ -70,9 +70,10 @@ export async function complete(sql, orgId, opts) {
     return withUsage ? { out, usage: res.usage || {}, model: res.model || model } : out
   } catch (e) {
     if (e instanceof AppError) throw e
+    if (e instanceof Anthropic.APIError) console.error(JSON.stringify({ level: 'error', source: 'ai', status: e.status, error: e.message })) // the user sees a plain message; operators need the cause
     if (e instanceof Anthropic.RateLimitError) throw new AppError(429, 'ai_busy', 'The AI service is busy. Try again in a minute.')
-    if (e instanceof Anthropic.AuthenticationError) throw new AppError(503, 'ai_unavailable', 'The AI key was rejected. Check ANTHROPIC_API_KEY.')
-    if (e instanceof Anthropic.APIError) throw new AppError(502, 'ai_error', `The AI service returned an error (${e.status}). Try again shortly.`)
+    if (e instanceof Anthropic.AuthenticationError) throw new AppError(503, 'ai_unavailable', 'AI features are temporarily unavailable. Contact your administrator.')
+    if (e instanceof Anthropic.APIError) throw new AppError(502, 'ai_error', 'The AI service did not respond. Try again shortly.')
     if (e instanceof SyntaxError) throw new AppError(502, 'ai_incomplete', 'The AI returned an unreadable answer. Try again.')
     throw e
   } finally {
@@ -236,7 +237,7 @@ export function routes(app, { sql }) {
     return r
   })
   app.route('POST', '/api/v1/reports', { perm: 'ai.use', limit: ['brief', 3, 60_000] }, async (ctx) => {
-    if (!client) throw new AppError(503, 'ai_unavailable', 'AI is not configured. Add ANTHROPIC_API_KEY to the server settings.')
+    if (!client) throw new AppError(503, 'ai_unavailable', 'AI features are turned off. Contact your administrator to turn them on.')
     const [running] = await ctx.tx((tx) => tx`select id from reports where data->>'status' = 'running' and created_at > now() - interval '10 minutes'`)
     if (running) return { id: running.id, status: 'running' }
     const [r] = await ctx.tx((tx) => tx`insert into reports ${tx({ org_id: ctx.org.id, data: { status: 'running' }, created_by: ctx.user.id })} returning id`)

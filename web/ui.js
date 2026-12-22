@@ -168,7 +168,7 @@ export async function api(method, path, body, { signal, raw, headers } = {}) {
     if (!res.ok) {
       const e = data?.error
       if (res.status === 401 && e?.code !== 'invalid_credentials' && e?.code !== 'invalid_code') onUnauthorized()
-      throw new ApiError(res.status, e?.code || 'error', e?.message || `Something went wrong (${res.status}). Try again.`, e?.fields)
+      throw new ApiError(res.status, e?.code || 'error', e?.message || 'Something went wrong. Try again.', e?.fields)
     }
     return data
   })()

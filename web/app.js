@@ -245,10 +245,10 @@ export function channelAlert(list, now) {
   const broken = list.filter((c) => c.status === 'error')
   const soon = list.filter((c) => c.status === 'active' && expiring(c, now))
   const parts = []
-  if (broken.length) parts.push(broken.length === 1 ? `${broken[0].label} @${broken[0].handle} needs reconnecting: ${broken[0].lastError || 'its credentials stopped working.'}` : `${broken.length} channels need reconnecting.`)
+  if (broken.length) parts.push(broken.length === 1 ? `${broken[0].label} @${broken[0].handle} needs reconnecting: ${broken[0].lastError || 'its access is no longer valid.'}` : `${broken.length} channels need reconnecting.`)
   for (const c of soon) {
     const days = Math.ceil((new Date(c.tokenExpiresAt) - now) / 86400_000)
-    parts.push(days <= 0 ? `${c.label} @${c.handle} token has expired.` : `${c.label} @${c.handle} token expires ${days === 1 ? 'within a day' : `in ${days} days`} (${fmt.dateTime(c.tokenExpiresAt)}).`)
+    parts.push(days <= 0 ? `${c.label} @${c.handle} access has expired.` : `${c.label} @${c.handle} access expires ${days === 1 ? 'within a day' : `in ${days} days`} (${fmt.dateTime(c.tokenExpiresAt)}).`)
   }
   return parts.join(' ')
 }
@@ -338,7 +338,7 @@ function authFlow() {
     )
   const port = (cx, cy, r = 2.5, cls = 'port') => svg('circle', { class: cls, cx, cy, r })
   return h('div', { class: 'aflow', 'aria-hidden': 'true' },
-    svg('svg', { class: 'wires', viewBox: '0 0 408 384', focusable: 'false' },
+    svg('svg', { class: 'wires', viewBox: '0 0 408 384', preserveAspectRatio: 'none', focusable: 'false' },
       svg('path', { d: 'M204 72V104M204 176V208M204 280V296M204 296H102Q94 296 94 304V312M204 296H306Q314 296 314 304V312' }),
       port(204, 296, 3.5, 'junction'), port(204, 72), port(204, 176), port(94, 312), port(314, 312),
     ),
@@ -357,7 +357,7 @@ function authArt() {
     h('p', { class: 'art-title' }, h('span', null, 'Every post ', h('em', null, 'approved'), '. '), h('span', null, 'Every number ', h('em', null, 'explained'), '.')),
     h('p', { class: 'art-sub' }, 'Plan, publish and measure across seven networks, and see how you compare with competitors.'),
     tilt(authFlow(), { max: 2.5, signal: pageCtl.signal }),
-    h('p', { class: 'art-foot' }, 'Sessions are HttpOnly, two-factor ready, and every change is written to a tamper-evident audit log.'),
+    h('p', { class: 'art-foot' }, 'Two-factor sign-in, role-based access and a complete audit log.'),
   )
 }
 const focusFirst = () => root.querySelector('.auth-form input')?.focus()

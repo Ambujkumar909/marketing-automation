@@ -254,7 +254,7 @@ export function createApp({ authenticate, sql }) {
     let ctx = { requestId }
     try {
       if (!config.allowedHosts.has(req.headers.host))
-        throw new AppError(421, 'bad_host', 'This address is not configured for Relay.')
+        throw new AppError(421, 'bad_host', 'Relay is not available at this address.')
       const url = new URL(req.url, config.origin)
       if (url.pathname === '/health') {
         // Readiness: the process is up and the database answers within two seconds.
@@ -292,7 +292,7 @@ export function createApp({ authenticate, sql }) {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         // CSRF: state changes must come from our own origin with a JSON (or explicit upload) body.
         if (!r.opts.public && !config.origins.has(req.headers.origin))
-          throw new AppError(403, 'bad_origin', 'Request origin not allowed.')
+          throw new AppError(403, 'bad_origin', 'This request was blocked for security. Reload the page and try again.')
         const type = (req.headers['content-type'] || '').split(';')[0]
         if (r.opts.upload) {
           ctx.raw = await readBody(req, r.opts.upload)

@@ -393,7 +393,7 @@ export function auth({ sql }) {
 
     // Lets an owner or admin confirm the SMTP settings work by sending themselves an email.
     app.route('POST', '/api/v1/mail/test', { perm: 'org.manage', limit: ['mail-test', 3, 600_000] }, async (ctx) => {
-      if (!mailEnabled) throw new AppError(409, 'mail_off', 'Email is not configured. Set SMTP_URL and MAIL_FROM in .env.relay, then restart the app.')
+      if (!mailEnabled) throw new AppError(409, 'mail_off', 'Email is not set up yet. Contact your administrator.')
       try {
         await sendMail(ctx.user.email, 'Relay test email', `This is a test email from Relay for ${ctx.org.name}. Email delivery works.`)
       } catch (e) {

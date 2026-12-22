@@ -58,7 +58,7 @@ export async function planner(view, { signal, nav }) {
           h(
             'div',
             { class: 'plan-row' },
-            h('div', { class: 'mod' }, h('div', { class: 'mb stack' }, h('h3', null, 'Weekly slots'), week, h('ul', { class: 'slot-why small' }, slotWhy.map((s) => h('li', null, h('span', { class: 'strong' }, `${DAYS[s.dow]} ${at(s.hour)}–${at(s.hour + 3)}`), h('span', { class: 'muted' }, why(s))))), h('p', { class: 'tiny faint' }, 'Solid: measured windows ranked by performance relative to each account’s median. Dashed: default evening times until enough posts are measured.'))),
+            h('div', { class: 'mod' }, h('div', { class: 'mb stack' }, h('h3', null, 'Weekly slots'), week, h('ul', { class: 'slot-why small' }, slotWhy.map((s) => h('li', null, h('span', { class: 'strong' }, `${DAYS[s.dow]} ${at(s.hour)}–${at(s.hour + 3)}`), h('span', { class: 'muted' }, why(s))))), h('p', { class: 'tiny faint' }, 'Solid: measured windows ranked by performance against each account’s usual result. Dashed: default evening times until enough posts are measured.'))),
             h(
               'div',
               { class: 'mod' },
@@ -409,7 +409,7 @@ export async function reports(view, { signal, nav }) {
       h('div', { class: 'actions' }, canRun && btn('Write a brief now', { kind: 'primary', ic: 'wand', onclick: (e) => busy(e.currentTarget, () => post('/reports')).then(() => nav('/reports?keep=1')).catch(fail) })),
     ),
   )
-  if (!state.session.ai) view.append(h('div', { class: 'banner warn' }, icon('info', 'sm'), 'AI is not configured on this server. Add an Anthropic API key to enable briefs and caption writing.'))
+  if (!state.session.ai) view.append(h('div', { class: 'banner warn' }, icon('info', 'sm'), h('span', null, 'AI features are turned off. Contact your administrator to turn them on.')))
   view.append(
     h(
       'div',
@@ -422,7 +422,7 @@ export async function reports(view, { signal, nav }) {
             { label: 'Status', cell: (r) => statusMark(r.status === 'failed' ? 'failed' : r.status) },
           ],
           list,
-          { onRow: (r) => r.status !== 'running' && reportDrawer(r.id), empty: h('div', { class: 'mb' }, empty('No briefs yet', 'Turn on the weekly brief in settings, or write one now.')) },
+          { onRow: (r) => r.status !== 'running' && reportDrawer(r.id), empty: h('div', { class: 'mb' }, empty('No briefs yet', !state.session.ai ? 'Briefs are listed here once AI features are on.' : can('automation.manage') ? `Turn on the weekly brief in settings${canRun ? ', or write one now' : ''}.` : 'Weekly and on-demand briefs are listed here.')) },
         ),
       }),
     ),
@@ -435,30 +435,30 @@ export async function reports(view, { signal, nav }) {
 
 async function reportDrawer(id) {
   const dr = drawer('Executive brief', { wide: true })
+  dr.body.append(skeleton(6))
   let r
   try {
     r = await get('/reports/' + id)
   } catch (e) {
-    return dr.body.append(empty('Brief could not load', e.message))
+    return dr.body.replaceChildren(empty('Brief could not load', e.message, btn('Try again', { sm: true, ic: 'refresh', onclick: () => reportDrawer(id) })))
   }
   const d = r.data
-  if (d.status === 'failed') return dr.body.append(h('div', { class: 'form-error' }, icon('stop', 'sm'), d.error || 'The brief could not be generated.'))
+  if (d.status === 'failed') return dr.body.replaceChildren(h('div', { class: 'form-error' }, icon('stop', 'sm'), d.error || 'The brief could not be generated.'))
   const impact = { high: ['bad', 'High impact'], medium: ['warn', 'Medium impact'], low: ['', 'Low impact'] }
-  dr.body.append(
+  dr.body.replaceChildren(
     h(
       'article',
       { class: 'stack loose' },
-      h('div', { class: 'stack tight' }, h('p', { class: 'tiny faint' }, fmt.dateTime(r.created_at)), h('h1', null, d.headline), h('p', { class: 'muted' }, d.summary)),
+      h('div', { class: 'stack tight' }, h('p', { class: 'tiny faint' }, fmt.dateTime(r.created_at)), h('h2', { class: 'brief-title' }, d.headline), h('p', { class: 'muted' }, d.summary)),
       d.findings?.length &&
         h(
           'div',
           { class: 'sheet' },
           mod('Findings', {
-            flush: true,
             body: h(
               'div',
-              null,
-              d.findings.map((f) => h('div', { class: 'insight' }, h('span', { class: 'st ' + (impact[f.impact]?.[0] || '') }, impact[f.impact]?.[1] || f.impact), h('div', null, h('h3', null, f.title), h('p', null, f.detail), f.evidence && h('p', { class: 'tiny' }, h('b', null, 'Evidence: '), f.evidence)), h('span'))),
+              { class: 'tiles' },
+              d.findings.map((f) => h('div', { class: 'tile stack tight' }, h('div', null, h('span', { class: 'st ' + (impact[f.impact]?.[0] || '') }, impact[f.impact]?.[1] || f.impact)), h('h3', null, f.title), h('p', { class: 'small' }, f.detail), f.evidence && h('p', { class: 'tiny muted' }, h('b', null, 'Evidence: '), f.evidence))),
             ),
           }),
         ),
