@@ -274,7 +274,7 @@ export async function postDrawer(id, { channels, plats, onDone } = {}) {
   const acts = []
   const editable = ['draft', 'pending_approval', 'failed'].includes(p.status) || (p.status === 'scheduled' && approver)
   if (editable && author) acts.push(btn('Edit', { ic: 'pencil', onclick: () => (dr.close(true), composer({ channels, plats, post: p, onDone })) }))
-  if (['draft', 'failed'].includes(p.status) && author) acts.push(btn('Delete', { kind: 'danger', ic: 'trash', onclick: async (e) => (await confirmBox({ title: 'Delete this post?', text: 'This cannot be undone.', ok: 'Delete', danger: true })) && run(() => del('/posts/' + p.id), 'Post deleted.')(e) }))
+  if (['draft', 'failed'].includes(p.status) && author) acts.push(btn('Delete', { kind: 'danger', ic: 'trash', onclick: async ({ currentTarget }) => (await confirmBox({ title: 'Delete this post?', text: 'This cannot be undone.', ok: 'Delete', danger: true })) && run(() => del('/posts/' + p.id), 'Post deleted.')({ currentTarget }) }))
   if (p.status === 'draft' && !approver && author) acts.push(btn('Submit for approval', { kind: 'primary', ic: 'send', onclick: run(() => post(`/posts/${p.id}/submit`), 'Submitted for approval.') }))
   if (['draft', 'pending_approval'].includes(p.status) && approver) {
     if (p.status === 'pending_approval') acts.push(btn('Reject', { onclick: () => reject(p.id, () => (dr.close(), onDone?.())) }))
@@ -473,7 +473,7 @@ export async function composer({ channels, plats, post: existing, campaignId, on
   dr.foot.hidden = false
   dr.foot.append(btn(existing ? 'Save' : 'Save draft', { onclick: submit('draft') }))
   if (approver) {
-    if (!existing) dr.foot.append(btn('Publish now', { onclick: async (e) => (await confirmBox({ title: 'Publish immediately?', text: 'The post goes live on the selected channels within a minute.', ok: 'Publish now' })) && submit('publish_now')(e) }))
+    if (!existing) dr.foot.append(btn('Publish now', { onclick: async ({ currentTarget }) => (await confirmBox({ title: 'Publish immediately?', text: 'The post goes live on the selected channels within a minute.', ok: 'Publish now' })) && submit('publish_now')({ currentTarget }) }))
     dr.foot.append(btn(existing?.status === 'scheduled' ? 'Save and keep scheduled' : 'Schedule', { kind: 'primary', ic: 'clock', onclick: submit(existing?.status === 'scheduled' ? 'draft' : 'schedule') }))
   } else dr.foot.append(btn('Submit for approval', { kind: 'primary', ic: 'send', onclick: submit('submit') }))
 }
@@ -677,10 +677,10 @@ async function campaignDrawer(c, done) {
   if (can('campaigns.manage')) {
     dr.foot.hidden = false
     dr.foot.append(
-      btn('Delete', { kind: 'danger', ic: 'trash', onclick: async (e) => {
+      btn('Delete', { kind: 'danger', ic: 'trash', onclick: async ({ currentTarget }) => {
         if (!(await confirmBox({ title: `Delete ${c.name}?`, text: 'Unpublished posts in this campaign are deleted too. Published posts and their results stay.', ok: 'Delete campaign', danger: true }))) return
         try {
-          await busy(e.currentTarget, () => del('/campaigns/' + c.id))
+          await busy(currentTarget, () => del('/campaigns/' + c.id))
           toast('Campaign deleted.')
           dr.close()
           done()

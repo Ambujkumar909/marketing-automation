@@ -289,7 +289,7 @@ export async function overview(view, { signal, nav }) {
             { label: 'Post', cls: 'cap', cell: (p) => h('div', null, h('div', { class: 'clip strong' }, p.caption?.split('\n')[0] || 'Untitled post'), h('div', { class: 'tiny faint' }, `${fmt.platform(p.platform)} · ${fmt.format(p.format)} · ${fmt.date(p.published_at)}`)) },
             { label: 'Engagement', r: true, cell: (p) => fmt.compact(p.interactions) },
             { label: 'Reach', r: true, hide: true, cell: (p) => fmt.compact(p.reach) },
-            { label: 'vs typical', r: true, cell: (p) => (p.multiple == null ? '—' : h('span', { class: p.multiple >= 1.5 ? 'delta up' : p.multiple < 0.7 ? 'delta down' : '' }, p.multiple + '×')) },
+            { label: 'vs typical', r: true, cell: (p) => (p.multiple == null ? '—' : h('span', { class: p.multiple >= 1.2 ? 'delta up' : p.multiple <= 0.8 ? 'delta down' : '' }, p.multiple + '×')) },
           ],
           data.topPosts,
           { onRow: async (p) => (await import('./insight.js')).postDrawer(p.id) },

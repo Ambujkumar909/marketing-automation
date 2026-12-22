@@ -259,8 +259,11 @@ export const fromLocalInput = (s) => {
 export const btn = (label, { kind = '', ic, onclick, type = 'button', title, sm, disabled, attrs } = {}) =>
   h('button', { class: ['btn', kind, sm && 'sm', !label && 'icon'].filter(Boolean).join(' '), type, onclick, title, 'aria-label': !label ? title : null, disabled, ...attrs }, ic && icon(ic), label)
 
+// Take the button before any await: event.currentTarget is empty once the handler has yielded.
 export async function busy(button, fn) {
-  if (button.getAttribute('aria-busy') === 'true') return
+  if (!button) return fn()
+  // a second press while it runs never settles, so it cannot report a result of its own
+  if (button.getAttribute('aria-busy') === 'true') return new Promise(() => {})
   button.setAttribute('aria-busy', 'true')
   button.style.width = button.offsetWidth + 'px' // hold the width while the spinner is in
   const old = button.querySelector('.i')
@@ -306,11 +309,35 @@ export function delta(k, { suffix = '' } = {}) {
   return h('span', { class: 'delta ' + dir }, icon(k.delta > 0.5 ? 'up' : k.delta < -0.5 ? 'dn' : 'flat'), fmt.pct(Math.abs(k.delta), 1), suffix)
 }
 
-export function empty(title, text, action) {
-  return h('div', { class: 'empty' }, h('div', { class: 'art', 'aria-hidden': 'true' }), h('h3', null, title), text && h('p', null, text), action)
+// Empty-state picture: three stacked cards with a glyph for the kind of page, and a badge.
+const ART_KIND = { '/inbox': 'inbox', '/leads': 'inbox', '/media': 'media', '/analytics': 'reports', '/competitors': 'reports', '/intel': 'reports', '/reports': 'reports', '/planner': 'reports', '/audit': 'reports' }
+const ART_BADGE = { posts: ['calendar', 'blue'], inbox: ['msg', 'violet'], media: ['image', 'amber'], reports: ['report', 'green'], 404: ['compass', 'blue'] }
+function art(kind) {
+  const r = (cls, x, y, width, height, rx) => svg('rect', { class: cls, x, y, width, height, rx })
+  const c = (cls, cx, cy, rad) => svg('circle', { class: cls, cx, cy, r: rad })
+  const p = (cls, d) => svg('path', { class: cls, d })
+  const glyph = {
+    posts: () => [r('a-tint', 50, 31, 60, 26, 6), r('a-bar', 50, 64, 44, 5, 2.5), r('a-bar', 50, 74, 30, 5, 2.5), c('a-accent', 52, 83, 3), c('a-accent', 61, 83, 3)],
+    inbox: () => [r('a-tint', 50, 32, 46, 20, 8), p('a-tint', 'M56 52l-3 7 10-7z'), r('a-bar', 57, 38, 30, 3, 1.5), r('a-bar', 57, 44, 20, 3, 1.5), r('a-accent', 66, 62, 44, 18, 8)],
+    media: () => [r('a-tint', 49, 30, 62, 50, 7), c('a-sun', 63, 44, 6), p('a-accent', 'M49 74l18-20 12 13 9-9 23 18q-1 4-6 4H55q-5 0-6-6z')],
+    reports: () => [r('a-bar', 50, 80, 60, 1.5, 0), ...[[54, 18], [68, 28], [82, 22], [96, 40]].map(([x, ht], i) => r(i % 2 ? 'a-accent' : 'a-tint', x, 80 - ht, 9, ht, 3))],
+    404: () => [svg('rect', { class: 'a-dash', x: 50, y: 31, width: 60, height: 50, rx: 8 }), svg('text', { class: 'a-num', x: 80, y: 62, 'text-anchor': 'middle' }, '404')],
+  }[kind]()
+  const [name, hue] = ART_BADGE[kind]
+  const badge = icon(name)
+  for (const [k, v] of [['x', 113], ['y', 18], ['width', 14], ['height', 14]]) badge.setAttribute(k, v)
+  return svg('svg', { class: 'art', viewBox: '0 0 160 112', width: 160, height: 112, 'aria-hidden': 'true', focusable: 'false' },
+    svg('ellipse', { class: 'a-floor', cx: 80, cy: 102, rx: 52, ry: 6 }),
+    svg('g', { transform: 'rotate(-10 62 58)' }, r('a-back', 30, 24, 66, 64, 10)),
+    svg('g', { transform: 'rotate(8 100 56)' }, r('a-mid', 68, 20, 64, 66, 10)),
+    r('a-edge', 40, 25, 80, 70, 12), r('a-face', 40, 21, 80, 70, 12), ...glyph,
+    c('a-edge', 120, 28, 12), c('a-badge ' + hue, 120, 25, 12), badge)
+}
+export function empty(title, text, action, kind = ART_KIND[location.pathname] || 'posts') {
+  return h('div', { class: 'empty' }, art(kind), h('p', { class: 'empty-t' }, title), text && h('p', null, text), action)
 }
 export const skeleton = (rows = 4) =>
-  h('div', { class: 'stack', 'aria-busy': 'true', 'aria-label': 'Loading' }, Array.from({ length: rows }, (_, i) => h('div', { class: 'sk', style: null, dataset: { w: i } })))
+  h('div', { class: 'stack', 'aria-busy': 'true', 'aria-label': 'Loading' }, Array.from({ length: rows }, (_, i) => h('div', { class: 'sk', dataset: { w: i } })))
 
 export const avatar = (name) =>
   h('span', { class: 'avatar', 'aria-hidden': 'true' }, (name || '?').split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase())
@@ -437,7 +464,19 @@ export function toast(message, { bad } = {}) {
   const box = document.querySelector('.toasts') || document.body.appendChild(h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' }))
   const t = h('div', { class: 'toast' + (bad ? ' bad' : '') }, icon(bad ? 'stop' : 'check', 'sm'), h('span', null, message))
   box.append(t)
-  setTimeout(() => t.remove(), bad ? 6000 : 3200)
+  setTimeout(() => {
+    t.classList.add('off')
+    setTimeout(() => t.remove(), 200)
+  }, bad ? 6000 : 3200)
+}
+// Copying can be refused by the browser, so say so instead of failing silently.
+export const copy = async (text, done) => {
+  try {
+    await navigator.clipboard.writeText(text)
+    toast(done)
+  } catch {
+    toast('Could not copy. Select the text and copy it instead.', { bad: true })
+  }
 }
 export const fail = (e) => e?.name !== 'AbortError' && toast(e?.message || 'Something went wrong.', { bad: true })
 
@@ -477,6 +516,7 @@ export function drawer(title, { wide, onClose } = {}) {
     },
   }
   const key = (e) => {
+    if (document.querySelector('dialog[open], .menu')) return // whatever is on top handles its own keys
     if (e.key === 'Escape') api.close()
     if (e.key === 'Tab') {
       const f = [...el.querySelectorAll('button,a[href],input,select,textarea,[tabindex="0"]')].filter((x) => !x.disabled && x.offsetParent)
@@ -502,14 +542,14 @@ export const closeDrawer = () => openDrawer?.close()
 // Promise-based confirm built on <dialog>. Optional typed confirmation and a note field.
 export function confirmBox({ title, text, ok = 'Confirm', danger, typed, note, check } = {}) {
   return new Promise((resolve) => {
-    const d = h('dialog', { class: 'dlg' })
+    const d = h('dialog', { class: 'dlg', 'aria-labelledby': 'confirm-t' })
     const typedIn = typed && input({ autocomplete: 'off', name: 'typed', required: true })
     const noteIn = note && textarea({ name: 'note', rows: 3, required: note.required, placeholder: note.placeholder || '' })
     const checkIn = check && h('input', { type: 'checkbox', name: 'check', required: true })
     const form = h(
       'form',
       { method: 'dialog' },
-      h('h2', null, title),
+      h('h2', { id: 'confirm-t' }, title),
       text && h('p', { class: 'muted' }, text),
       typedIn && field(`Type “${typed}” to confirm`, typedIn),
       noteIn && field(note.label, noteIn),
@@ -550,6 +590,7 @@ export function menu(anchor, items) {
     ),
   )
   document.body.append(m)
+  anchor.setAttribute('aria-expanded', 'true')
   const r = anchor.getBoundingClientRect()
   const mr = m.getBoundingClientRect()
   m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - mr.width - 8)) + 'px'
@@ -557,7 +598,9 @@ export function menu(anchor, items) {
   m.querySelector('button,a')?.focus()
   const off = (e) => {
     if (e.type === 'pointerdown') return m.contains(e.target) ? undefined : close()
-    const items = m.querySelectorAll('button,a')
+    const items = [...m.querySelectorAll('button,a')]
+    const to = { ArrowDown: items.indexOf(document.activeElement) + 1, ArrowUp: items.indexOf(document.activeElement) - 1, Home: 0, End: -1 }[e.key]
+    if (to !== undefined) return e.preventDefault(), items.at(to % items.length).focus()
     const leaving = e.key === 'Tab' && document.activeElement === items[e.shiftKey ? 0 : items.length - 1]
     if (e.key !== 'Escape' && !leaving) return
     e.preventDefault()
@@ -566,6 +609,7 @@ export function menu(anchor, items) {
   }
   const close = (closeMenu = () => {
     m.remove()
+    anchor.setAttribute('aria-expanded', 'false')
     document.removeEventListener('pointerdown', off, true)
     document.removeEventListener('keydown', off)
   })

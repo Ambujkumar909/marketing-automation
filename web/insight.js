@@ -381,10 +381,10 @@ async function rivalDrawer(c, done) {
       btn('Stop tracking', {
         kind: 'danger',
         ic: 'trash',
-        onclick: async (e) => {
+        onclick: async ({ currentTarget }) => {
           if (!(await confirmBox({ title: `Stop tracking @${c.handle}?`, text: 'Their measured posts are removed from benchmarks.', ok: 'Stop tracking', danger: true }))) return
           try {
-            await busy(e.currentTarget, () => del('/competitors/' + c.id))
+            await busy(currentTarget, () => del('/competitors/' + c.id))
             toast('Stopped tracking.')
             dr.close()
             done()

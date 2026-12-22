@@ -28,7 +28,7 @@ import {
   avatar,
   downscale,
   applyTheme,
-  group,
+  group, copy,
 } from './ui.js'
 import { signOut } from './app.js'
 
@@ -254,14 +254,14 @@ function assetDrawer(a, done) {
       btn('Delete', {
         kind: 'danger',
         ic: 'trash',
-        onclick: async (e) =>
+        onclick: async ({ currentTarget }) =>
           (await confirmBox({
             title: `Delete ${a.title}?`,
             text: 'Posts already published keep their media on the network. Scheduled posts using it will need new media.',
             ok: 'Delete',
             danger: true,
           })) &&
-          busy(e.currentTarget, () => del('/assets/' + a.id))
+          busy(currentTarget, () => del('/assets/' + a.id))
             .then(() => (toast('Deleted.'), dr.close(), done()))
             .catch(fail),
       }),
@@ -529,7 +529,7 @@ export async function team(view, { signal, nav }) {
                 btn('Copy link', {
                   sm: true,
                   ic: 'copy',
-                  onclick: () => navigator.clipboard.writeText(r.link).then(() => toast('Link copied.')),
+                  onclick: () => copy(r.link, 'Link copied.'),
                 }),
               ),
             )
@@ -821,14 +821,13 @@ export async function settings(view, { q, signal, nav }) {
       h('h1', null, 'Settings'),
         h(
           'div',
-          { class: 'seg', role: 'tablist' },
+          { class: 'seg', role: 'group', 'aria-label': 'Settings sections' },
           tabsList.map(([t, l]) =>
             h(
               'button',
               {
                 type: 'button',
-                role: 'tab',
-                'aria-selected': String(t === tab),
+                'aria-pressed': String(t === tab),
                 onclick: () => nav('/settings?tab=' + t),
               },
               l,
@@ -1308,7 +1307,7 @@ async function accountTab(view, signal, nav) {
                       btn('Copy codes', {
                         sm: true,
                         ic: 'copy',
-                        onclick: () => navigator.clipboard.writeText(res.recoveryCodes.join('\n')).then(() => toast('Codes copied.')),
+                        onclick: () => copy(res.recoveryCodes.join('\n'), 'Codes copied.'),
                       }),
                       btn('I saved them', {
                         kind: 'primary',

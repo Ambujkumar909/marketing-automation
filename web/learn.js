@@ -1,7 +1,7 @@
 // Intelligence, self-learning part: "Suggest a post" (a creative brief from the playbook, with its
 // reasons and the posts behind them), "Trending now" (the last 14 days against the 14 before), and the
 // playbook with its track record and settings. Every number that rests on posts opens them.
-import { h, icon, get, post, put, fmt, btn, mod, table, empty, drawer, state, can, toast, fail, busy, field, input, onSubmit, svg } from './ui.js'
+import { h, icon, get, post, put, fmt, btn, mod, table, empty, drawer, state, can, toast, fail, busy, field, input, onSubmit, svg, copy } from './ui.js'
 
 const FORMAT_NAME = { static: 'Photo', carousel: 'Carousel', reel: 'Reel', ugc: 'Customer video', recipe: 'Recipe', meme: 'Meme', 'before-after': 'Before and after', unboxing: 'Unboxing', 'talking-head': 'Talking to camera', 'product-close-up': 'Product close-up' }
 const HOOK_NAME = { question: 'Question', offer: 'Offer', number: 'Number', none: 'Plain statement', 'bold-claim': 'Bold claim', 'visual-surprise': 'Visual surprise', trend: 'Trend' }
@@ -78,7 +78,7 @@ export function showSuggestion(r) {
       r.problems?.length > 0 && h('p', { class: 'small bad' }, 'Plan check: ' + r.problems.join(' ')),
       r.review && r.review.pass === false && h('p', { class: 'small bad' }, 'Review flagged: ' + r.review.reason),
       h('p', { class: 'small muted' }, `Saved as a ${r.post.status === 'draft' ? 'draft' : 'post waiting for approval'} for ${fmt.dateTime(r.post.scheduled_at)}. Add the photo or reel from the brief in Posts.`),
-      h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '/posts?keep=1' }, 'Open in Posts'), btn('Copy caption', { ic: 'copy', onclick: () => navigator.clipboard.writeText(r.caption).then(() => toast('Copied.'), fail) })),
+      h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '/posts?keep=1' }, 'Open in Posts'), btn('Copy caption', { ic: 'copy', onclick: () => copy(r.caption, 'Caption copied.') })),
     ),
   )
 }

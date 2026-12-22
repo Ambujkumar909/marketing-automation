@@ -5,7 +5,7 @@ import { h, icon, get, post, put, del, fmt, btn, mod, table, empty, drawer, stat
 export async function inbox(view, { q, signal, nav, refreshCounts, onPop }) {
   const tab = q.get('tab') === 'rules' ? 'rules' : 'messages'
   const filter = q.get('filter') === 'all' ? 'all' : 'open'
-  const tabs = h('div', { class: 'seg', role: 'tablist' }, [['messages', 'Messages'], ['rules', 'Auto-replies']].map(([t, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(t === tab), onclick: () => nav('/inbox?tab=' + t) }, l)))
+  const tabs = h('div', { class: 'seg', role: 'group', 'aria-label': 'Inbox sections' }, [['messages', 'Messages'], ['rules', 'Auto-replies']].map(([t, l]) => h('button', { type: 'button', 'aria-pressed': String(t === tab), onclick: () => nav('/inbox?tab=' + t) }, l)))
   view.append(h('div', { class: 'pagehead' }, h('div', { class: 'headtext' }, h('h1', null, 'Inbox'), h('p', { class: 'sub' }, 'Messages and comments from your channels. Buying intent becomes a lead.')), h('div', { class: 'actions' }, tabs)))
   if (tab === 'rules') return rules(view, { signal, nav })
 
@@ -324,7 +324,7 @@ function leadForm(l, campaigns, done) {
   if (!manage) return
   dr.foot.hidden = false
   if (l) {
-    dr.foot.append(btn('Delete lead', { kind: 'danger', ic: 'trash', onclick: async (e) => (await confirmBox({ title: `Delete ${l.contact}?`, ok: 'Delete', danger: true })) && busy(e.currentTarget, () => del('/leads/' + l.id)).then(() => (toast('Lead deleted.'), dr.close(), done())).catch(fail) }))
+    dr.foot.append(btn('Delete lead', { kind: 'danger', ic: 'trash', onclick: async ({ currentTarget }) => (await confirmBox({ title: `Delete ${l.contact}?`, ok: 'Delete', danger: true })) && busy(currentTarget, () => del('/leads/' + l.id)).then(() => (toast('Lead deleted.'), dr.close(), done())).catch(fail) }))
   }
   dr.foot.append(btn(l ? 'Save lead' : 'Add lead', { kind: 'primary', type: 'submit', attrs: { form: 'lead-form' } }))
 }

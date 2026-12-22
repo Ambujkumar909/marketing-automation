@@ -1,7 +1,7 @@
 // Intelligence: competitor moves, the category view, content gaps and grounded questions.
 // Everything shown here is computed by the server from stored posts; only "Draft a counter-post"
 // and "Ask" call the model, and only when pressed.
-import { h, icon, get, post, put, del, fmt, btn, mod, table, empty, drawer, state, can, toast, fail, busy, field, input, textarea, tip, onSubmit } from './ui.js'
+import { h, icon, get, post, put, del, fmt, btn, mod, table, empty, drawer, state, can, toast, fail, busy, field, input, textarea, tip, onSubmit, copy } from './ui.js'
 import { rotate, project, layout, churn, nearest } from './orbit.js'
 import { suggestModule, trendsModule, playbookModule } from './learn.js'
 
@@ -163,7 +163,7 @@ function movesModule(alerts, reload) {
         out.plan?.brief?.visual && h('p', { class: 'small' }, h('span', { class: 'strong' }, 'Visual brief: '), [out.plan.brief.visual.scene, out.plan.brief.visual.productShot, out.plan.brief.visual.onScreenText && 'On-screen: ' + out.plan.brief.visual.onScreenText].filter(Boolean).join('. ')),
         out.plan?.why?.length > 0 && h('ul', { class: 'small' }, out.plan.why.map((w) => h('li', null, w))),
         out.problems?.length > 0 && h('p', { class: 'small bad' }, 'Plan check: ' + out.problems.join(' ')),
-        h('div', { class: 'row' }, btn('Copy caption', { kind: 'primary', ic: 'copy', onclick: () => navigator.clipboard.writeText(box.value).then(() => toast('Copied.'), fail) }), h('a', { class: 'btn', href: '/posts?new=1' }, 'New post'))),
+        h('div', { class: 'row' }, btn('Copy caption', { kind: 'primary', ic: 'copy', onclick: () => copy(box.value, 'Caption copied.') }), h('a', { class: 'btn', href: '/posts?new=1' }, 'New post'))),
     )
   }
   const dismiss = async (a, b) => {

@@ -1,6 +1,6 @@
 // Relay client: boot, router, app shell and authentication screens.
 import {
-  h, icon, state, can, api, get, post, put, fmt, btn, field, input, onSubmit, toast, fail, menu, drawer, closeDrawer,
+  h, icon, state, can, api, get, post, put, fmt, btn, field, input, onSubmit, toast, fail, menu, drawer, closeDrawer, empty,
   applyTheme, avatar, setUnauthorized, confirmBox, busy, skeleton, svg, tilt,
 } from './ui.js'
 
@@ -74,8 +74,16 @@ async function loadSession() {
 
 const home = () => (can('analytics.view') ? '/overview' : '/posts')
 
+// A whole-page message: missing page, no access, or a failed load. The title is the page's h1.
+function statePage(title, ...rest) {
+  const box = empty(title, ...rest)
+  box.querySelector('.empty-t').replaceWith(h('h1', null, title))
+  return h('div', { class: 'sheet state' }, h('div', { class: 'mod' }, box))
+}
+
 let pageCtl
 let shell
+let shown
 async function route() {
   closeDrawer()
   pageCtl?.abort()
@@ -90,7 +98,8 @@ async function route() {
   }
   if (!s) return nav('/signin' + (path !== '/' ? '?next=' + encodeURIComponent(path + location.search) : ''), { replace: true })
   if (s.mfaPending) return nav('/mfa', { replace: true })
-  if (!s.org) return nav('/welcome', { replace: true })
+  // the workspace in use was deleted or left: move to another one before offering a new one
+  if (!s.org) return s.orgs?.length ? switchOrg(s.orgs[0].id) : nav('/welcome', { replace: true })
   if (path === '/') return nav(home(), { replace: true })
   const page = PAGES[path]
   shell ||= buildShell()
@@ -99,11 +108,11 @@ async function route() {
   const view = shell.view
   if (!page) {
     document.title = 'Not found · Relay'
-    return view.replaceChildren(h('div', { class: 'empty' }, h('div', { class: 'art' }), h('h3', null, 'This page does not exist'), h('p', null, 'Check the address, or go back to the overview.'), h('a', { class: 'btn', href: home() }, 'Go to overview')))
+    return view.replaceChildren(statePage('This page does not exist', 'Check the address, or go back to your workspace.', h('a', { class: 'btn primary', href: home() }, 'Go to ' + PAGES[home()][0]), '404'))
   }
   const [title, , load, fn, perm] = page
   document.title = `${title} · ${s.org.name} · Relay`
-  if (perm && !can(perm)) return view.replaceChildren(h('div', { class: 'empty' }, h('div', { class: 'art' }), h('h3', null, 'Your role cannot open this page'), h('p', null, `Ask an owner or admin of ${s.org.name} for access.`)))
+  if (perm && !can(perm)) return view.replaceChildren(statePage('Your role cannot open this page', `Ask an owner or admin of ${s.org.name} for access.`, h('a', { class: 'btn', href: home() }, 'Go to ' + PAGES[home()][0])))
   const old = view.firstChild
   if (old) old.classList?.add('loading-frame')
   // First paint of a page: a skeleton only if data takes long enough to notice, so fast loads never flash.
@@ -114,11 +123,13 @@ async function route() {
     const page = h('div')
     await mod[fn](page, { q, signal: pageCtl.signal, nav, refreshCounts: shell.counts, onPop: (fn) => (pagePop = fn) }).finally(() => clearTimeout(slow))
     if (pageCtl.signal.aborted) return
+    if (path !== shown) page.classList.add('enter') // a new page rises in; filters and retries do not
+    shown = path
     view.replaceChildren(page)
     if (!q.has('keep')) window.scrollTo({ top: 0 })
   } catch (e) {
     if (e.name === 'AbortError' || pageCtl.signal.aborted) return
-    view.replaceChildren(h('div', { class: 'empty' }, h('div', { class: 'art' }), h('h3', null, 'This page could not load'), h('p', null, e.message), btn('Try again', { kind: 'primary', ic: 'refresh', onclick: () => route() })))
+    view.replaceChildren(statePage(`${title} could not load`, e.message, btn('Try again', { kind: 'primary', ic: 'refresh', onclick: () => route() })))
   }
 }
 
@@ -131,7 +142,7 @@ function buildShell() {
   for (const [label, paths] of GROUPS) {
     const visible = paths.filter((p) => !PAGES[p][4] || can(PAGES[p][4]))
     if (!visible.length) continue
-    if (label) navEl.append(h('h4', null, label))
+    if (label) navEl.append(h('p', { class: 'group' }, label))
     for (const p of visible) {
       const count = h('span', { class: 'count', hidden: true })
       const dot = h('span', { class: 'dot-count', hidden: true })
@@ -166,7 +177,7 @@ function buildShell() {
   const view = h('main', { class: 'content', id: 'main', tabindex: -1 })
   const banner = h('div')
   if (s.mail && !s.user.verified)
-    banner.append(h('div', { class: 'content', style: null }, h('div', { class: 'banner warn' }, icon('alert', 'sm'), h('span', null, `Confirm ${s.user.email} to invite teammates and secure account recovery.`), btn('Resend email', { sm: true, onclick: (e) => busy(e.currentTarget, () => post('/auth/verify/resend').then(() => toast('Confirmation email sent.'))).catch(fail) }))))
+    banner.append(h('div', { class: 'content' }, h('div', { class: 'banner warn' }, icon('alert', 'sm'), h('span', null, `Confirm ${s.user.email} to invite teammates and secure account recovery.`), btn('Resend email', { sm: true, onclick: (e) => busy(e.currentTarget, () => post('/auth/verify/resend').then(() => toast('Confirmation email sent.'))).catch(fail) }))))
   if (s.org.paused)
     banner.append(h('div', { class: 'content' }, h('div', { class: 'banner warn' }, icon('pause', 'sm'), h('span', null, 'Publishing and auto-replies are paused for this workspace.'), can('automation.manage') && h('a', { class: 'btn sm', href: '/settings' }, 'Resume in settings'))))
   const account = `Account menu: ${s.user.name}, ${s.user.email}`
@@ -282,6 +293,7 @@ async function switchOrg(id) {
     nav(home())
   } catch (e) {
     fail(e)
+    if (!state.session?.org) nav('/welcome', { replace: true })
   }
 }
 function newOrg() {
@@ -415,7 +427,7 @@ function authScreen(path, q) {
     authLayout(
       { title: 'Sign in', sub: 'Use your work email to open your workspace.' },
       onSubmit(
-        h('form', { novalidate: false }, field('Work email', input({ name: 'email', type: 'email', required: true, autocomplete: 'username', maxlength: 254 })), field('Password', pw('password', 'current-password')), h('div', { class: 'row' }, h('span', { class: 'spacer' }), h('a', { href: '/forgot', class: 'small' }, 'Forgot password?')), btn('Sign in', { kind: 'primary', type: 'submit' })),
+        h('form', { novalidate: false }, field('Work email', input({ name: 'email', type: 'email', required: true, autocomplete: 'username', maxlength: 254 })), field('Password', pw('password', 'current-password')), h('div', { class: 'row' }, h('span', { class: 'spacer' }), h('a', { href: '/forgot', class: 'small hit' }, 'Forgot password?')), btn('Sign in', { kind: 'primary', type: 'submit' })),
         async (v) => {
           const r = await post('/auth/signin', v)
           if (r.mfaRequired) {
@@ -462,7 +474,7 @@ function authScreen(path, q) {
         toast('Password updated. Sign in with your new password.')
         nav('/signin', { replace: true })
       }),
-      h('div', { class: 'stack tight' }, backToSignin(), h('p', { class: 'auth-alt' }, 'Link expired? ', h('a', { href: '/forgot' }, 'Request a new one'))),
+      h('div', { class: 'stack tight' }, h('p', { class: 'auth-alt' }, 'Link expired? ', h('a', { href: '/forgot' }, 'Request a new one')), backToSignin()),
     )
   } else if (path === '/verify') {
     const body = h('div', { class: 'stack' })
