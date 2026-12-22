@@ -503,8 +503,9 @@ export function confirmBox({ title, text, ok = 'Confirm', danger, typed, note, c
 }
 
 // Anchored popover menu.
+let closeMenu
 export function menu(anchor, items) {
-  document.querySelector('.menu')?.remove()
+  closeMenu?.()
   const m = h(
     'div',
     { class: 'menu', role: 'menu' },
@@ -513,7 +514,7 @@ export function menu(anchor, items) {
         ? h('hr')
         : it.label && !it.onclick && !it.href
           ? h('div', { class: 'lab' }, it.label)
-          : h(it.href ? 'a' : 'button', { role: 'menuitem', href: it.href, onclick: () => (m.remove(), it.onclick?.()), class: it.danger ? 'danger' : null }, it.ic && icon(it.ic), h('span', { class: 'clip' }, it.label), it.on && icon('check', 'sm')),
+          : h(it.href ? 'a' : 'button', { role: 'menuitem', href: it.href, onclick: () => (close(), anchor.focus({ preventScroll: true }), it.onclick?.()), class: it.danger ? 'danger' : null }, it.ic && icon(it.ic), h('span', { class: 'clip' }, it.label), it.on && icon('check', 'sm')),
     ),
   )
   document.body.append(m)
@@ -523,14 +524,21 @@ export function menu(anchor, items) {
   m.style.top = (r.bottom + mr.height + 8 > window.innerHeight ? Math.max(8, r.top - mr.height - 6) : r.bottom + 6) + 'px'
   m.querySelector('button,a')?.focus()
   const off = (e) => {
-    if (e.type === 'keydown' && e.key !== 'Escape') return
-    if (e.type === 'pointerdown' && m.contains(e.target)) return
+    if (e.type === 'pointerdown') return m.contains(e.target) ? undefined : close()
+    const items = m.querySelectorAll('button,a')
+    const leaving = e.key === 'Tab' && document.activeElement === items[e.shiftKey ? 0 : items.length - 1]
+    if (e.key !== 'Escape' && !leaving) return
+    e.preventDefault()
+    close()
+    anchor.focus()
+  }
+  const close = (closeMenu = () => {
     m.remove()
     document.removeEventListener('pointerdown', off, true)
     document.removeEventListener('keydown', off)
-    if (e.type === 'keydown') anchor.focus()
-  }
+  })
   setTimeout(() => {
+    if (!m.isConnected) return
     document.addEventListener('pointerdown', off, true)
     document.addEventListener('keydown', off)
   })

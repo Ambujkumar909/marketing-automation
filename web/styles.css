@@ -722,14 +722,15 @@ input.switch[type='checkbox']:checked {
   grid-template-columns: var(--rail) minmax(0, 1fr);
   min-height: 100dvh;
 }
+/* sidebar sits on the canvas; the app is the framed surface beside it */
 .rail {
   position: sticky;
   top: 0;
   height: 100dvh;
-  border-right: 1px solid var(--rule);
-  background: var(--sheet);
+  padding: 12px;
   display: flex;
   flex-direction: column;
+  gap: 12px;
   min-width: 0;
 }
 .brand {
@@ -741,7 +742,13 @@ input.switch[type='checkbox']:checked {
   border-bottom: 1px solid var(--rule);
   font-weight: 800;
   letter-spacing: -0.02em;
-  font-size: 1.07rem;
+  font-size: var(--fs-lg);
+}
+.rail .brand {
+  height: 36px;
+  flex: none;
+  padding: 0 4px;
+  border: 0;
 }
 .mark {
   width: 28px;
@@ -755,77 +762,144 @@ input.switch[type='checkbox']:checked {
   width: 32px;
   height: 32px;
 }
-.nav {
-  overflow-y: auto;
-  padding: 8px 8px 16px;
+.who {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  flex: none;
+  border: 1px solid var(--rule);
+  background: var(--sheet);
+  box-shadow: var(--e1);
+  padding: 8px;
+  border-radius: var(--r-in);
+  cursor: pointer;
+  text-align: left;
+}
+.who:hover {
+  background: var(--hover);
+}
+.who .avatar {
+  width: 32px;
+  height: 32px;
+}
+.who > .i {
+  color: var(--ink-3);
+}
+.who-text {
+  display: grid;
   flex: 1;
+  min-width: 0;
+}
+.who-name {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+.who-mail {
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+}
+.nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
 }
 .nav h4 {
   font-size: var(--fs-xs);
-  font-weight: 700;
+  font-weight: 600;
   color: var(--ink-3);
-  padding: 14px 10px 5px;
+  padding: 16px 10px 4px;
 }
 .nav a {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 34px;
+  height: 36px;
   padding: 0 10px;
   border-radius: var(--r);
   color: var(--ink-2);
   text-decoration: none;
-  font-weight: 620;
+  font-weight: 500;
   position: relative;
+  transition:
+    background-color var(--dur-1),
+    color var(--dur-1);
+}
+.nav a:focus-visible {
+  outline-offset: -2px; /* the nav scrolls, an outer ring would be cut */
 }
 .nav a:hover {
-  background: var(--sheet-2);
+  background: color-mix(in srgb, var(--sunken) 60%, transparent);
   color: var(--ink);
 }
 .nav a[aria-current='page'] {
-  background: var(--accent-wash);
-  color: var(--accent-text);
-}
-.nav a[aria-current='page']::before {
-  content: '';
-  position: absolute;
-  left: -8px;
-  top: 8px;
-  bottom: 8px;
-  width: 1px;
-  background: var(--accent);
+  background: var(--L, var(--sunken)) var(--D, var(--hover));
+  color: var(--ink);
+  font-weight: 700;
 }
 .nav .count {
   margin-left: auto;
-  font-size: var(--fs-xs);
-  font-weight: 750;
   min-width: 20px;
-  height: 18px;
-  padding: 0 6px;
-  border-radius: 9px;
-  background: var(--ink);
-  color: var(--sheet);
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-sm);
+  background: var(--sheet);
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.chcard {
   display: grid;
-  place-items: center;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  gap: 8px;
+  flex: none;
+  padding: 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-in);
+  background: var(--sheet);
+  box-shadow: var(--e1);
+  color: var(--ink);
+  font-size: var(--fs-sm);
+  text-decoration: none;
 }
-.rail-foot {
-  border-top: 1px solid var(--rule);
-  padding: 8px;
+.chcard:hover {
+  background: var(--hover);
 }
-.who {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  border: 0;
-  background: transparent;
-  padding: 8px;
+.chcard > span {
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+}
+.chcard > .chbar {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--sunken);
+  overflow: hidden;
+}
+.chbar i {
+  display: block;
+  height: 100%;
+  background: var(--good);
+}
+.chcard.warn .chbar i {
+  background: var(--warn-mark);
+}
+.sr.skip:focus {
+  position: fixed;
+  z-index: 100;
+  top: 12px;
+  left: 12px;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  padding: 8px 12px;
   border-radius: var(--r);
-  cursor: pointer;
-  text-align: left;
-}
-.who:hover {
-  background: var(--sheet-2);
+  background: var(--sheet);
+  box-shadow: var(--e3);
 }
 .avatar {
   width: 30px;
@@ -844,20 +918,41 @@ input.switch[type='checkbox']:checked {
   min-width: 0;
   display: flex;
   flex-direction: column;
+  margin: 8px 8px 8px 0;
+  border: 1px solid var(--rule);
+  border-radius: var(--r-lg);
+  background: var(--sheet-2);
 }
 .top {
   position: sticky;
-  top: 0;
+  top: 9px;
   z-index: 20;
   height: var(--top);
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 20px;
-  background: color-mix(in oklab, var(--paper), transparent 8%);
+  gap: 8px;
+  padding: 0 12px 0 16px;
+  border-radius: calc(var(--r-lg) - 1px) calc(var(--r-lg) - 1px) 0 0;
+  background: color-mix(in srgb, var(--sheet-2) 92%, transparent);
   backdrop-filter: saturate(1.4) blur(10px);
   -webkit-backdrop-filter: saturate(1.4) blur(10px);
   border-bottom: 1px solid var(--rule);
+}
+/* redraws the frame's top edge while the bar is stuck: canvas above and outside the corners */
+.top::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: -1px;
+  right: -1px;
+  height: var(--r-lg);
+  border: 1px solid var(--rule);
+  border-bottom: 0;
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  box-shadow: 0 0 0 var(--r-lg) var(--paper);
+  clip-path: inset(-8px 0 0 0);
+  pointer-events: none;
 }
 .orgpick {
   display: flex;
@@ -868,19 +963,27 @@ input.switch[type='checkbox']:checked {
   background: transparent;
   border-radius: var(--r);
   padding: 0 8px;
-  font-weight: 750;
+  font-weight: 600;
+  color: var(--ink-2);
   cursor: pointer;
   max-width: 50vw;
   min-width: 0;
 }
 .orgpick:hover {
-  border-color: var(--rule);
-  background: var(--sheet);
+  background: var(--hover);
+  color: var(--ink);
+}
+.crumb-sep {
+  color: var(--ink-3);
+}
+.crumb {
+  font-weight: 700;
+  padding-left: 4px;
 }
 .content {
-  padding: 20px 20px 48px;
+  padding: 24px 24px 48px;
   width: 100%;
-  max-width: 1560px;
+  max-width: 1360px;
   margin: 0 auto;
 }
 .pagehead {
@@ -1211,6 +1314,8 @@ table.tbl {
   border-bottom: 0;
 }
 .li {
+  color: inherit;
+  text-decoration: none;
   display: flex;
   gap: 12px;
   align-items: center;
@@ -2319,38 +2424,55 @@ dialog.dlg .row.end {
   :root {
     --rail: 72px;
   }
-  .rail .brand span:not(.mark),
-  .nav h4,
-  .nav a span,
-  .nav a .count,
-  .who .clip {
-    display: none;
+  .rail {
+    padding: 12px 8px;
   }
   .rail .brand {
     justify-content: center;
     padding: 0;
+  }
+  /* visually hidden, not display:none, so every item keeps its name and count */
+  .rail .brand span:not(.mark),
+  .nav a span:not(.dot-count) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .who-text,
+  .who > .i,
+  .chcard {
+    display: none;
+  }
+  .who {
+    justify-content: center;
+    padding: 8px 0;
   }
   .nav a {
     justify-content: center;
     padding: 0;
     height: 40px;
   }
-  .nav a[aria-current='page']::before {
-    display: none;
+  /* icon only: the soft pill and bold weight alone are too faint to find */
+  .nav a[aria-current='page'] {
+    color: var(--accent-text);
   }
   .nav h4 {
-    display: block;
     height: 1px;
     padding: 0;
     margin: 8px 10px;
-    background: var(--rule);
+    background: var(--rule-2);
     font-size: 0;
   }
   .nav a .dot-count {
     display: block;
+    background: var(--accent);
+    box-shadow: 0 0 0 2px var(--paper);
   }
-  .who {
-    justify-content: center;
+  .content {
+    padding: 16px 16px 48px;
   }
   .span-3,
   .span-4,
@@ -2373,8 +2495,8 @@ dialog.dlg .row.end {
   position: absolute;
   top: 7px;
   right: 12px;
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   background: var(--bad);
 }
@@ -2388,14 +2510,31 @@ dialog.dlg .row.end {
     --top: 52px;
     font-size: 15px;
   }
+  html {
+    scroll-padding: var(--top) 0 calc(72px + env(safe-area-inset-bottom));
+  }
   .shell {
     display: block;
   }
   .rail {
     display: none;
   }
+  .main {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    min-height: 100dvh;
+  }
   .top {
-    padding: 0 10px 0 12px;
+    top: 0;
+    border-radius: 0;
+    padding: 0 8px;
+    gap: 4px;
+  }
+  .top::before,
+  .crumb,
+  .crumb-sep {
+    display: none;
   }
   .content {
     padding: 14px 12px calc(84px + env(safe-area-inset-bottom));
@@ -2418,9 +2557,7 @@ dialog.dlg .row.end {
     right: 0;
     bottom: 0;
     z-index: 30;
-    background: color-mix(in oklab, var(--sheet), transparent 4%);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: var(--sheet);
     border-top: 1px solid var(--rule);
     padding-bottom: env(safe-area-inset-bottom);
   }
@@ -2428,28 +2565,41 @@ dialog.dlg .row.end {
   .tabbar button {
     display: grid;
     justify-items: center;
+    align-content: center;
     gap: 2px;
-    padding: 8px 0 7px;
+    min-height: 56px;
+    padding: 0;
     color: var(--ink-3);
     text-decoration: none;
     font-size: var(--fs-xs);
-    font-weight: 700;
+    font-weight: 600;
     border: 0;
     background: transparent;
     position: relative;
-    min-height: 56px;
+    cursor: pointer;
+  }
+  .tabbar > :focus-visible {
+    outline-offset: -2px;
+  }
+  .tabbar > :active {
+    transform: scale(0.98);
   }
   .tabbar [aria-current='page'] {
     color: var(--accent-text);
   }
   .tabbar .i {
-    width: 22px;
-    height: 22px;
+    width: 48px;
+    height: 28px;
+    padding: 3px 13px;
+    border-radius: var(--r-pill);
+  }
+  .tabbar [aria-current='page'] .i {
+    background: var(--accent-wash);
   }
   .tabbar .dot-count {
     display: block;
     top: 7px;
-    right: calc(50% - 16px);
+    right: calc(50% - 18px);
   }
   .sheet {
     border-radius: var(--r);
@@ -2676,6 +2826,12 @@ dialog.dlg .row.end {
   }
 }
 @media (forced-colors: active) {
+  .nav a[aria-current='page'],
+  .tabbar [aria-current='page'] {
+    outline: 1px solid;
+  }
+}
+@media (forced-colors: active) {
   .flight.scheduled,
   .flight.published {
     border: 2px solid CanvasText;
@@ -2690,6 +2846,13 @@ dialog.dlg .row.end {
   .tabbar,
   .pagehead .actions {
     display: none !important;
+  }
+  .main {
+    margin: 0;
+    border: 0;
+  }
+  .top::before {
+    display: none;
   }
   .shell {
     display: block;

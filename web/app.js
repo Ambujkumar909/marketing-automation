@@ -140,6 +140,7 @@ function buildShell() {
   const tabbar = h('nav', { class: 'tabbar', 'aria-label': 'Main' })
   for (const p of TAB.filter((p) => !PAGES[p][4] || can(PAGES[p][4]))) {
     const dot = h('span', { class: 'dot-count', hidden: true })
+    dot.append(h('span', { class: 'sr' }, ' needs attention'))
     const a = h('a', { href: p }, icon(PAGES[p][1]), PAGES[p][0].replace('Post analytics', 'Analytics'), dot)
     links.get(p).push(a)
     badges[p].push([null, dot])
@@ -155,30 +156,35 @@ function buildShell() {
     applyTheme(dark ? 'light' : 'dark')
     themeBtn.replaceChildren(icon(dark ? 'moon' : 'sun'))
   } })
+  const crumb = h('span', { class: 'crumb clip' })
   const userBtn = h('button', { class: 'btn ghost icon show-sm', type: 'button', 'aria-label': 'Account', onclick: (e) => userMenu(e.currentTarget) }, avatar(s.user.name))
-  const top = h('header', { class: 'top' }, orgBtn, h('span', { class: 'spacer' }), syncBtn, themeBtn, userBtn)
+  const top = h('header', { class: 'top' }, orgBtn, icon('right', 'sm crumb-sep'), crumb, h('span', { class: 'spacer' }), syncBtn, themeBtn, userBtn)
   const view = h('main', { class: 'content', id: 'main', tabindex: -1 })
   const banner = h('div')
   if (s.mail && !s.user.verified)
     banner.append(h('div', { class: 'content', style: null }, h('div', { class: 'banner warn' }, icon('alert', 'sm'), h('span', null, `Confirm ${s.user.email} to invite teammates and secure account recovery.`), btn('Resend email', { sm: true, onclick: (e) => busy(e.currentTarget, () => post('/auth/verify/resend').then(() => toast('Confirmation email sent.'))).catch(fail) }))))
   if (s.org.paused)
     banner.append(h('div', { class: 'content' }, h('div', { class: 'banner warn' }, icon('pause', 'sm'), h('span', null, 'Publishing and auto-replies are paused for this workspace.'), can('automation.manage') && h('a', { class: 'btn sm', href: '/settings' }, 'Resume in settings'))))
-  // Channels that stopped working or whose token runs out within a week, on every page.
+  const account = `Account menu: ${s.user.name}, ${s.user.email}`
+  const who = h(
+    'button',
+    { class: 'who', type: 'button', 'aria-haspopup': 'menu', 'aria-label': account, title: account, onclick: (e) => userMenu(e.currentTarget) },
+    avatar(s.user.name),
+    h('span', { class: 'who-text' }, h('span', { class: 'who-name clip' }, s.user.name), h('span', { class: 'who-mail clip' }, s.user.email)),
+    icon('down', 'sm'),
+  )
+  const rail = h('aside', { class: 'rail' }, h('div', { class: 'brand' }, h('span', { class: 'mark', 'aria-hidden': 'true' }), h('span', null, 'Relay')), who, navEl)
+  // One request feeds both: the warning banner on every page and the channel card under the nav.
   get('/channels')
     .then((list) => {
       const msg = channelAlert(list, Date.now())
       if (msg)
         banner.append(h('div', { class: 'content' }, h('div', { class: 'banner warn', role: 'status' }, icon('alert', 'sm'), h('span', null, msg), h('a', { class: 'btn sm', href: '/channels' }, can('channels.manage') ? 'Reconnect in Channels' : 'Open Channels'))))
+      const perm = PAGES['/channels'][4]
+      if (list.length && (!perm || can(perm))) rail.append(channelCard(list, Date.now()))
     })
     .catch(() => {})
-  const rail = h(
-    'aside',
-    { class: 'rail' },
-    h('div', { class: 'brand' }, h('span', { class: 'mark', 'aria-hidden': 'true' }), h('span', null, 'Relay')),
-    navEl,
-    h('div', { class: 'rail-foot' }, h('button', { class: 'who', type: 'button', 'aria-haspopup': 'menu', onclick: (e) => userMenu(e.currentTarget) }, avatar(s.user.name), h('span', { class: 'clip' }, h('div', { class: 'strong clip' }, s.user.name), h('div', { class: 'tiny faint clip' }, roleName(s.org.role))))),
-  )
-  const el = h('div', { class: 'shell' }, h('a', { class: 'sr', href: '#main' }, 'Skip to content'), rail, h('div', { class: 'main' }, top, banner, view), tabbar)
+  const el = h('div', { class: 'shell' }, h('a', { class: 'sr skip', href: '#main' }, 'Skip to content'), rail, h('div', { class: 'main' }, top, banner, view), tabbar)
 
   async function counts() {
     try {
@@ -205,6 +211,7 @@ function buildShell() {
     view,
     counts,
     mark(path) {
+      crumb.textContent = PAGES[path]?.[0] || 'Not found'
       for (const [p, as] of links) as.forEach((a) => (p === path ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')))
       const inTabs = TAB.includes(path)
       moreBtn.toggleAttribute('aria-current', !inTabs)
@@ -213,10 +220,26 @@ function buildShell() {
   }
 }
 
+const expiring = (c, now) => c.tokenExpiresAt && new Date(c.tokenExpiresAt) - now < 7 * 86400_000
+
+function channelCard(list, now) {
+  const ok = list.filter((c) => c.status === 'active' && !expiring(c, now)).length
+  const warn = list.some((c) => c.status === 'error' || (c.status === 'active' && expiring(c, now)))
+  const fill = h('i')
+  fill.style.width = (ok / list.length) * 100 + '%'
+  return h(
+    'a',
+    { class: 'chcard' + (warn ? ' warn' : ''), href: '/channels' },
+    h('b', null, 'Channels'),
+    h('span', null, `${ok} of ${list.length} healthy`),
+    h('span', { class: 'chbar', 'aria-hidden': 'true' }, fill),
+  )
+}
+
 // One sentence about channels that need attention: broken ones first, then tokens expiring within 7 days.
 export function channelAlert(list, now) {
   const broken = list.filter((c) => c.status === 'error')
-  const soon = list.filter((c) => c.status === 'active' && c.tokenExpiresAt && new Date(c.tokenExpiresAt) - now < 7 * 86400_000)
+  const soon = list.filter((c) => c.status === 'active' && expiring(c, now))
   const parts = []
   if (broken.length) parts.push(broken.length === 1 ? `${broken[0].label} @${broken[0].handle} needs reconnecting: ${broken[0].lastError || 'its credentials stopped working.'}` : `${broken.length} channels need reconnecting.`)
   for (const c of soon) {
