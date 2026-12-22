@@ -24,3 +24,17 @@ Gap under Campaign return at 1440; range control on its own row at 768 and 1440;
 
 ## Not judged
 Page below 6,000px at 375, "Write executive brief" (AI off), loading and error states, touch, screen readers, 320 and 1100 widths, zoom, forced colours.
+
+---
+
+# Round 2: after B6b (`0f7d653`) — PASS, no margin
+
+| Visual | Hierarchy | Consistency | Responsive | A11y | Polish | Match ref | **Mean** | Round 1 |
+|---|---|---|---|---|---|---|---|---|
+| 8 | 8 | 8 | 8 | 8 | 8 | 8 | **8.0** | 7.7 |
+
+All 7 of the judge's required fixes are resolved. Even series of 7 to 366 days draw level columns at 24 and 12. No regressions found on 15 other routes at 375 and 1440 (light).
+
+Leftovers for B14: "Avg engagement" wraps at 375 (`.pairs` column gap 12px); "Carousel album · 11 posts" wraps in Format performance; "vs typical" alone in its row; whole Attention tile clickable (§4.4); Trend still about 430px tall at 1440.
+
+Not judged: stubbed states beyond layout, other routes in dark by eye, screen readers, loading and error states, 320 and 1100 widths, zoom, forced colours, "Write executive brief".

@@ -153,9 +153,9 @@ Only those with a daily series already in the dashboard payload (`data.series`):
 
 | KPI | Hue class | Bucket rule |
 |---|---|---|
-| followers, reach | `sp-blue` | followers: last non-null per bucket (a level); reach: mean per day |
-| interactions, posts | `sp-amber` | mean per day |
-| leads | `sp-violet` | mean per day |
+| followers | `sp-s1` (blue) | last non-null per bucket (a level) |
+| reach | `sp-s2` (violet) | mean per day |
+| interactions | `sp-s3` (amber) | mean per day |
 
 Mean, never sum: buckets hold unequal numbers of days (31 days in 24 columns), so a sum draws peaks that are not in the data.
 
