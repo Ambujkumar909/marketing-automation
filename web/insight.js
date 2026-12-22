@@ -88,30 +88,86 @@ export async function analytics(view, { q, signal, nav }) {
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Accounts' }, [['channel', 'Your posts'], ['competitor', 'Competitors']].map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(k === kind), onclick: () => set('kind', k) }, l)))
   const sortSel = select({ 'aria-label': 'Sort', value: sort, onchange: (e) => set('sort', e.target.value) }, [['interactions', 'Most engagement'], ['er', 'Highest engagement rate'], ['multiple', 'Most above typical'], ['recent', 'Most recent']])
   const rangeSel = select({ 'aria-label': 'Period', value: range, onchange: (e) => set('range', e.target.value) }, [[30, 'Last 30 days'], [90, 'Last 90 days'], [180, 'Last 6 months'], [365, 'Last 12 months']])
-  sortSel.style.width = 'auto'
-  rangeSel.style.width = 'auto'
   view.append(
-    h('div', { class: 'pagehead' }, h('div', null, h('h1', null, 'Post analytics'), h('p', { class: 'sub' }, 'Each post against its own account’s typical result for the same format.')), h('div', { class: 'actions' }, seg, rangeSel, sortSel)),
+    h('div', { class: 'pagehead' }, h('div', null, h('h1', null, 'Post analytics'), h('p', { class: 'sub' }, 'Each post against its own account’s typical result for the same format.'))),
+    h('div', { class: 'rangebar an-bar' }, seg, rangeSel, sortSel),
+  )
+  const card = (opts) => h('div', { class: 'sheet' }, mod(null, { flush: true, ...opts }))
+  if (!list.length) return view.append(card({ body: h('div', { class: 'mb' }, await noPosts({ kind, range, set, signal })) }))
+
+  // The API returns at most 200 rows in the chosen order; totals over a cut-off list would mislead.
+  const capped = list.length >= 200
+  if (!capped) {
+    const values = list.map((p) => p.interactions).filter((v) => v != null).sort((x, y) => x - y)
+    const mid = values.length >> 1
+    const median = values.length ? Math.round(values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2) : null
+    const scored = list.filter((p) => p.multiple != null)
+    const fact = (label, value) => h('div', null, h('span', null, label), h('b', null, value))
+    view.append(
+      h(
+        'div',
+        { class: 'facts fill an-sum', role: 'group', 'aria-label': 'Summary of this period' },
+        fact('Posts in this period', fmt.n(list.length)),
+        fact('Median engagement', num(median)),
+        fact('At 1.2× typical or more', scored.length ? `${scored.filter((p) => p.multiple >= 1.2).length} of ${scored.length}` : na()),
+      ),
+    )
+  }
+
+  const cols = [
+    { label: 'Post', cls: 'cap', cell: (p) => h('div', null, h('div', { class: 'clip strong' }, p.caption?.split('\n')[0] || 'Untitled post'), h('div', { class: 'tiny faint clip' }, `${kind === 'competitor' ? '@' + p.handle + ' · ' : ''}${fmt.platform(p.platform)} · ${fmt.format(p.format)} · ${fmt.date(p.published_at)}`)) },
+    { label: 'Engagement', r: true, cell: (p) => num(p.interactions) },
+    { label: 'Rate', r: true, cell: (p) => num(p.er, (v) => fmt.pct(v, 2)) },
+    { label: 'Reach', r: true, cell: (p) => num(p.reach) },
+    { label: 'Saves', r: true, cell: (p) => num(p.saves) },
+    { label: 'vs typical', r: true, cell: (p) => vsTypical(p.multiple) },
+  ]
+  const draw = (rows) => table(cols, rows, { onRow: (p) => postDrawer(p.id) })
+  const FIRST = 20
+  let tbl = draw(list.slice(0, FIRST))
+  const more =
+    list.length > FIRST &&
     h(
       'div',
-      { class: 'sheet' },
-      mod(null, {
-        flush: true,
-        body: table(
-          [
-            { label: 'Post', cls: 'cap', cell: (p) => h('div', null, h('div', { class: 'clip strong' }, p.caption?.split('\n')[0] || 'Untitled post'), h('div', { class: 'tiny faint clip' }, `${kind === 'competitor' ? '@' + p.handle + ' · ' : ''}${fmt.platform(p.platform)} · ${fmt.format(p.format)} · ${fmt.date(p.published_at)}`)) },
-            { label: 'Engagement', r: true, cell: (p) => fmt.compact(p.interactions) },
-            { label: 'Rate', r: true, cell: (p) => (p.er == null ? '—' : fmt.pct(p.er, 2)) },
-            { label: 'Reach', r: true, hide: true, cell: (p) => fmt.compact(p.reach) },
-            { label: 'Saves', r: true, hide: true, cell: (p) => fmt.compact(p.saves) },
-            { label: 'vs typical', r: true, cell: (p) => (p.multiple == null ? '—' : h('span', { class: p.multiple >= 1.5 ? 'delta up' : p.multiple < 0.7 ? 'delta down' : '' }, p.multiple + '×')) },
-          ],
-          list,
-          { onRow: (p) => postDrawer(p.id), empty: h('div', { class: 'mb' }, empty('No posts in this period', kind === 'competitor' ? 'Add competitors and sync to see their posts.' : 'Posts appear after your channels sync.')) },
-        ),
+      { class: 'an-more' },
+      btn(`Show all ${list.length} posts`, {
+        onclick: () => {
+          const full = draw(list)
+          tbl.replaceWith(full)
+          tbl = full
+          more.remove()
+          full.querySelectorAll('tbody tr')[FIRST].focus()
+        },
       }),
-    ),
+    )
+  view.append(
+    card({
+      cls: 'pairs an-list',
+      body: [
+        h('p', { class: 'small muted an-note' }, 'vs typical: engagement against the median of the same account’s posts of that format over the last 120 days. 1.00× is typical.', capped && ' Only the first 200 posts in this order are listed, so no period totals are shown.'),
+        tbl,
+        more,
+      ],
+    }),
   )
+}
+
+const na = () => h('span', { class: 'muted' }, 'Not available')
+const num = (v, format = fmt.compact) => (v == null ? na() : format(v))
+// Arrow and screen-reader words carry the meaning as well as the colour.
+function vsTypical(m) {
+  if (m == null) return na()
+  const dir = m >= 1.2 ? ['up', 'up', 'above typical'] : m <= 0.8 ? ['down', 'dn', 'below typical'] : null
+  return dir ? h('span', { class: 'delta ' + dir[0] }, icon(dir[1]), m + '×', h('span', { class: 'sr' }, ' ' + dir[2])) : h('span', null, m + '×')
+}
+
+async function noPosts({ kind, range, set, signal }) {
+  if (kind === 'competitor') {
+    const rivals = await get('/competitors', { signal }).catch(() => null)
+    if (rivals && !rivals.length) return empty('No competitors tracked yet', 'Track competitors to compare their posts with yours.', h('a', { class: 'btn primary', href: '/competitors' }, 'Go to Competitors'))
+  }
+  if (range < 365) return empty('No posts in this period', kind === 'competitor' ? 'No tracked competitor posts fall in these dates.' : 'Nothing was published in these dates.', btn('Show last 12 months', { onclick: () => set('range', 365) }))
+  return empty('No posts yet', 'Posts appear after accounts sync.', h('a', { class: 'btn', href: kind === 'competitor' ? '/competitors' : '/channels' }, kind === 'competitor' ? 'Go to Competitors' : 'Go to Channels'))
 }
 
 // Deep analysis of one measured post.
@@ -122,19 +178,24 @@ export async function postDrawer(id) {
   try {
     a = await get('/analytics/posts/' + id)
   } catch (e) {
-    return dr.body.replaceChildren(empty('This post could not load', e.message))
+    return dr.body.replaceChildren(empty('This post could not load', e.message, btn('Try again', { kind: 'primary', ic: 'refresh', onclick: () => postDrawer(id) })))
   }
   dr.heading.textContent = `${a.kind === 'competitor' ? '@' + a.handle : 'Your post'} · ${fmt.platform(a.platform)}`
   const b = a.benchmark
   const m = a.metrics
+  const multiple = m.interactions == null ? null : b.multiple
+  const usual = `the account’s typical ${fmt.format(a.format).toLowerCase()} post`
+  // Same cut-offs as the list; "Breakout" stays for the clearly exceptional.
   const verdict =
-    b.multiple == null
-      ? 'Not enough posts of this format on the account to benchmark yet.'
-      : b.multiple >= 1.5
-        ? `Breakout: ${b.multiple}× the account’s typical ${fmt.format(a.format).toLowerCase()} post.`
-        : b.multiple < 0.7
-          ? `Underperformed: ${b.multiple}× the account’s typical ${fmt.format(a.format).toLowerCase()} post.`
-          : `In line with the account’s typical ${fmt.format(a.format).toLowerCase()} post (${b.multiple}×).`
+    multiple == null
+      ? 'Not enough data on this account’s posts of this format to benchmark yet.'
+      : multiple >= 1.5
+        ? `Breakout: ${multiple}× ${usual}.`
+        : multiple >= 1.2
+          ? `Above typical: ${multiple}× ${usual}.`
+          : multiple <= 0.8
+            ? `Below typical: ${multiple}× ${usual}.`
+            : `In line with ${usual} (${multiple}×).`
   const bar = h('i')
   bar.style.width = (b.percentile ?? 0) + '%'
   const f = a.features
@@ -142,12 +203,13 @@ export async function postDrawer(id) {
   const body = h(
     'div',
     { class: 'stack loose' },
-    h('div', { class: 'banner' + (b.multiple != null && b.multiple < 0.7 ? ' warn' : '') }, icon(b.multiple >= 1.5 ? 'trend' : 'info', 'sm'), h('span', null, verdict)),
+    h('div', { class: 'banner' + (multiple != null && multiple <= 0.8 ? ' warn' : '') }, icon(multiple >= 1.2 ? 'trend' : 'info', 'sm'), h('span', null, verdict)),
     h(
       'div',
-      { class: 'facts' },
-      ['interactions', 'likes', 'comments', 'shares', 'saves', 'reach', 'views'].filter((k) => m[k] != null).map((k) => h('div', null, h('span', null, k[0].toUpperCase() + k.slice(1)), h('b', null, fmt.compact(m[k])))),
-      a.rates.engagementRate != null && h('div', null, h('span', null, 'Engagement rate'), h('b', null, fmt.pct(a.rates.engagementRate, 2))),
+      { class: 'facts fill' },
+      // engagement, reach, saves and rate always show; other counts only where the network reports them
+      ['interactions', 'likes', 'comments', 'shares', 'saves', 'reach', 'views'].filter((k) => m[k] != null || ['interactions', 'saves', 'reach'].includes(k)).map((k) => h('div', null, h('span', null, k === 'interactions' ? 'Engagement' : k[0].toUpperCase() + k.slice(1)), h('b', null, num(m[k])))),
+      h('div', null, h('span', null, 'Engagement rate'), h('b', null, num(a.rates.engagementRate, (v) => fmt.pct(v, 2)))),
       a.rates.saveRate != null && h('div', null, h('span', null, 'Save rate'), h('b', null, fmt.pct(a.rates.saveRate, 2))),
       a.rates.shareRate != null && h('div', null, h('span', null, 'Share rate'), h('b', null, fmt.pct(a.rates.shareRate, 2))),
     ),
@@ -158,9 +220,9 @@ export async function postDrawer(id) {
         body: h(
           'div',
           { class: 'stack' },
-          b.percentile != null && h('div', { class: 'stack tight' }, h('div', { class: 'row' }, h('span', { class: 'strong' }, `Better than ${b.percentile}% of this account’s posts`)), h('div', { class: 'meter', role: 'meter', 'aria-valuenow': b.percentile, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': 'Percentile' }, bar)),
+          b.percentile != null && m.interactions != null && h('div', { class: 'stack tight' }, h('div', { class: 'row' }, h('span', { class: 'strong' }, `Better than ${b.percentile}% of this account’s posts`)), h('div', { class: 'meter', role: 'meter', 'aria-valuenow': b.percentile, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': 'Percentile' }, bar)),
           table(
-            [{ label: 'Benchmark', cell: (r) => r[0] }, { label: 'Engagement', r: true, cell: (r) => fmt.compact(r[1]) }, { label: 'Sample', r: true, cell: (r) => (r[2] == null ? '—' : fmt.n(r[2]) + ' posts') }],
+            [{ label: 'Benchmark', cell: (r) => r[0] }, { label: 'Engagement', r: true, cell: (r) => num(r[1]) }, { label: 'Sample', r: true, cell: (r) => (r[2] == null ? 'This one' : `${fmt.n(r[2])} ${r[2] === 1 ? 'post' : 'posts'}`) }],
             [
               ['This post', m.interactions, null],
               [`Account median, ${fmt.format(a.format).toLowerCase()}`, b.formatMedian, b.sample],
@@ -169,6 +231,7 @@ export async function postDrawer(id) {
             ],
           ),
           b.sample < 5 && h('p', { class: 'tiny faint' }, 'Small sample: treat the comparison as directional.'),
+          h('p', { class: 'tiny faint' }, 'Account figures here use the 90 days before this post, so they can differ from the list.'),
         ),
       }),
     ),
@@ -193,7 +256,7 @@ export async function postDrawer(id) {
         mod('How it grew', {
           flush: true,
           body: table(
-            [{ label: 'Measured', cell: (r) => fmt.dateTime(r.observed_at) }, { label: 'Hours after posting', r: true, hide: true, cell: (r) => fmt.n((new Date(r.observed_at) - new Date(a.publishedAt)) / 3600_000) }, { label: 'Engagement', r: true, cell: (r) => fmt.n(r.interactions) }, { label: 'Reach', r: true, cell: (r) => fmt.compact(r.reach) }],
+            [{ label: 'Measured', cell: (r) => fmt.dateTime(r.observed_at) }, { label: 'Hours after posting', r: true, hide: true, cell: (r) => fmt.n((new Date(r.observed_at) - new Date(a.publishedAt)) / 3600_000) }, { label: 'Engagement', r: true, cell: (r) => fmt.n(r.interactions) }, { label: 'Reach', r: true, cell: (r) => num(r.reach) }],
             a.history,
           ),
         }),

@@ -2634,15 +2634,75 @@ dialog.dlg .row.end {
 }
 .meter {
   height: 8px;
-  background: var(--sheet-2);
-  border: 1px solid var(--rule);
-  border-radius: 4px;
+  background: var(--sunken);
+  border-radius: var(--r-pill);
   overflow: hidden;
 }
 .meter i {
   display: block;
   height: 100%;
-  background: var(--s1);
+  background: var(--accent);
+  border-radius: var(--r-pill);
+}
+/* stretch the last row of tiles, no grey holes */
+.facts.fill {
+  display: flex;
+  flex-wrap: wrap;
+  border-radius: var(--r-lg);
+}
+.facts.fill > div {
+  flex: 1 1 130px;
+}
+
+/* Post analytics */
+.an-sum {
+  margin-bottom: var(--sp-4);
+  box-shadow: var(--e1);
+}
+.an-sum > div {
+  padding: var(--sp-3) var(--sp-4);
+}
+.an-note {
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--rule);
+}
+@media (min-width: 720px) and (max-width: 1099px) {
+  /* narrow caption column: two lines of title, whole meta */
+  .an-list td.cap .clip {
+    white-space: normal;
+  }
+  .an-list .tbl :is(th, td):not(:first-child, :last-child) {
+    padding-inline: var(--sp-2);
+  }
+}
+.an-more {
+  display: flex;
+  justify-content: center;
+  padding: var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--rule);
+}
+@media (min-width: 720px) {
+  .an-bar select.input {
+    width: auto;
+  }
+  /* the head stays under the top bar: the wrapper must not be a scroll box for that */
+  .an-list .tbl-wrap {
+    overflow: visible;
+    background: none;
+  }
+  /* the caption gives way, never a number */
+  .an-list .tbl td.cap {
+    width: 100%;
+    max-width: 0;
+  }
+  .an-list .tbl td.num {
+    white-space: nowrap;
+  }
+  .an-list .tbl th {
+    top: calc(var(--top) + 9px);
+    z-index: 1;
+    box-shadow: 0 1px 0 var(--rule);
+  }
 }
 .counter {
   font-size: var(--fs-xs);
