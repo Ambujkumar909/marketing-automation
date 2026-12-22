@@ -185,6 +185,8 @@ export function createApp({ authenticate, sql }) {
   }
 
   async function readBody(req, max) {
+    // Refuse a declared oversize body before reading any of it.
+    if (Number(req.headers['content-length']) > max) throw new AppError(413, 'too_large', 'Request body is too large.')
     const chunks = []
     let size = 0
     for await (const c of req) {
@@ -199,6 +201,8 @@ export function createApp({ authenticate, sql }) {
     let body = Buffer.from(JSON.stringify(payload))
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
     res.setHeader('Vary', 'Accept-Encoding, Cookie')
+    // Workspace data: never stored by shared caches (proxies, tunnels, CDNs); browsers revalidate by ETag.
+    if (!res.hasHeader('Cache-Control')) res.setHeader('Cache-Control', 'private, no-cache')
     if (etag && status === 200) {
       const tag = 'W/"' + createHash('sha1').update(body).digest('base64url') + '"'
       res.setHeader('ETag', tag)
@@ -287,7 +291,7 @@ export function createApp({ authenticate, sql }) {
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         // CSRF: state changes must come from our own origin with a JSON (or explicit upload) body.
-        if (!r.opts.public && req.headers.origin !== config.origin)
+        if (!r.opts.public && !config.origins.has(req.headers.origin))
           throw new AppError(403, 'bad_origin', 'Request origin not allowed.')
         const type = (req.headers['content-type'] || '').split(';')[0]
         if (r.opts.upload) {
@@ -323,10 +327,17 @@ export function createApp({ authenticate, sql }) {
       if (e?.code === '23505') err = conflict('This already exists.')
       else if (e?.code === '22P02' || e?.code === '23514') err = bad('Some values are not valid.')
       else if (e?.code === '23503') err = bad('A referenced item no longer exists.')
+      // Text Postgres cannot store (a NUL character, say) is the client's input, not our failure.
+      else if (e?.code === '22021' || e?.code === '22P05') err = bad('Some text contains characters that cannot be saved.')
       if (!(err instanceof AppError)) {
         console.error(JSON.stringify({ level: 'error', requestId, error: e?.message, stack: e?.stack?.split('\n')[1]?.trim() }))
-        err = new AppError(500, 'internal', 'Something went wrong on our side. Reference ' + requestId.slice(0, 8) + '.')
+        // Database unreachable or restarting: temporary, so say so and let clients retry.
+        err = ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'CONNECT_TIMEOUT', 'CONNECTION_CLOSED', 'CONNECTION_ENDED', '57P01', '57P03'].includes(e?.code)
+          ? new AppError(503, 'unavailable', 'The service is briefly unavailable. Try again in a moment.')
+          : new AppError(500, 'internal', 'Something went wrong on our side. Reference ' + requestId.slice(0, 8) + '.')
       }
+      // The rest of an oversize body is never read, so this connection cannot be reused.
+      if (err.status === 413 && !res.headersSent) res.setHeader('Connection', 'close')
       if (!res.headersSent)
         await send(req, res, err.status, {
           error: { code: err.code, message: err.message, ...(err.fields ? { fields: err.fields } : {}) },

@@ -11,7 +11,7 @@ import { median } from './features.mjs'
 
 export const HOOK_RULES = { chars: 125, k: 20, minSpearman: 0.3, minPosts: 30, maxBacktest: 400 }
 
-const OFFER = /(\d+\s?%|\bsale\b|\boff\b|\bfree\b|\bdiscount\b|\bdeal\b|\bbuy\s?1\b|\bbogo\b|\bgiveaway\b|\blaunch(ed|ing)?\b|\bnew\b|\bcode\b)/i
+const OFFER = /(\d+\s?%|\bsale\b|\boff\b|\bfree\b|\bdiscount\b|\bdeal\b|\bbuy\s?1\b|\bbogo\b|\bgiveaway\b|\blaunch(ed|ing)?\b|\bnew\b(?!\s+year)|\bcode\b)/i
 const QUESTION = /^(how|what|when|where|why|which|who|can|do|does|did|is|are|ever|kya|kaise|kab|kahan|kyu|kyun|क्या|कैसे|कब|कहाँ|क्यों)\b/iu
 const NUMBER = /(\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|lakh|crore)\b)/i
 

@@ -11,6 +11,8 @@
 // --live needs Anthropic credentials (ANTHROPIC_API_KEY or `ant auth login`). Expected spend for a
 // full run is printed before the first call (about US$1-2; most of it is the Sonnet reference arm).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { pathToFileURL } from 'node:url'
+import { resolve, sep } from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { parseArgs } from 'node:util'
 
@@ -280,7 +282,8 @@ if (opt.batch && winner && !winner.name.startsWith('cascade') && !opt.mock) {
 
 // ---------- Report ----------
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
-const dir = opt.out ? new URL(`file://${new URL(opt.out.replace(/\/?$/, '/'), `file://${process.cwd()}/`).pathname}`) : new URL(`./results/live-${opt.mock ? 'MOCK-' : ''}${stamp}/`, import.meta.url)
+// pathToFileURL handles Windows drive letters; hand-built file:// URLs drop them.
+const dir = opt.out ? pathToFileURL(resolve(opt.out) + sep) : new URL(`./results/live-${opt.mock ? 'MOCK-' : ''}${stamp}/`, import.meta.url)
 mkdirSync(dir, { recursive: true })
 const line = (s) => `| ${s.name} | ${pct(s.fieldAccuracy)} | ${pct(s.themeF1)} | ${pct(s.screenRecall)} | ${pct(s.smallPrint)} | ${s.failures} | ${Math.round(s.tokens.input + s.tokens.cacheRead + s.tokens.cacheWrite)} | ${Math.round(s.tokens.output)} | ${pct(s.sonnetShare)} | ${usd(s.costMoomba, 6)} | ${inr(s.costMoomba * scale.moomba.postsPerMonth)} | ${usd(s.cost100 * scale.brands100PerWorkspacePrefix.postsPerMonth, 2)} | ${Math.round(s.p50ms)} / ${Math.round(s.p95ms)} |`
 const head = '| Arm | Field accuracy | Theme F1 | On-screen text | Small print | Failed posts | Input tokens | Output tokens | Posts sent to Sonnet | $ per post (Moomba) | Moomba a month | 100 brands a month | ms p50 / p95 |\n|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|'

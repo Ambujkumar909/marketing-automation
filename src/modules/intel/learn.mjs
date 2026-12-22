@@ -56,7 +56,11 @@ export async function loadPlaybook(tx, { now = new Date(), timeZone = 'UTC', rul
     where pp.outcome is not null and not exists (select 1 from media m join media_understanding u on u.media_id = m.id where m.post_id = pp.post_id)`
   for (const p of plans) {
     const pick = (d) => p.plan?.picks?.[d]?.value ?? null
-    posts.push({ id: p.post_id, kind: 'channel', accountId: 'plan', theme: pick('theme'), format: pick('format'), hook: pick('hook'), slot: pick('slot'), ratio: p.outcome, fromPlan: true, ageDays: p.published_at ? (now - p.published_at) / DAY : null })
+    // Credit the result to the time the post actually went out, as for analysed posts above. The
+    // planned slot can differ: the calendar falls back to its default hour, or a person reschedules.
+    const when = p.published_at && localParts(p.published_at, timeZone)
+    const slot = when ? slotOf(when.hour, when.weekday) : pick('slot')
+    posts.push({ id: p.post_id, kind: 'channel', accountId: 'plan', theme: pick('theme'), format: pick('format'), hook: pick('hook'), slot, ratio: p.outcome, fromPlan: true, ageDays: p.published_at ? (now - p.published_at) / DAY : null })
   }
   return { posts, playbook: buildPlaybook(posts, rules), rules }
 }

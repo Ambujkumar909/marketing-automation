@@ -18,6 +18,10 @@ const publicUrl = new URL(env.PUBLIC_URL || 'http://localhost:' + (env.PORT || 4
 const secret = Buffer.from(required('APP_SECRET'), 'base64')
 if (secret.length < 32) throw Error('APP_SECRET must be at least 32 random bytes, base64 encoded')
 
+// On this machine, localhost and 127.0.0.1 are the same place: accept both for Host and Origin.
+const LOOPBACK = ['localhost', '127.0.0.1']
+const aliases = LOOPBACK.includes(publicUrl.hostname) ? LOOPBACK.map((h) => new URL(publicUrl.protocol + '//' + h + ':' + (publicUrl.port || (publicUrl.protocol === 'https:' ? 443 : 80)))) : []
+
 export const config = {
   port: Number(env.PORT || 4180),
   host: env.HOST || (env.CONTAINER === '1' ? '0.0.0.0' : '127.0.0.1'),
@@ -25,8 +29,9 @@ export const config = {
   databaseUrl: required('DATABASE_URL'),
   publicUrl,
   origin: publicUrl.origin,
+  origins: new Set([publicUrl.origin, ...aliases.map((u) => u.origin)]),
   secureCookies: publicUrl.protocol === 'https:',
-  allowedHosts: new Set([publicUrl.host, ...(env.ALLOWED_HOSTS || '').split(',').filter(Boolean)]),
+  allowedHosts: new Set([publicUrl.host, ...aliases.map((u) => u.host), ...(env.ALLOWED_HOSTS || '').split(',').filter(Boolean)]),
   secret,
   signup: env.SIGNUP === 'invite' ? 'invite' : 'open',
   smtp: env.SMTP_URL || null,

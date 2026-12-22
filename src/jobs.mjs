@@ -11,14 +11,16 @@ export const LEASE = '5 minutes'
 export const backoffMinutes = (attempts) => Math.min(60, 2 ** Math.max(0, attempts - 1))
 
 export async function enqueue(tx, orgId, kind, refId, { delaySeconds = 0, requeue = false } = {}) {
-  const runAfter = new Date(Date.now() + delaySeconds * 1000)
+  // run_after uses the database clock, the same clock claim() compares against. An app-server
+  // timestamp would delay every job by however far that server's clock runs ahead of the database.
+  const values = tx`(${orgId}, ${kind}, ${refId}, now() + ${Number(delaySeconds) || 0} * interval '1 second')`
   const [row] = requeue
-    ? await tx`insert into jobs ${tx({ org_id: orgId, kind, ref_id: refId, run_after: runAfter })}
+    ? await tx`insert into jobs (org_id, kind, ref_id, run_after) values ${values}
         on conflict (org_id, kind, ref_id) do update set status = 'pending', attempts = 0, run_after = excluded.run_after,
           last_error = null, locked_until = null, updated_at = now()
         where jobs.status in ('done','dead')
         returning id`
-    : await tx`insert into jobs ${tx({ org_id: orgId, kind, ref_id: refId, run_after: runAfter })}
+    : await tx`insert into jobs (org_id, kind, ref_id, run_after) values ${values}
         on conflict (org_id, kind, ref_id) do nothing returning id`
   return row?.id ?? null
 }

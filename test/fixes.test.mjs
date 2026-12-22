@@ -130,3 +130,42 @@ test('competitor tracking without an own channel says what to connect, in plain 
   const ig = (await b.get('/api/v1/competitors')).data.find((x) => x.platform === 'instagram')
   assert.equal(ig.last_error, 'Connect your own Instagram account in Channels to track this competitor.')
 })
+
+// Found by the go-live fuzz round (22 Dec 2026).
+test('text with a NUL character is a 400, not a server error', async () => {
+  const r = await a.post('/api/v1/leads', { contact: 'Pri\u0000ya' })
+  assert.equal(r.status, 400, JSON.stringify(r.data))
+  assert.equal((await a.post('/api/v1/posts', { action: 'draft', caption: 'a\u0000b', channelIds: [chA.id] })).status, 400)
+})
+
+test('workspace API responses are private to the browser; shared caches never store them', async () => {
+  const r = await a.get('/api/v1/org')
+  assert.equal(r.headers.get('cache-control'), 'private, no-cache')
+  assert.ok(r.headers.get('etag'), 'revalidation still works')
+})
+
+test('an oversize body is refused from its declared length, and the connection is closed', { timeout: 5000 }, async () => {
+  const { request } = await import('node:http')
+  const res = await new Promise((ok, fail) => {
+    const req = request({ host: '127.0.0.1', port: env.port, method: 'POST', path: '/api/v1/leads', headers: { origin: 'http://127.0.0.1:' + env.port, cookie: a.cookie, 'content-type': 'application/json', 'content-length': 10 * 1024 * 1024 } }, (r) => { r.resume(); ok(r) })
+    req.on('error', fail)
+    req.flushHeaders() // send no body: the server must answer from the header alone
+  })
+  assert.equal(res.statusCode, 413)
+  assert.equal(res.headers.connection, 'close')
+})
+
+test('on this machine, localhost and 127.0.0.1 both work; other hosts and origins are still refused', async () => {
+  const { request } = await import('node:http')
+  const status = (host, headers = {}, method = 'GET', path = '/api/v1/org', body) => new Promise((ok, fail) => {
+    const req = request({ host: '127.0.0.1', port: env.port, method, path, headers: { host, cookie: a.cookie, ...headers } }, (r) => { r.resume(); ok(r.statusCode) })
+    req.on('error', fail)
+    req.end(body)
+  })
+  assert.equal(await status('localhost:' + env.port), 200)
+  assert.equal(await status('evil.example'), 421)
+  assert.equal(await status('localhost:1'), 421, 'same name, other port')
+  const json = { 'content-type': 'application/json' }
+  assert.equal(await status('localhost:' + env.port, { ...json, origin: 'http://localhost:' + env.port }, 'POST', '/api/v1/leads', '{"contact":"Loop"}'), 201)
+  assert.equal(await status('localhost:' + env.port, { ...json, origin: 'http://evil.example' }, 'POST', '/api/v1/leads', '{"contact":"x"}'), 403)
+})
