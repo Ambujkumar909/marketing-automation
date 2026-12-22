@@ -162,7 +162,10 @@ async function syncInbox(sql, orgId, ch, a, creds, paused) {
 }
 
 async function syncCompetitors(sql, orgId) {
-  const due = await tenant(sql, orgId, (tx) => tx`select * from competitors where last_synced_at is null or last_synced_at < ${new Date(Date.now() - COMPETITOR_EVERY)}`)
+  // After the nth failure in a row, retry in 2^n minutes (2, 4, 8, 16, then every 30), not after a full COMPETITOR_EVERY.
+  // The exponent is capped first so a long outage cannot overflow it.
+  const due = await tenant(sql, orgId, (tx) => tx`select * from competitors where last_synced_at is null or last_synced_at < ${new Date(Date.now() - COMPETITOR_EVERY)}
+    or (sync_failures > 0 and last_synced_at <= now() - least(30, power(2, least(5, greatest(1, sync_failures)))) * interval '1 minute')`)
   for (const k of due) {
     const a = adapters[k.platform]
     try {
@@ -178,7 +181,7 @@ async function syncCompetitors(sql, orgId) {
       const p = await a.profile(creds, k.handle)
       await tenant(sql, orgId, async (tx) => {
         await recordProfile(tx, orgId, 'competitor', k.id, k.platform, p)
-        await tx`update competitors set followers = ${p.followers ?? null}, display_name = ${p.name || null}, last_synced_at = now(), last_error = null where id = ${k.id}`
+        await tx`update competitors set followers = ${p.followers ?? null}, display_name = ${p.name || null}, last_synced_at = now(), last_error = null, sync_failures = 0 where id = ${k.id}`
       })
       // First sync only: look back up to 90 days, within the workspace's cap. Each page is its own call.
       if (!k.backfilled_at && a.pagedCompetitors) {
@@ -196,7 +199,7 @@ async function syncCompetitors(sql, orgId) {
       }
     } catch (e) {
       const message = e instanceof ProviderError ? e.message : 'Sync failed unexpectedly.'
-      await tenant(sql, orgId, (tx) => tx`update competitors set last_error = ${message}, last_synced_at = now() where id = ${k.id}`)
+      await tenant(sql, orgId, (tx) => tx`update competitors set last_error = ${message}, last_synced_at = now(), sync_failures = sync_failures + 1 where id = ${k.id}`)
     }
   }
 }

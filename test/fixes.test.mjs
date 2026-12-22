@@ -321,3 +321,82 @@ test('a sign-in is extended by every use and ends only after 30 days unused', as
   await env.superDb`update sessions set expires_at = now() - interval '1 second' where ${mine}`
   assert.equal((await c.get('/api/v1/channels')).status, 401)
 })
+
+test('competitors that failed on a broken channel sync again as soon as it is reconnected', async () => {
+  const { syncOrg } = await import('../src/worker.mjs')
+  const [k] = await env.superDb`insert into competitors (org_id, platform, handle) values (${orgA}, 'x', 'rival_x') returning id`
+  const comp = async () => (await env.superDb`select last_error, last_synced_at, sync_failures from competitors where id = ${k.id}`)[0]
+  // The channel's token is dead: its own sync fails, so the competitor cannot be fetched through it.
+  const { ProviderError } = await import('../src/channels/net.mjs')
+  const realProfile = adapters.x.profile
+  adapters.x.profile = async () => { throw new ProviderError('Token expired.', { auth: true, reason: 'token_expired' }) }
+  await env.superDb`update channels set status = 'error', last_error = 'Token expired.' where id = ${chA.id}`
+  try {
+    await syncOrg(env.sql, orgA)
+  } finally {
+    adapters.x.profile = realProfile
+  }
+  assert.match((await comp()).last_error, /needs reconnecting/)
+  assert.equal((await comp()).sync_failures, 1)
+  // Reconnecting makes it due at once; it does not wait out the 6-hour interval or the backoff.
+  assert.equal((await a.post('/api/v1/channels', { platform: 'x', credentials: { token: 'tok-a2' } })).status, 201)
+  await syncOrg(env.sql, orgA)
+  const ok = await comp()
+  assert.equal(ok.last_error, null)
+  assert.equal(ok.sync_failures, 0)
+  assert.ok(Date.now() - ok.last_synced_at < 60_000)
+})
+
+test('a failing competitor is retried with exponential backoff: 2, 4, 8, 16, then every 30 minutes', async () => {
+  const { syncOrg } = await import('../src/worker.mjs')
+  const { ProviderError } = await import('../src/channels/net.mjs')
+  const [k] = await env.superDb`insert into competitors (org_id, platform, handle) values (${orgA}, 'x', 'rival_backoff') returning id`
+  const comp = async () => (await env.superDb`select last_error, last_synced_at, sync_failures from competitors where id = ${k.id}`)[0]
+  const realProfile = adapters.x.profile
+  let calls = 0
+  adapters.x.profile = async (c, handle) => { if (handle === 'rival_backoff') { calls++; throw new ProviderError('Rate limited.') } return realProfile(c, handle) }
+  try {
+    await syncOrg(env.sql, orgA) // first attempt fails
+    assert.equal((await comp()).sync_failures, 1)
+    for (const [failures, wait] of [[1, 2], [2, 4], [3, 8], [4, 16], [5, 30], [6, 30], [2000, 30]]) {
+      await env.superDb`update competitors set sync_failures = ${failures}, last_synced_at = now() - ${wait - 1 + ' minutes'}::interval where id = ${k.id}`
+      const before = calls
+      await syncOrg(env.sql, orgA)
+      assert.equal(calls, before, `after ${failures} failures, not retried before ${wait} minutes`)
+      await env.superDb`update competitors set last_synced_at = now() - ${wait + ' minutes'}::interval where id = ${k.id}`
+      await syncOrg(env.sql, orgA)
+      assert.equal(calls, before + 1, `after ${failures} failures, retried at ${wait} minutes`)
+      const c = await comp()
+      assert.equal(c.sync_failures, failures + 1)
+      assert.ok(Date.now() - c.last_synced_at < 60_000, 'the page shows the real time of the attempt')
+    }
+  } finally {
+    adapters.x.profile = realProfile
+  }
+  // The first success clears the error and the count.
+  await env.superDb`update competitors set last_synced_at = now() - interval '31 minutes' where id = ${k.id}`
+  await syncOrg(env.sql, orgA)
+  const done = await comp()
+  assert.equal(done.last_error, null)
+  assert.equal(done.sync_failures, 0)
+})
+
+test("a migration that updates existing rows reaches every workspace's rows", async () => {
+  const { migrate } = await import('../src/db.mjs')
+  const { mkdtempSync, writeFileSync, rmSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const { pathToFileURL } = await import('node:url')
+  const [k] = await env.superDb`insert into competitors (org_id, platform, handle) values (${orgA}, 'x', 'rival_migration') returning id`
+  const dir = mkdtempSync(join(tmpdir(), 'relay-mig-'))
+  const name = `999_test_${Date.now()}.sql`
+  writeFileSync(join(dir, name), "update competitors set sync_failures = 7 where handle = 'rival_migration';")
+  try {
+    await migrate(env.sql, pathToFileURL(dir + '/'))
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+    await env.superDb`delete from schema_migrations where name = ${name}`
+  }
+  const [row] = await env.superDb`select sync_failures from competitors where id = ${k.id}`
+  assert.equal(row.sync_failures, 7, 'forced row-level security must not hide rows from migrations')
+})

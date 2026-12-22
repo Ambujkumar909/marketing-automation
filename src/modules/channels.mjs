@@ -193,6 +193,8 @@ export function routes(app, { sql }) {
         error_code = null, token_expires_at = excluded.token_expires_at, token_checked_at = excluded.token_checked_at, token_warned_at = null,
         token_renews = excluded.token_renews
       returning *`
+      // Competitors that failed while this network had no working channel are due again right away.
+      await tx`update competitors set last_synced_at = null, sync_failures = 0 where platform = ${platform} and last_error is not null`
       return r
     })
     await sql`update orgs set next_sync_at = now() where id = ${ctx.org.id}`
