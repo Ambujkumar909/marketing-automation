@@ -330,21 +330,24 @@ export function table(cols, rows, { onRow, empty: emptyNode } = {}) {
     { class: 'tbl-wrap' },
     h(
       'table',
-      { class: 'tbl' },
-      h('thead', null, h('tr', null, cols.map((c) => h('th', { class: [c.r && 'r', c.hide && 'hide-sm'].filter(Boolean).join(' '), scope: 'col' }, c.label)))),
+      // On phones each row becomes a card of label/value lines. CSS display changes strip the native table
+      // semantics there, so the roles are stated.
+      { class: 'tbl cards', role: 'table' },
+      h('thead', { role: 'rowgroup' }, h('tr', { role: 'row' }, cols.map((c) => h('th', { class: c.r ? 'r' : null, scope: 'col', role: 'columnheader' }, c.label)))),
       h(
         'tbody',
-        null,
+        { role: 'rowgroup' },
         rows.map((r) =>
           h(
             'tr',
             {
+              role: 'row',
               class: onRow ? 'click' : null,
               tabindex: onRow ? 0 : null,
               onclick: onRow ? () => onRow(r) : null,
               onkeydown: onRow ? (e) => e.key === 'Enter' && onRow(r) : null,
             },
-            cols.map((c) => h('td', { class: [c.r && 'r num', c.hide && 'hide-sm', c.cls].filter(Boolean).join(' ') }, c.cell(r))),
+            cols.map((c) => h('td', { class: [c.r && 'r num', c.cls].filter(Boolean).join(' '), role: 'cell', dataset: { label: c.label } }, h('div', { class: 'v' }, c.cell(r)))),
           ),
         ),
       ),

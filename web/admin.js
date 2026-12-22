@@ -717,27 +717,21 @@ export async function audit(view, { q, signal, nav }) {
   const action = q.get('action') || ''
   const first = await get('/audit?limit=50' + (action ? '&action=' + encodeURIComponent(action) : ''), { signal })
   let next = first.next
-  const rows = h('tbody')
-  const row = (r) =>
-    h(
-      'tr',
-      null,
-      h('td', { class: 'nowrap' }, h('div', { class: 'small strong' }, fmt.dateTime(r.created_at)), h('div', { class: 'tiny faint' }, '#' + r.id)),
-      h('td', null, h('span', { class: 'tag' }, r.action)),
-      h('td', { class: 'clip' }, r.actor_email || 'system'),
-      h(
-        'td',
-        { class: 'hide-sm small muted clip' },
-        [r.target_type, ...Object.entries(r.meta || {}).map(([k, x]) => `${k}: ${typeof x === 'object' ? JSON.stringify(x) : x}`)].filter(Boolean).join(' · ').slice(0, 160),
-      ),
-      h('td', { class: 'hide-sm small faint nowrap' }, r.ip || ''),
-    )
-  first.items.forEach((r) => rows.append(row(r)))
+  const cols = [
+    { label: 'When', cls: 'nowrap', cell: (r) => h('div', null, h('div', { class: 'small strong' }, fmt.dateTime(r.created_at)), h('div', { class: 'tiny faint' }, '#' + r.id)) },
+    { label: 'Event', cell: (r) => h('span', { class: 'tag' }, r.action) },
+    { label: 'Actor', cell: (r) => r.actor_email || 'system' },
+    { label: 'Detail', cell: (r) => h('span', { class: 'small muted' }, [r.target_type, ...Object.entries(r.meta || {}).map(([k, x]) => `${k}: ${typeof x === 'object' ? JSON.stringify(x) : x}`)].filter(Boolean).join(' · ').slice(0, 160)) },
+    { label: 'IP', cell: (r) => h('span', { class: 'small faint nowrap' }, r.ip || '') },
+  ]
+  const list = table(cols, first.items, { empty: h('div', { class: 'mb' }, empty('No events', 'Nothing matches this filter yet.')) })
+  // "Load older" adds rows built the same way to the table already on screen.
+  const append = (items) => items.length && list.querySelector('tbody').append(...table(cols, items).querySelector('tbody').children)
   const more = btn('Load older', {
     onclick: async (e) => {
       try {
         const r = await busy(e.currentTarget, () => get(`/audit?limit=100&before=${next}` + (action ? '&action=' + encodeURIComponent(action) : '')))
-        r.items.forEach((x) => rows.append(row(x)))
+        append(r.items)
         next = r.next
         more.hidden = !next
       } catch (err) {
@@ -806,18 +800,7 @@ export async function audit(view, { q, signal, nav }) {
       h(
         'div',
         { class: 'mod' },
-        first.items.length
-          ? h(
-              'div',
-              { class: 'tbl-wrap' },
-              h(
-                'table',
-                { class: 'tbl' },
-                h('thead', null, h('tr', null, h('th', null, 'When'), h('th', null, 'Event'), h('th', null, 'Actor'), h('th', { class: 'hide-sm' }, 'Detail'), h('th', { class: 'hide-sm' }, 'IP'))),
-                rows,
-              ),
-            )
-          : h('div', { class: 'mb' }, empty('No events', 'Nothing matches this filter yet.')),
+        list,
         h('div', { class: 'mb row' }, more),
       ),
     ),

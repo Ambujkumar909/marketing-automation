@@ -115,27 +115,27 @@ export async function overview(view, { signal, nav }) {
   const insights = data.insights.length
     ? h(
         'div',
-        null,
+        { class: 'tiles' },
         data.insights.map((i) => {
           const [cls, ic, word] = SEV[i.severity] || SEV.info
           const go = i.drill?.metric ? () => metricDrawer(i.drill.metric, d) : i.drill?.page ? () => nav('/' + i.drill.page + (i.drill.filter ? '?status=' + i.drill.filter : '')) : null
           return h(
             'div',
-            { class: 'insight' },
+            { class: 'insight tile' },
             h('span', { class: 'sev ' + cls, title: word }, icon(ic), h('span', { class: 'sr' }, word)),
             h('div', null, h('h3', null, i.title), h('p', null, i.detail)),
             go && btn('', { kind: 'ghost', sm: true, ic: 'right', title: 'Open', onclick: go }),
           )
         }),
       )
-    : h('div', { class: 'mb' }, empty('Nothing needs attention', 'Relay checks cadence, format performance, approvals, failed posts, open messages and competitors every time this page loads.'))
+    : empty('Nothing needs attention', 'Relay checks cadence, format performance, approvals, failed posts, open messages and competitors every time this page loads.')
 
   view.append(
     h(
       'div',
       { class: 'sheet cols-12' },
       mod('Trend', { cls: 'span-8', tools: modeSeg, body: h('div', { class: 'stack tight' }, chartBox, note) }),
-      mod('What needs attention', { cls: 'span-4', flush: true, meta: data.insights.length ? String(data.insights.length) : null, body: insights }),
+      mod('What needs attention', { cls: 'span-4', meta: data.insights.length ? String(data.insights.length) : null, body: insights }),
     ),
   )
 
@@ -159,7 +159,7 @@ export async function overview(view, { signal, nav }) {
         tools: h('a', { class: 'btn sm ghost', href: '/competitors' }, 'Manage', icon('right', 'sm')),
         body: table(
           [
-            { label: 'Account', cell: (r) => h('div', { class: 'row' }, r.kind === 'channel' ? h('span', { class: 'tag' }, 'You') : null, h('span', { class: 'clip strong' }, '@' + r.handle), h('span', { class: 'faint tiny hide-sm' }, fmt.platform(r.platform))) },
+            { label: 'Account', cell: (r) => h('div', { class: 'row' }, r.kind === 'channel' ? h('span', { class: 'tag' }, 'You') : null, h('span', { class: 'clip strong' }, '@' + r.handle), h('span', { class: 'faint tiny' }, fmt.platform(r.platform))) },
             { label: 'Followers', r: true, cell: (r) => fmt.compact(r.followers) },
             { label: 'Posts / week', r: true, cell: (r) => (r.per_week == null ? '—' : r.per_week) },
             { label: 'Avg engagement', r: true, hide: true, cell: (r) => fmt.compact(r.avg_interactions) },
@@ -202,11 +202,10 @@ export async function overview(view, { signal, nav }) {
       }),
       mod('Coming up', {
         cls: 'span-4',
-        flush: true,
         tools: h('a', { class: 'btn sm ghost', href: '/posts' }, 'Calendar', icon('right', 'sm')),
         body: data.upcoming.length
-          ? h('div', { class: 'list' }, data.upcoming.map((p) => h('a', { class: 'li click', href: '/posts?post=' + p.id, style: null }, h('div', { class: 'grow' }, h('div', { class: 'row' }, h('span', { class: 'strong' }, fmt.dateTime(p.scheduled_at)), h('span', { class: 'faint tiny' }, fmt.platform(p.platform))), h('div', { class: 'small muted clip' }, p.caption || 'No caption')), statusMark(p.status))))
-          : h('div', { class: 'mb' }, empty('Nothing scheduled', 'Approved posts appear here in publishing order.', can('content.create') && h('a', { class: 'btn primary', href: '/posts?new=1' }, icon('plus'), 'New post'))),
+          ? h('div', { class: 'tiles' }, data.upcoming.map((p) => h('a', { class: 'li click tile', href: '/posts?post=' + p.id }, h('div', { class: 'grow' }, h('div', { class: 'row' }, h('span', { class: 'strong nowrap' }, fmt.dateTime(p.scheduled_at)), h('span', { class: 'faint tiny' }, fmt.platform(p.platform))), h('div', { class: 'small muted clip' }, p.caption || 'No caption')), statusMark(p.status))))
+          : empty('Nothing scheduled', 'Approved posts appear here in publishing order.', can('content.create') && h('a', { class: 'btn primary', href: '/posts?new=1' }, icon('plus'), 'New post')),
       }),
     ),
   )
