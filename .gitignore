@@ -13,3 +13,4 @@ node_modules/
 deploy/caddy/site.env
 __pycache__/
 *.pyc
+docs/ui/eval/shots/
