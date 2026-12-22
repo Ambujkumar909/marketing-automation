@@ -1,10 +1,30 @@
 // Overview: the executive dashboard. One request, every number opens its evidence.
-import { h, icon, get, post, fmt, btn, mod, table, delta, empty, drawer, state, can, statusMark, toast, fail, busy } from './ui.js'
-import { lineChart, columnChart, rankBars, heatGrid } from './charts.js'
+import { h, icon, get, post, fmt, btn, mod, table, delta, empty, drawer, state, can, statusMark, toast, fail, busy, partsIn, tilt } from './ui.js'
+import { lineChart, columnChart, rankBars, heatGrid, sparkDots } from './charts.js'
+import { combine, weeks } from './spark.js'
 
 const RANGES = [7, 30, 90, 180, 365]
 const SEV = { critical: ['critical', 'stop', 'Critical'], warning: ['warning', 'alert', 'Warning'], opportunity: ['info', 'trend', 'Opportunity'], positive: ['positive', 'check', 'Going well'], info: ['info', 'info', 'Note'] }
-const KPI_ORDER = ['followers', 'growth', 'interactions', 'engagementRate', 'reach', 'posts', 'shareOfVoice', 'leads', 'revenue', 'pipeline', 'responseTime']
+const HEADLINE = [['followers', 'users', 's1', 'last'], ['interactions', 'heart', 's3', 'sum'], ['reach', 'eye', 's2', 'sum']]
+const MORE = ['growth', 'engagementRate', 'posts', 'shareOfVoice', 'leads', 'revenue', 'pipeline', 'responseTime']
+const numbers = (points) => points.map((x) => (x.value == null ? null : Number(x.value)))
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+
+function greeting(name) {
+  const hour = partsIn(new Date()).h
+  const part = hour >= 5 && hour < 12 ? 'morning' : hour >= 12 && hour < 17 ? 'afternoon' : 'evening'
+  const first = name?.trim().split(/\s+/)[0]
+  return `Good ${part}${first ? ', ' + first : ''}`
+}
+// The most pressing thing from the insights already loaded, else what the numbers compare.
+function subline(insights, period) {
+  const count = (match) => parseInt(insights.find((i) => match(i.drill || {}))?.title, 10)
+  const approvals = count((x) => x.filter === 'pending_approval')
+  if (approvals) return `${plural(approvals, 'post is', 'posts are')} waiting for approval.`
+  const waiting = count((x) => x.page === 'inbox')
+  if (waiting) return `${plural(waiting, 'message has', 'messages have')} been waiting over 12 hours.`
+  return `${state.session.org.name}: last ${period} against the ${period} before.`
+}
 
 const range = () => {
   const r = Number(new URLSearchParams(location.search).get('range') || localStorage.getItem('relay.range') || 30)
@@ -37,12 +57,13 @@ export async function overview(view, { signal, nav }) {
         })
       : null
 
+  const period = d === 365 ? '12 months' : d + ' days'
   view.append(
     h(
       'div',
       { class: 'pagehead' },
-      h('div', null, h('h1', null, 'Overview'), h('p', { class: 'sub' }, `${state.session.org.name} · last ${d === 365 ? '12 months' : d + ' days'} against the ${d === 365 ? '12 months' : d + ' days'} before`)),
-      h('div', { class: 'actions' }, seg, brief),
+      h('div', null, h('h1', null, greeting(state.session.user.name)), h('p', { class: 'sub' }, subline(data.insights, period))),
+      h('div', { class: 'actions' }, brief, can('content.create') && h('a', { class: 'btn primary', href: '/posts?new=1' }, icon('plus'), 'New post')),
     ),
   )
 
@@ -65,48 +86,76 @@ export async function overview(view, { signal, nav }) {
     return
   }
 
-  // KPI ledger
-  const ledger = h(
-    'div',
-    { class: 'ledger' },
-    KPI_ORDER.filter((key) => k[key]).map((key) => {
-      const x = k[key]
-      const sub =
-        key === 'responseTime' && x.open
-          ? h('span', null, `${x.open} waiting`)
-          : key === 'revenue' && x.count
-            ? h('span', null, `${x.count} deal${x.count === 1 ? '' : 's'}`)
-            : key === 'pipeline'
-              ? h('span', null, 'open leads')
-              : delta(x)
-      return h(
-        'button',
-        { class: 'kpi', type: 'button', onclick: () => metricDrawer(key, d), 'aria-label': `${x.label}: ${fmt.kpi(x)}. Open details` },
-        h('span', { class: 'kl' }, x.label, icon('right')),
-        h('span', { class: 'kv num' }, fmt.kpi(x)),
-        h('span', { class: 'kd' }, sub, x.delta != null && key !== 'pipeline' && h('span', { class: 'faint' }, 'vs prior')),
-      )
-    }),
+  view.append(h('div', { class: 'rangebar' }, seg))
+
+  // Headline numbers as bezel tiles; the rest sit compact in one card further down.
+  const tileAttrs = (key, x) => ({ type: 'button', onclick: () => metricDrawer(key, d), 'aria-label': `${x.label}: ${x.value == null ? 'Not available' : fmt.kpi(x)}. Open details` })
+  const value = (x) => h('span', { class: 'kv num' + (x.value == null ? ' na' : '') }, x.value == null ? 'Not available' : fmt.kpi(x))
+  const change = (key, x) => {
+    const sub =
+      key === 'responseTime' && x.open
+        ? h('span', null, `${x.open} waiting`)
+        : key === 'revenue' && x.count
+          ? h('span', null, plural(x.count, 'deal', 'deals'))
+          : key === 'pipeline'
+            ? h('span', null, 'open leads')
+            : delta(x)
+    return h('span', { class: 'kd' }, sub, x.delta != null && key !== 'pipeline' && h('span', { class: 'faint' }, 'vs prior'))
+  }
+  view.append(
+    h(
+      'div',
+      { class: 'kpis' },
+      HEADLINE.filter(([key]) => k[key]).map(([key, ic, hue, how]) => {
+        const x = k[key]
+        const tile = h(
+          'button',
+          { class: 'kpi bezel', ...tileAttrs(key, x) },
+          h('span', { class: 'kl' }, icon(ic, 'sm'), x.label, icon('right', 'sm go')),
+          h('span', { class: 'kp' }, h('span', null, value(x), change(key, x)), sparkDots(numbers(data.series[key]), hue, how)),
+        )
+        return tilt(tile, { max: 2.5, signal })
+      }),
+    ),
   )
-  view.append(h('div', { class: 'sheet' }, h('div', { class: 'mod' }, ledger)))
+  const more = h(
+    'div',
+    { class: 'more' },
+    MORE.filter((key) => k[key]).map((key) => h('button', { class: 'kpi', ...tileAttrs(key, k[key]) }, h('span', { class: 'kl' }, k[key].label, icon('right', 'sm go')), value(k[key]), change(key, k[key]))),
+  )
 
   // Trend + insights
   const S = data.series
+  const rivalsMeasured = S.competitorInteractions.some((x) => Number(x.value))
+  // [series, "what each point counts", how days combine into a week]
   const modes = {
-    interactions: () => ({ series: [{ name: 'You', values: S.interactions.map((x) => x.value), cls: 's1', area: !S.competitorInteractions.some((x) => x.value) }, ...(S.competitorInteractions.some((x) => x.value) ? [{ name: 'Competitors', values: S.competitorInteractions.map((x) => x.value), cls: 's2' }] : [])], note: 'Interactions per day on the posts published that day.' }),
-    reach: () => ({ series: [{ name: 'Reach', values: S.reach.map((x) => x.value), cls: 's1', area: true }], note: 'Accounts reached by posts published each day, where the network reports it.' }),
-    followers: () => ({ series: [{ name: 'Audience', values: S.followers.map((x) => x.value), cls: 's1', area: true }], note: 'Followers across connected channels, from daily snapshots.' }),
-    leads: () => ({ series: [{ name: 'New leads', values: S.leads.map((x) => x.value), cls: 's1', area: true }], note: 'Leads captured from messages and added by the team.' }),
+    interactions: () => [[{ name: 'You', values: numbers(S.interactions), cls: 's1', area: true }, ...(rivalsMeasured ? [{ name: 'Competitors', values: numbers(S.competitorInteractions), cls: 's2' }] : [])], (u) => `Interactions per ${u} on the posts published that ${u}.`, 'sum'],
+    reach: () => [[{ name: 'Reach', values: numbers(S.reach), cls: 's1', area: true }], (u) => `Accounts reached by posts published each ${u}, where the network reports it.`, 'sum'],
+    followers: () => [[{ name: 'Audience', values: numbers(S.followers), cls: 's1', area: true }], (u) => `Followers across connected channels, ${u === 'week' ? 'at the end of each week' : 'from daily snapshots'}.`, 'last'],
+    leads: () => [[{ name: 'New leads', values: numbers(S.leads), cls: 's1', area: true }], (u) => `New leads per ${u}, captured from messages or added by the team.`, 'sum'],
   }
-  const labels = S.labels
-  const chartBox = h('div')
+  // Long ranges are unreadable day by day, so plot weeks; the table keeps every day.
+  const spans = d > 14 ? weeks(S.labels.length) : null
+  const dayName = (day) => fmt.date(day + 'T12:00:00Z', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+  const chartBox = h('div', { class: 'chartfill' })
   const note = h('p', { class: 'tiny faint' })
   const modeSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Trend metric' })
   const drawTrend = (m) => {
     modeSeg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === m)))
-    const { series, note: n } = modes[m]()
-    note.textContent = n
-    chartBox.replaceChildren(lineChart({ labels, series, label: 'Trend over time', format: fmt.compact }))
+    const [series, words, how] = modes[m]()
+    const short = spans && spans[0][1] - spans[0][0]
+    note.textContent = words(spans ? 'week' : 'day') + (short && short < 7 ? ` The first point covers ${plural(short, 'day', 'days')}.` : '')
+    chartBox.replaceChildren(
+      lineChart({
+        labels: spans ? spans.map(([, end]) => S.labels[end - 1]) : S.labels,
+        series: spans ? series.map((x) => ({ ...x, values: spans.map(([a, b]) => combine(x.values.slice(a, b), how)) })) : series,
+        heads: spans?.map(([a, b]) => `${dayName(S.labels[a])} to ${dayName(S.labels[b - 1])}`),
+        daily: spans && { labels: S.labels, series },
+        label: spans ? 'Trend over time, by week' : 'Trend over time',
+        format: fmt.compact,
+        fill: true,
+      }),
+    )
   }
   for (const [m, l] of [['interactions', 'Engagement'], ['reach', 'Reach'], ['followers', 'Audience'], ['leads', 'Leads']])
     modeSeg.append(h('button', { type: 'button', dataset: { m }, onclick: () => drawTrend(m) }, l))
@@ -122,8 +171,8 @@ export async function overview(view, { signal, nav }) {
           return h(
             'div',
             { class: 'insight tile' },
-            h('span', { class: 'sev ' + cls, title: word }, icon(ic), h('span', { class: 'sr' }, word)),
-            h('div', null, h('h3', null, i.title), h('p', null, i.detail)),
+            h('span', { class: 'sev ' + cls }, icon(ic)),
+            h('div', null, h('span', { class: 'sevword ' + cls }, word), h('h3', null, i.title), h('p', null, i.detail)),
             go && btn('', { kind: 'ghost', sm: true, ic: 'right', title: 'Open', onclick: go }),
           )
         }),
@@ -133,10 +182,11 @@ export async function overview(view, { signal, nav }) {
   view.append(
     h(
       'div',
-      { class: 'sheet cols-12' },
-      mod('Trend', { cls: 'span-8', tools: modeSeg, body: h('div', { class: 'stack tight' }, chartBox, note) }),
+      { class: 'sheet cols-12 ov trendrow' },
+      mod('Trend', { cls: 'span-8 fill-card', tools: modeSeg, body: [chartBox, note] }),
       mod('What needs attention', { cls: 'span-4', meta: data.insights.length ? String(data.insights.length) : null, body: insights }),
     ),
+    h('div', { class: 'sheet' }, mod('More measures', { flush: true, body: more })),
   )
 
   // Timing + competition
@@ -146,9 +196,9 @@ export async function overview(view, { signal, nav }) {
   view.append(
     h(
       'div',
-      { class: 'sheet cols-12' },
+      { class: 'sheet cols-12 ov' },
       mod('When posts perform', {
-        cls: 'span-5',
+        cls: 'span-5' + (data.heatmap.length ? ' fill-card' : ''),
         meta: 'last 90 days, you and competitors',
         tools: can('analytics.view') && h('a', { class: 'btn sm ghost', href: '/planner' }, 'Plan', icon('right', 'sm')),
         body: data.heatmap.length ? heatGrid(data.heatmap) : empty('Not enough posts yet', 'Timing patterns appear once posts are measured.'),
@@ -179,15 +229,16 @@ export async function overview(view, { signal, nav }) {
   view.append(
     h(
       'div',
-      { class: 'sheet cols-12' },
+      { class: 'sheet cols-12 ov' },
       mod('Format performance', {
-        cls: 'span-4',
+        // one or two rows stretched to a neighbour's height would be mostly blank
+        cls: 'span-4' + (data.formats.length > 2 ? ' fill-card' : ''),
         flush: true,
         meta: 'median engagement per post',
         body: data.formats.length ? rankBars(data.formats.map((x) => ({ label: `${fmt.format(x.format)} · ${x.posts} post${x.posts === 1 ? '' : 's'}`, value: x.median })), { label: 'Format', value: 'Median' }) : h('div', { class: 'mb' }, empty('No posts in range', null)),
       }),
       mod('Lead funnel', {
-        cls: 'span-4',
+        cls: 'span-4 fill-card',
         tools: can('inbox.view') && h('a', { class: 'btn sm ghost', href: '/leads' }, 'Pipeline', icon('right', 'sm')),
         body: h(
           'div',
@@ -196,15 +247,27 @@ export async function overview(view, { signal, nav }) {
             const b = h('div', { class: 'b' })
             b.style.width = Math.max(1, (v / fmax) * 100) + '%'
             const conv = i > 0 && stages[i - 1][1] ? Math.round((v / stages[i - 1][1]) * 100) + '%' : ''
-            return h('div', { class: 'fs', role: 'listitem' }, h('span', { class: 'strong' }, l), b, h('span', { class: 'r num' }, h('b', null, fmt.n(v)), conv && h('span', { class: 'faint tiny' }, ' ' + conv)))
+            return h('div', { class: 'fs', role: 'listitem' }, h('span', { class: 'strong' }, l), h('div', { class: 'track' }, b), h('span', { class: 'r num' }, h('b', null, fmt.n(v)), conv && h('span', { class: 'faint tiny' }, ' ' + conv)))
           }),
         ),
       }),
       mod('Coming up', {
         cls: 'span-4',
+        meta: data.upcoming.length > 4 ? 'next 4' : null,
         tools: h('a', { class: 'btn sm ghost', href: '/posts' }, 'Calendar', icon('right', 'sm')),
         body: data.upcoming.length
-          ? h('div', { class: 'tiles' }, data.upcoming.map((p) => h('a', { class: 'li click tile', href: '/posts?post=' + p.id }, h('div', { class: 'grow' }, h('div', { class: 'row' }, h('span', { class: 'strong nowrap' }, fmt.dateTime(p.scheduled_at)), h('span', { class: 'faint tiny' }, fmt.platform(p.platform))), h('div', { class: 'small muted clip' }, p.caption || 'No caption')), statusMark(p.status))))
+          ? h(
+              'div',
+              { class: 'tiles' },
+              data.upcoming.slice(0, 4).map((p) =>
+                h(
+                  'a',
+                  { class: 'li click tile up', href: '/posts?post=' + p.id },
+                  h('div', { class: 'up-top' }, h('span', { class: 'strong nowrap num' }, fmt.dateTime(p.scheduled_at)), statusMark(p.status)),
+                  h('div', { class: 'small muted clip' }, `${fmt.platform(p.platform)} · ${p.caption || 'No caption'}`),
+                ),
+              ),
+            )
           : empty('Nothing scheduled', 'Approved posts appear here in publishing order.', can('content.create') && h('a', { class: 'btn primary', href: '/posts?new=1' }, icon('plus'), 'New post')),
       }),
     ),
@@ -214,7 +277,7 @@ export async function overview(view, { signal, nav }) {
   view.append(
     h(
       'div',
-      { class: 'sheet cols-12' },
+      { class: 'sheet cols-12 ov' },
       mod('Top posts', {
         cls: 'span-7',
         flush: true,

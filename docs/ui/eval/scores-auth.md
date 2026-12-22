@@ -34,3 +34,33 @@ Judge: reality-checker on Opus 5.6, using `rubric.md`. Evidence: `shots/b4`, `b4
 16. Top-centre cloud looks like a smudge.
 
 Not yet captured: busy button, link sent, expired verify/invite link, existing-user invite, field errors, recovery-code mode, focus on buttons and links, error states in dark and on phones.
+
+---
+
+# Round 2: after B4b (`886482a`)
+
+Judge: reality-checker on Opus 5.6. Evidence: `shots/b4b`, `b4b-dark`, `b4b-auth` (25 states). No automatic failures. The captured error texts were mocked and differ from the live server's wording.
+
+| Screen | Visual | Hierarchy | Consistency | Responsive | A11y | Polish | Match ref | **Mean** | Round 1 |
+|---|---|---|---|---|---|---|---|---|---|
+| signin | 8 | 9 | 9 | 9 | 8 | 8 | 9 | **8.6** | 8.4 |
+| signup | 8 | 8 | 9 | 9 | 8 | 8 | 9 | **8.4** | 8.1 |
+| welcome | 8 | 8 | 9 | 9 | 8 | 8 | 8 | **8.3** | 7.7 |
+| forgot | 8 | 8 | 8 | 9 | 8 | 8 | 8 | **8.1** | 7.7 |
+| invite | 8 | 8 | 8 | 9 | 8 | 8 | 8 | **8.1** | 7.6 |
+| mfa | 8 | 8 | 8 | 9 | 8 | 8 | 8 | **8.1** | 7.6 |
+| reset | 8 | 8 | 8 | 9 | 8 | 6 | 8 | **7.9** | 7.4 |
+| verify | 8 | 8 | 7 | 8 | 8 | 7 | 8 | **7.7** | 7.0 |
+
+Of the 16 round 1 items, 14 are resolved; 12 (headline crowding) and 13 (orphans in banners) are partly resolved.
+
+## Required (task B4c)
+1. reset: permanent "Link expired? Request a new one" link to `/forgot`.
+2. verify error: add how to get a new email (sign in, then Resend email).
+3. Result boxes: same heading gap as the error box, icon aligned to the first line, `text-wrap: pretty` on their spans.
+
+## Polish (B4c)
+invite expired next step; focus after forgot is sent; `.linkish:focus-visible` uses `--focus`; busy button opacity; `aria-invalid` in `formError`; verify loading spinner; more air above the 1440 headline; re-capture with the real server messages.
+
+## Not judged
+Real server round trips, screen readers, motion, hover and pressed states, 320 and 1024 widths, 200% zoom, forced colours.

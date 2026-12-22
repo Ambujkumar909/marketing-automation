@@ -467,7 +467,7 @@ function authScreen(path, q) {
           h1.textContent = 'Email confirmed'
           document.title = 'Email confirmed · Relay'
           sub.className = 'banner good'
-          sub.replaceChildren(icon('check', 'sm'), h('span', null, 'Your address is verified. You can now invite teammates and use it to recover your account.'))
+          sub.replaceChildren(icon('check', 'sm'), h('span', null, 'Your address is verified. Continue to your workspace.'))
           body.append(h('a', { class: 'btn primary', href: '/' }, 'Continue'))
         }
         await loadSession().catch(() => {})
