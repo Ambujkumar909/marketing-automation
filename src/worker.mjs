@@ -1,11 +1,10 @@
 // Background work: publishing due posts, syncing channels and competitors, inbox automation and
 // weekly AI briefs. Every claim uses FOR UPDATE SKIP LOCKED, so several replicas can run safely.
 import { system, tenant } from './db.mjs'
-import { encrypt } from './security.mjs'
 import { sendMail, link } from './mailer.mjs'
 import { adapters } from './channels/index.mjs'
 import { ProviderError } from './channels/net.mjs'
-import { mediaFor, openCreds, readTokenExpiry } from './modules/channels.mjs'
+import { freshCreds, mediaFor, readTokenExpiry } from './modules/channels.mjs'
 import { captureLead, sendReply } from './modules/inbox.mjs'
 import { audit } from './modules/audit.mjs'
 import { runBrief } from './modules/ai.mjs'
@@ -80,7 +79,7 @@ export async function recordProfile(tx, orgId, kind, accountId, platform, profil
 async function syncChannel(sql, orgId, ch, paused) {
   const a = adapters[ch.platform]
   try {
-    const creds = openCreds(ch)
+    const creds = await freshCreds(sql, ch)
     const profile = await a.profile(creds)
     await tenant(sql, orgId, async (tx) => {
       const ours = await tx`select id, external_id from posts where channel_id = ${ch.id} and external_id is not null`
@@ -169,12 +168,12 @@ async function syncCompetitors(sql, orgId) {
     try {
       let creds = {}
       if (!a.publicCompetitors) {
-        const [ch] = await tenant(sql, orgId, (tx) => tx`select credentials, status, handle, last_error from channels
+        const [ch] = await tenant(sql, orgId, (tx) => tx`select * from channels
           where platform = ${k.platform} and status <> 'disconnected' order by (status = 'active') desc, created_at limit 1`)
         if (!ch) throw new ProviderError(`Connect your own ${a.label} account in Channels to track this competitor.`)
         if (ch.status !== 'active')
           throw new ProviderError(`Competitor tracking goes through your ${a.label} channel @${ch.handle}, which needs reconnecting. ${ch.last_error || ''}`.trim())
-        creds = openCreds(ch)
+        creds = await freshCreds(sql, ch)
       }
       const p = await a.profile(creds, k.handle)
       await tenant(sql, orgId, async (tx) => {
@@ -301,36 +300,25 @@ const DAY = 86400_000
 export const WARN_DAYS = 7
 
 /**
- * Daily token health check for channels whose platform reports token expiry (Meta) or lets the holder
- * refresh it (Threads). Stores the expiry, refreshes Threads tokens inside the warning window, marks
+ * Daily token health check for channels whose platform reports token expiry (Meta) or that Relay can
+ * renew by itself. Stores the expiry, renews access before the warning window, marks
  * dead tokens as needing reconnection, and emails owners and admins 7 days and 1 day before expiry.
  */
 export async function checkTokens(sql, { now = new Date(), limit = 20 } = {}) {
   const due = await system(sql, (tx) => tx`select * from channels
-    where status <> 'disconnected' and platform in ('instagram', 'facebook', 'threads')
+    where status <> 'disconnected' and (token_renews or platform in ('instagram', 'facebook', 'threads'))
       and (token_checked_at is null or token_checked_at < ${new Date(now - DAY + 60_000)})
     order by token_checked_at nulls first limit ${limit}`)
   for (const ch of due) {
     const a = adapters[ch.platform]
-    let expiresAt = ch.token_expires_at
     try {
-      let creds = openCreds(ch)
-      const soon = expiresAt && expiresAt - now < WARN_DAYS * DAY
-      // Threads: refresh when the expiry is unknown or close, once the token is at least a day old.
-      if (a.refreshToken && (!expiresAt || soon) && now - ch.created_at > DAY) {
-        const r = await a.refreshToken(creds)
-        creds = r.creds
-        expiresAt = r.expiresAt
-        await tenant(sql, ch.org_id, (tx) => tx`update channels set credentials = ${encrypt(creds)}, token_expires_at = ${expiresAt},
-          token_checked_at = ${now}, token_warned_at = null, status = 'active', last_error = null, error_code = null where id = ${ch.id}`)
-        await audit(sql, { orgId: ch.org_id, action: 'channel.token_refreshed', targetType: 'channel', targetId: ch.id, meta: { platform: ch.platform } })
-        continue
-      }
+      const creds = await freshCreds(sql, ch, { now })
+      let expiresAt = ch.token_expires_at
       const info = await readTokenExpiry(a, creds)
       if (info.error) throw info.error
       if (info.known) expiresAt = info.expiresAt ?? null
       await tenant(sql, ch.org_id, (tx) => tx`update channels set token_expires_at = ${expiresAt}, token_checked_at = ${now} where id = ${ch.id}`)
-      const left = expiresAt ? expiresAt - now : Infinity
+      const left = expiresAt && !a.shortLived ? expiresAt - now : Infinity
       const warned = ch.token_warned_at
       const firstWarning = left <= WARN_DAYS * DAY && !warned
       const lastWarning = left <= DAY && (!warned || expiresAt - warned > 2 * DAY)
@@ -378,7 +366,7 @@ export async function publishOne(sql, post) {
   const a = adapters[result.ch.platform]
   const checkpoint = (fields) => tenant(sql, orgId, (tx) => tx`update posts set ${tx(fields)} where id = ${post.id}`)
   try {
-    const out = await a.publish(openCreds(result.ch), post, mediaFor(sql, result.asset), checkpoint)
+    const out = await a.publish(await freshCreds(sql, result.ch), post, mediaFor(sql, result.asset), checkpoint)
     await tenant(sql, orgId, async (tx) => {
       await tx`update posts set status = 'published', published_at = now(), external_id = ${out.externalId}, permalink = ${out.permalink},
         error = null, locked_until = null, version = version + 1, updated_at = now() where id = ${post.id}`

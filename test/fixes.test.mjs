@@ -198,3 +198,126 @@ test('a channel whose saved login cannot be read is marked for reconnection; eve
   const [after] = await env.superDb`select token_checked_at from channels where id = ${broken.id}`
   assert.ok(after.token_checked_at)
 })
+
+// ---------- Staying signed in and connected ----------
+async function channelRow(id) {
+  return (await env.superDb`select * from channels where id = ${id}`)[0]
+}
+
+test('X access is renewed by itself, once, and the one-time refresh token is replaced', async () => {
+  const { decrypt } = await import('../src/security.mjs')
+  const { checkTokens, syncOrg } = await import('../src/worker.mjs')
+  const c = env.client()
+  const org = (await signup(c, 'd@delta.test', 'Delta')).org.id
+  const real = adapters.x.refreshToken
+  const used = []
+  adapters.x.refreshToken = async (x) => {
+    used.push(x.refreshToken)
+    await new Promise((r) => setTimeout(r, 50))
+    return { creds: { ...x, token: 't' + used.length, refreshToken: 'r' + used.length }, expiresAt: new Date(Date.now() + 2 * 3600_000) }
+  }
+  try {
+    const half = await c.post('/api/v1/channels', { platform: 'x', credentials: { token: 't0', clientId: 'id' } })
+    assert.equal(half.status, 400)
+    const ch = (await c.post('/api/v1/channels', { platform: 'x', credentials: { token: 't0', refreshToken: 'r0', clientId: 'id' } })).data
+    assert.deepEqual([ch.autoRenews, ch.tokenExpiresAt, used.length], [true, null, 1])
+
+    await syncOrg(env.sql, org)
+    assert.equal(used.length, 1, 'access that is still good is left alone')
+    await env.superDb`update channels set token_expires_at = now() - interval '1 minute' where id = ${ch.id}`
+    await Promise.all([syncOrg(env.sql, org), syncOrg(env.sql, org), syncOrg(env.sql, org)])
+    assert.deepEqual(used, ['r0', 'r1'], 'three tasks at once renew once')
+    const saved = decrypt((await channelRow(ch.id)).credentials)
+    assert.deepEqual([saved.token, saved.refreshToken], ['t2', 'r2'])
+
+    // No "expires soon" email for access that lasts two hours by design.
+    await env.superDb`update channels set token_checked_at = null where id = ${ch.id}`
+    await checkTokens(env.sql)
+    assert.equal((await channelRow(ch.id)).token_warned_at, null)
+  } finally {
+    adapters.x.refreshToken = real
+  }
+})
+
+test('a failed renewal never drops working access; a refused one asks for reconnection only after expiry', async () => {
+  const { ProviderError } = await import('../src/channels/net.mjs')
+  const { syncOrg } = await import('../src/worker.mjs')
+  const c = env.client()
+  const org = (await signup(c, 'e@eps.test', 'Eps')).org.id
+  const real = adapters.x.refreshToken
+  try {
+    adapters.x.refreshToken = async (x) => ({ creds: x, expiresAt: new Date(Date.now() + 5 * 60_000) })
+    const ch = (await c.post('/api/v1/channels', { platform: 'x', credentials: { token: 't0', refreshToken: 'r0', clientId: 'id' } })).data
+    adapters.x.refreshToken = async () => {
+      throw new ProviderError('X request failed (400).', { status: 400 })
+    }
+    await syncOrg(env.sql, org)
+    assert.equal((await channelRow(ch.id)).status, 'active')
+    await env.superDb`update channels set token_expires_at = now() - interval '1 minute' where id = ${ch.id}`
+    adapters.x.refreshToken = async () => {
+      throw new ProviderError('X did not respond in time.', { uncertain: true })
+    }
+    await syncOrg(env.sql, org)
+    assert.equal((await channelRow(ch.id)).status, 'active', 'an outage is not a lost login')
+    const t = (await c.post(`/api/v1/channels/${ch.id}/test`)).data
+    assert.deepEqual([t.status, t.lastError], ['active', 'X did not respond in time.'])
+    adapters.x.refreshToken = async () => {
+      throw new ProviderError('X request failed (400).', { status: 400 })
+    }
+    await syncOrg(env.sql, org)
+    const row = await channelRow(ch.id)
+    assert.deepEqual([row.status, row.error_code], ['error', 'renewal_failed'])
+  } finally {
+    adapters.x.refreshToken = real
+  }
+})
+
+test('renewal requests match what X, LinkedIn and Meta document', async () => {
+  const { graphMock } = await import('./graph-mock.mjs')
+  const g = graphMock().install()
+  try {
+    g.on('POST', /^\/2\/oauth2\/token$/, () => [200, { access_token: 'x1', refresh_token: 'xr1', expires_in: 7200 }])
+      .on('POST', /^\/oauth\/v2\/accessToken$/, () => [200, { access_token: 'l1', refresh_token: 'lr', expires_in: 5184000 }])
+      .on('GET', /^\/v24\.0\/oauth\/access_token\?grant_type=fb_exchange_token&client_id=1&client_secret=s&fb_exchange_token=old$/, () => [200, { access_token: 'long', expires_in: 5184000 }])
+      .on('GET', /^\/v24\.0\/9\?fields=access_token$/, () => [200, { access_token: 'page', id: '9' }])
+    const x = await adapters.x.refreshToken({ token: 'x0', refreshToken: 'xr0', clientId: 'cid', clientSecret: 'sec' })
+    assert.deepEqual([x.creds.token, x.creds.refreshToken], ['x1', 'xr1'])
+    assert.equal(g.calls[0].headers.Authorization, 'Basic ' + Buffer.from('cid:sec').toString('base64'))
+    assert.equal(String(g.calls[0].body), 'grant_type=refresh_token&refresh_token=xr0&client_id=cid')
+    const l = await adapters.linkedin.refreshToken({ token: 'l0', refreshToken: 'lr', clientId: 'cid', clientSecret: 'sec' })
+    assert.equal(l.creds.token, 'l1')
+    assert.equal(g.calls[1].host, 'www.linkedin.com')
+    const meta = { id: '9', token: 'old', version: 'v24.0', appId: '1', appSecret: 's' }
+    assert.equal((await adapters.instagram.refreshToken(meta)).creds.token, 'long')
+    const page = await adapters.facebook.refreshToken(meta)
+    assert.deepEqual([page.creds.token, page.expiresAt], ['page', null])
+  } finally {
+    g.uninstall()
+  }
+})
+
+test('a refused request (403) is not a lost login; a rejected token (401) is', async () => {
+  const { graphMock } = await import('./graph-mock.mjs')
+  const { call } = await import('../src/channels/net.mjs')
+  const g = graphMock().install()
+  try {
+    g.on('POST', /^\/2\/tweets$/, () => [403, { detail: 'You are not allowed to create a Tweet with duplicate content.' }]).on('GET', /^\/2\/users/, () => [401, {}])
+    await assert.rejects(call('X', 'https://api.x.com/2/tweets', { method: 'POST', json: {} }), (e) => !e.auth && /duplicate content/.test(e.message))
+    await assert.rejects(call('X', 'https://api.x.com/2/users/me'), (e) => e.auth)
+  } finally {
+    g.uninstall()
+  }
+})
+
+test('a sign-in is extended by every use and ends only after 30 days unused', async () => {
+  const c = env.client()
+  await signup(c, 'f@zeta.test', 'Zeta')
+  const mine = env.superDb`user_id = (select id from users where email = 'f@zeta.test')`
+  // Signed in long ago, last used 29 days ago: one day left.
+  await env.superDb`update sessions set created_at = now() - interval '300 days', last_seen_at = now() - interval '29 days', expires_at = now() + interval '1 day' where ${mine}`
+  assert.equal((await c.get('/api/v1/channels')).status, 200)
+  const [s] = await env.superDb`select expires_at from sessions where ${mine}`
+  assert.ok(s.expires_at - Date.now() > 29 * DAY)
+  await env.superDb`update sessions set expires_at = now() - interval '1 second' where ${mine}`
+  assert.equal((await c.get('/api/v1/channels')).status, 401)
+})

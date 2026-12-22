@@ -151,14 +151,25 @@ export async function api(method, path, body, { signal, raw, headers } = {}) {
   if (key && inflight.has(key)) return inflight.get(key)
   const p = (async () => {
     let res
-    try {
-      res = await fetch(path, {
+    const send = () =>
+      fetch(path, {
         method,
         signal,
         credentials: 'same-origin',
         headers: raw ? headers : body !== undefined ? { 'content-type': 'application/json' } : undefined,
         body: raw ? body : body !== undefined ? JSON.stringify(body) : undefined,
       })
+    try {
+      // Reading twice is harmless, so ride out a dropped connection or a restarting server. Changes are never resent.
+      for (const wait of key ? [400, 1200] : []) {
+        res = await send().catch((e) => {
+          if (e.name === 'AbortError') throw e
+        })
+        if (res && ![502, 503, 504].includes(res.status)) break
+        res = null
+        await new Promise((r) => setTimeout(r, wait))
+      }
+      res ||= await send()
     } catch (e) {
       if (e.name === 'AbortError') throw e
       throw new ApiError(0, 'network', navigator.onLine ? 'Relay could not be reached. Check your connection and try again.' : 'You are offline. Reconnect and try again.')
@@ -482,8 +493,10 @@ export const fail = (e) => e?.name !== 'AbortError' && toast(e?.message || 'Some
 
 // Side drawer on desktop, bottom sheet on phones. Returns {el, body, foot, close}.
 let openDrawer = null
-export function drawer(title, { wide, onClose } = {}) {
-  openDrawer?.close(true)
+// over: open on top of the current drawer and return to it, instead of replacing it.
+export function drawer(title, { wide, onClose, over } = {}) {
+  const under = over ? openDrawer : null
+  if (!under) closeDrawer(true)
   const last = document.activeElement
   const scrim = h('div', { class: 'scrim' })
   const body = h('div', { class: 'body' })
@@ -504,11 +517,11 @@ export function drawer(title, { wide, onClose } = {}) {
     heading,
     close(instant) {
       if (openDrawer !== api) return
-      openDrawer = null
+      openDrawer = under
       document.removeEventListener('keydown', key)
       el.classList.remove('on')
       scrim.classList.remove('on')
-      document.documentElement.style.overflow = ''
+      if (!under) document.documentElement.style.overflow = ''
       const done = () => (el.remove(), scrim.remove())
       instant ? done() : setTimeout(done, 300)
       onClose?.()
@@ -537,7 +550,9 @@ export function drawer(title, { wide, onClose } = {}) {
   openDrawer = api
   return api
 }
-export const closeDrawer = () => openDrawer?.close()
+export function closeDrawer(instant) {
+  while (openDrawer) openDrawer.close(instant)
+}
 
 // Promise-based confirm built on <dialog>. Optional typed confirmation and a note field.
 export function confirmBox({ title, text, ok = 'Confirm', danger, typed, note, check } = {}) {

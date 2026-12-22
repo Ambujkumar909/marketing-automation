@@ -26,6 +26,25 @@ async function metaTokenInfo(label, version, token) {
   return { expiresAt: at(d.expires_at), dataAccessExpiresAt: at(d.data_access_expires_at), scopes: Array.isArray(d.scopes) ? d.scopes : [] }
 }
 
+// ---------- Renewing access ----------
+// An adapter that can renew has renews(creds), refreshToken(creds) → { creds, expiresAt } and renewBefore.
+const DAY = 86400_000
+const META_APP = [
+  { key: 'appId', label: 'Meta app ID', optional: true, pattern: '^\\d+$' },
+  { key: 'appSecret', label: 'Meta app secret', secret: true, optional: true },
+]
+const META_RENEWAL = 'Add the Meta app ID and app secret so Relay can renew access automatically.'
+function renewed(label, c, data) {
+  const secs = Number(data?.expires_in)
+  if (typeof data?.access_token !== 'string' || !data.access_token) throw new ProviderError(`${label} did not return renewed access.`)
+  return { creds: { ...c, token: data.access_token, ...(data.refresh_token ? { refreshToken: data.refresh_token } : {}) }, expiresAt: secs > 0 ? new Date(Date.now() + secs * 1000) : null }
+}
+// https://developers.facebook.com/docs/facebook-login/guides/access-tokens/get-long-lived/
+async function metaExchange(label, c) {
+  const q = new URLSearchParams({ grant_type: 'fb_exchange_token', client_id: c.appId, client_secret: c.appSecret, fb_exchange_token: c.token })
+  return renewed(label, c, (await call(label, `https://graph.facebook.com/${c.version}/oauth/access_token?${q}`)).data)
+}
+
 // ---------- Instagram (Graph API, professional accounts) ----------
 // Media file fields from an IG Media object. Strings only; anything else is dropped.
 const str = (x) => (typeof x === 'string' && x ? x : null)
@@ -54,7 +73,13 @@ const ig = {
     { key: 'token', label: 'Access token', secret: true },
     { key: 'version', label: 'Graph API version', placeholder: 'v24.0', pattern: '^v\\d+\\.\\d+$' },
     { key: 'pageId', label: 'Linked Facebook Page ID (for DMs)', optional: true, pattern: '^\\d+$' },
+    ...META_APP,
   ],
+  renewal: META_RENEWAL,
+  renewWith: ['appId', 'appSecret'],
+  renews: (c) => !!(c.appId && c.appSecret),
+  renewBefore: 14 * DAY,
+  refreshToken: (c) => metaExchange('Instagram', c),
   graph(c, path, opts = {}) {
     return call('Instagram', `https://graph.facebook.com/${c.version}/${path}`, {
       ...opts,
@@ -182,7 +207,18 @@ const fb = {
     { key: 'id', label: 'Page ID', pattern: '^\\d+$' },
     { key: 'token', label: 'Page access token', secret: true },
     { key: 'version', label: 'Graph API version', placeholder: 'v24.0', pattern: '^v\\d+\\.\\d+$' },
+    ...META_APP,
   ],
+  renewal: META_RENEWAL,
+  renewWith: ['appId', 'appSecret'],
+  renews: (c) => !!(c.appId && c.appSecret),
+  renewBefore: 14 * DAY,
+  // A Page token taken from a long-lived token has no expiry date, so prefer it when Meta returns one.
+  async refreshToken(c) {
+    const r = await metaExchange('Facebook', c)
+    const page = await fb.graph(r.creds, `${c.id}?fields=access_token`).catch(() => null)
+    return page?.access_token ? { creds: { ...r.creds, token: page.access_token }, expiresAt: null } : r
+  },
   graph: (c, path, opts = {}) =>
     call('Facebook', `https://graph.facebook.com/${c.version}/${path}`, { ...opts, headers: { Authorization: 'Bearer ' + c.token } }).then((r) => r.data),
   async connect(c) {
@@ -242,12 +278,12 @@ const threads = {
   },
   // Threads long-lived tokens last 60 days and can be refreshed by their holder once they are a day
   // old, which also tells us the new expiry. https://developers.facebook.com/docs/threads/get-started/long-lived-tokens
+  renews: () => true,
+  renewBefore: 14 * DAY,
+  renewMinAge: DAY,
   async refreshToken(c) {
     const r = await call('Threads', `https://graph.threads.net/refresh_access_token?grant_type=th_refresh_token&access_token=${encodeURIComponent(c.token)}`)
-    const t = r.data?.access_token
-    const secs = Number(r.data?.expires_in)
-    if (typeof t !== 'string' || !t) throw new ProviderError('Threads did not return a refreshed token.')
-    return { creds: { ...c, token: t }, expiresAt: secs > 0 ? new Date(Date.now() + secs * 1000) : null }
+    return renewed('Threads', c, r.data)
   },
   async profile(c) {
     const [me, list, ins] = await Promise.all([
@@ -479,7 +515,22 @@ const linkedin = {
     { key: 'orgId', label: 'Organization ID', pattern: '^\\d+$' },
     { key: 'token', label: 'Access token (w_organization_social)', secret: true },
     { key: 'name', label: 'Page name' },
+    { key: 'refreshToken', label: 'Refresh token', secret: true, optional: true },
+    { key: 'clientId', label: 'Client ID', optional: true },
+    { key: 'clientSecret', label: 'Client secret', secret: true, optional: true },
   ],
+  renewal: 'Add the refresh token, client ID and client secret so Relay can renew access automatically.',
+  renewWith: ['refreshToken', 'clientId', 'clientSecret'],
+  renews: (c) => !!(c.refreshToken && c.clientId && c.clientSecret),
+  renewBefore: 14 * DAY,
+  // https://learn.microsoft.com/en-us/linkedin/shared/authentication/programmatic-refresh-tokens
+  async refreshToken(c) {
+    const r = await call('LinkedIn', 'https://www.linkedin.com/oauth/v2/accessToken', {
+      method: 'POST',
+      form: { grant_type: 'refresh_token', refresh_token: c.refreshToken, client_id: c.clientId, client_secret: c.clientSecret },
+    })
+    return renewed('LinkedIn', c, r.data)
+  },
   async connect(c) {
     return { handle: c.name, externalId: c.orgId, followers: null }
   },
@@ -508,7 +559,26 @@ const x = {
   label: 'X',
   limit: 280,
   formats: ['text'],
-  fields: [{ key: 'token', label: 'OAuth 2.0 user access token (tweet.write)', secret: true }],
+  fields: [
+    { key: 'token', label: 'OAuth 2.0 user access token (tweet.write)', secret: true },
+    { key: 'refreshToken', label: 'Refresh token (offline.access)', secret: true, optional: true },
+    { key: 'clientId', label: 'Client ID', optional: true },
+    { key: 'clientSecret', label: 'Client secret, for confidential apps', secret: true, optional: true },
+  ],
+  renewal: 'X access lasts two hours. Add the refresh token and client ID so Relay can renew it automatically.',
+  renewWith: ['refreshToken', 'clientId'],
+  renews: (c) => !!(c.refreshToken && c.clientId),
+  renewBefore: 10 * 60_000,
+  shortLived: true, // renewed around the clock, so its expiry is not worth a warning
+  // https://docs.x.com/resources/fundamentals/authentication/oauth-2-0/authorization-code
+  async refreshToken(c) {
+    const r = await call('X', 'https://api.x.com/2/oauth2/token', {
+      method: 'POST',
+      form: { grant_type: 'refresh_token', refresh_token: c.refreshToken, client_id: c.clientId },
+      headers: c.clientSecret ? { Authorization: 'Basic ' + Buffer.from(`${c.clientId}:${c.clientSecret}`).toString('base64') } : {},
+    })
+    return renewed('X', c, r.data)
+  },
   api: (c, path, opts = {}) => call('X', 'https://api.x.com/2/' + path, { ...opts, headers: { Authorization: 'Bearer ' + c.token } }).then((r) => r.data),
   async connect(c) {
     const r = await x.api(c, 'users/me?user.fields=public_metrics')
@@ -552,6 +622,7 @@ export function catalog() {
     needsMedia: !!a.needsMedia,
     competitors: !!a.competitors,
     inbox: !!a.inbox,
+    renewal: a.renewal || null,
     fields: a.fields.map(({ key, label, secret, optional, placeholder }) => ({ key, label, secret: !!secret, optional: !!optional, placeholder })),
   }))
 }
@@ -568,5 +639,9 @@ export function checkCredentials(platform, input) {
     if (val.length > 4096 || (f.pattern && !new RegExp(f.pattern).test(val))) throw new ProviderError(`${f.label} is not in the expected format.`)
     out[f.key] = val
   }
+  // Half of the renewal details would look saved but never renew anything.
+  const extra = a.fields.filter((f) => f.optional && /^(app|client|refresh)/.test(f.key))
+  if (extra.some((f) => out[f.key]) && a.renewWith?.some((k) => !out[k]))
+    throw new ProviderError(`Automatic renewal needs all of these: ${a.fields.filter((f) => a.renewWith.includes(f.key)).map((f) => f.label).join(', ')}.`)
   return out
 }

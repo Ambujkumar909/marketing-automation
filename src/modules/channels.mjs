@@ -7,7 +7,8 @@ import { encrypt, decrypt, sign, signedOk } from '../security.mjs'
 import { adapters, catalog, checkCredentials, PLATFORMS } from '../channels/index.mjs'
 import { ProviderError, privateAddress } from '../channels/net.mjs'
 import { imageLink } from '../channels/image-link.mjs'
-import { system } from '../db.mjs'
+import { system, tenant } from '../db.mjs'
+import { audit } from './audit.mjs'
 
 export const providerBad = (e) => (e instanceof ProviderError ? bad(e.message) : e)
 
@@ -75,7 +76,8 @@ const channelView = (c) => ({
   status: c.status,
   lastError: c.last_error,
   errorCode: c.error_code,
-  tokenExpiresAt: c.token_expires_at,
+  tokenExpiresAt: c.token_renews && adapters[c.platform]?.shortLived ? null : c.token_expires_at,
+  autoRenews: c.token_renews,
   tokenCheckedAt: c.token_checked_at,
   followers: c.followers,
   lastSyncedAt: c.last_synced_at,
@@ -90,6 +92,47 @@ export function openCreds(ch) {
   } catch {
     throw new ProviderError('The saved login can no longer be read. Reconnect this account.', { auth: true, reason: 'credentials_unreadable' })
   }
+}
+
+const RENEWABLE_ERRORS = ['token_expired', 'token_invalid', 'credentials_rejected']
+function renewalDue(a, ch, creds, now) {
+  if (!a.renews?.(creds) || now - ch.created_at < (a.renewMinAge || 0)) return false
+  if (ch.status === 'error' && RENEWABLE_ERRORS.includes(ch.error_code)) return true
+  return ch.token_expires_at ? ch.token_expires_at - now < a.renewBefore : !!a.renewMinAge || !ch.token_checked_at
+}
+
+/** The channel's credentials, renewed first when they are about to expire. Updates `ch` to match. */
+export async function freshCreds(sql, ch, { now = new Date() } = {}) {
+  const a = adapters[ch.platform]
+  const saved = openCreds(ch)
+  if (!renewalDue(a, ch, saved, now)) return saved
+  let done = false
+  const creds = await tenant(sql, ch.org_id, async (tx) => {
+    // Locked: X refresh tokens work once, so two tasks must never renew the same channel together.
+    const [cur] = await tx`select * from channels where id = ${ch.id} for update`
+    if (!cur) throw new ProviderError('This channel was disconnected.')
+    Object.assign(ch, cur)
+    const old = openCreds(cur)
+    if (!renewalDue(a, cur, old, now)) return old
+    let r
+    try {
+      r = await a.refreshToken(old)
+    } catch (e) {
+      if (!(e instanceof ProviderError)) throw e
+      // Access that has not run out may still work: let the network decide.
+      if (!cur.token_expires_at || cur.token_expires_at > now) return old
+      const refused = e.status >= 400 && e.status < 500 && e.status !== 429 && e.reason !== 'rate_limited'
+      throw refused ? new ProviderError(`${a.label} access has expired and could not be renewed. Reconnect this account.`, { status: e.status, auth: true, reason: 'renewal_failed' }) : new ProviderError(e.message, { status: e.status, reason: e.reason })
+    }
+    const extended = !r.expiresAt || r.expiresAt - now > a.renewBefore
+    const [next] = await tx`update channels set credentials = ${encrypt(r.creds)}, token_expires_at = ${r.expiresAt}, token_checked_at = ${now},
+      token_warned_at = ${extended ? null : cur.token_warned_at}, token_renews = true, status = 'active', last_error = null, error_code = null where id = ${ch.id} returning *`
+    Object.assign(ch, next)
+    done = true
+    return r.creds
+  })
+  if (done && !a.shortLived) await audit(sql, { orgId: ch.org_id, action: 'channel.token_refreshed', targetType: 'channel', targetId: ch.id, meta: { platform: ch.platform } })
+  return creds
 }
 
 export async function channelCreds(tx, id) {
@@ -119,9 +162,14 @@ export function routes(app, { sql }) {
   app.route('POST', '/api/v1/channels', { perm: 'channels.manage', limit: ['channel-connect', 10, 60_000] }, async (ctx) => {
     const platform = v.oneOf(ctx.body, 'platform', PLATFORMS, { label: 'platform' })
     const a = adapters[platform]
-    let creds, info
+    let creds, info, renewal
     try {
       creds = checkCredentials(platform, ctx.body.credentials)
+      // Renew at once: it proves the renewal details work and starts from the longest access available.
+      if (a.renews?.(creds) && !a.renewMinAge) {
+        renewal = await a.refreshToken(creds)
+        creds = renewal.creds
+      }
       info = await a.connect(creds)
     } catch (e) {
       throw providerBad(e)
@@ -137,11 +185,13 @@ export function routes(app, { sql }) {
         credentials: encrypt(creds),
         followers: info.followers ?? null,
         created_by: ctx.user.id,
-        token_expires_at: expiry.expiresAt ?? null,
-        token_checked_at: expiry.known ? new Date() : null,
+        token_expires_at: (expiry.known ? expiry : renewal)?.expiresAt ?? null,
+        token_checked_at: expiry.known || renewal ? new Date() : null,
+        token_renews: !!a.renews?.(creds),
       })}
       on conflict (org_id, platform, handle) do update set credentials = excluded.credentials, status = 'active', last_error = null,
-        error_code = null, token_expires_at = excluded.token_expires_at, token_checked_at = excluded.token_checked_at, token_warned_at = null
+        error_code = null, token_expires_at = excluded.token_expires_at, token_checked_at = excluded.token_checked_at, token_warned_at = null,
+        token_renews = excluded.token_renews
       returning *`
       return r
     })
@@ -153,22 +203,23 @@ export function routes(app, { sql }) {
 
   app.route('POST', '/api/v1/channels/:id/test', { perm: 'channels.manage', limit: ['channel-test', 10, 60_000] }, async (ctx) => {
     const id = v.uuid(ctx.params.id, 'channel')
-    return ctx.tx(async (tx) => {
-      try {
-        const { creds, adapter } = await channelCreds(tx, id)
-        const info = await adapter.connect(creds)
-        const expiry = await readTokenExpiry(adapter, creds)
-        if (expiry.error?.auth) throw expiry.error
-        const [r] = await tx`update channels set status = 'active', last_error = null, error_code = null, followers = ${info.followers ?? null},
-          token_expires_at = ${expiry.known ? expiry.expiresAt ?? null : tx`token_expires_at`},
-          token_checked_at = ${expiry.known ? new Date() : tx`token_checked_at`} where id = ${id} returning *`
-        return channelView(r)
-      } catch (e) {
-        if (!(e instanceof ProviderError)) throw e
-        const [r] = await tx`update channels set status = 'error', last_error = ${e.message}, error_code = ${e.reason ?? null} where id = ${id} returning *`
-        return channelView(r)
-      }
-    })
+    const [ch] = await ctx.tx((tx) => tx`select * from channels where id = ${id}`)
+    if (!ch) throw notFound('Channel')
+    const adapter = adapters[ch.platform]
+    try {
+      const creds = await freshCreds(sql, ch)
+      const info = await adapter.connect(creds)
+      const expiry = await readTokenExpiry(adapter, creds)
+      if (expiry.error?.auth) throw expiry.error
+      const [r] = await ctx.tx((tx) => tx`update channels set status = 'active', last_error = null, error_code = null, followers = ${info.followers ?? null},
+        token_expires_at = ${expiry.known ? expiry.expiresAt ?? null : tx`token_expires_at`},
+        token_checked_at = ${expiry.known ? new Date() : tx`token_checked_at`} where id = ${id} returning *`)
+      return channelView(r)
+    } catch (e) {
+      if (!(e instanceof ProviderError)) throw e
+      const [r] = await ctx.tx((tx) => tx`update channels set status = ${e.auth ? 'error' : ch.status}, last_error = ${e.message}, error_code = ${e.reason ?? null} where id = ${id} returning *`)
+      return channelView(r)
+    }
   })
 
   app.route('DELETE', '/api/v1/channels/:id', { perm: 'channels.manage' }, async (ctx) => {

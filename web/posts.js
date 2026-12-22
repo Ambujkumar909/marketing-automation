@@ -335,7 +335,15 @@ export async function composer({ channels, plats, post: existing, campaignId, on
     campaigns = await get('/campaigns')
   } catch {}
 
-  const cap = textarea({ name: 'caption', 'aria-label': 'Caption', rows: 7, maxlength: 5000, value: existing?.caption || '', placeholder: 'Write the post. The first line is what people see in the feed.' })
+  // An unsaved new post outlives a crash, a closed tab or an expired sign-in. Cleared once saved or signed out.
+  const draftKey = 'relay.draft.' + state.session.org.id + '.' + state.session.user.id
+  const keep = (text) => {
+    if (existing) return
+    try {
+      text ? localStorage.setItem(draftKey, text) : localStorage.removeItem(draftKey)
+    } catch {}
+  }
+  const cap = textarea({ name: 'caption', 'aria-label': 'Caption', rows: 7, maxlength: 5000, value: existing ? existing.caption || '' : localStorage.getItem(draftKey) || '', placeholder: 'Write the post. The first line is what people see in the feed.' })
   const counter = h('div', { class: 'counter' })
   const limitFor = () => Math.min(...[...chosen].map((id) => plats[channels.find((c) => c.id === id)?.platform]?.limit || 5000), 5000)
   const count = () => {
@@ -343,6 +351,7 @@ export async function composer({ channels, plats, post: existing, campaignId, on
     const n = [...cap.value].length
     counter.textContent = `${n} / ${lim}`
     counter.classList.toggle('over', n > lim)
+    keep(cap.value)
   }
   cap.addEventListener('input', count)
 
@@ -461,6 +470,7 @@ export async function composer({ channels, plats, post: existing, campaignId, on
           await post('/posts', { action, channelIds: [...chosen], caption: cap.value, assetId, scheduledAt: scheduledAt?.toISOString() || null, campaignId: campSel.value || null })
         }
       })
+      keep('')
       toast({ draft: 'Draft saved.', submit: 'Submitted for approval.', schedule: 'Scheduled.', publish_now: 'Publishing now.' }[action])
       dr.close()
       onDone?.()
@@ -495,7 +505,7 @@ function nextSlot(slots) {
 }
 
 async function pickAsset(onPick) {
-  const dr = drawer('Choose media', { wide: true })
+  const dr = drawer('Choose media', { wide: true, over: true })
   let list
   try {
     list = await get('/assets')

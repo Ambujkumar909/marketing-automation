@@ -281,6 +281,7 @@ export async function channels(view, { signal, nav }) {
       'form',
       { class: 'stack', id: 'connect-form' },
       h('p', { class: 'small muted' }, 'Your credentials are encrypted and never shown again. Relay checks them with ' + p.label + ' before saving.'),
+      p.renewal && h('p', { class: 'small muted' }, p.renewal),
       p.fields.map((f) =>
         field(
           f.label + (f.optional ? ' (optional)' : ''),
@@ -394,7 +395,8 @@ export async function channels(view, { signal, nav }) {
               cell: (c) =>
                 h(
                   'div',
-                  { class: 'row' },
+                  { class: 'row wrap chacts' },
+                  c.status === 'error' && btn('Reconnect', { sm: true, title: 'Reconnect @' + c.handle + ' on ' + c.label, onclick: (e) => (e.stopPropagation(), connect(c.platform)) }),
                   btn('Test', {
                     sm: true,
                     onclick: (e) => (
@@ -402,7 +404,7 @@ export async function channels(view, { signal, nav }) {
                       busy(e.currentTarget, () => post(`/channels/${c.id}/test`))
                         .then(
                           (r) => (
-                            r.status === 'active'
+                            r.status === 'active' && !r.lastError
                               ? toast('Connection works.')
                               : toast(r.lastError || 'Connection failed.', {
                                   bad: true,
@@ -459,6 +461,7 @@ export async function channels(view, { signal, nav }) {
 
 // Token expiry as the platform reported it: a warning inside the last 7 days.
 function tokenCell(c) {
+  if (c.autoRenews && c.status === 'active' && (!c.tokenExpiresAt || new Date(c.tokenExpiresAt) - Date.now() >= 7 * 86400_000)) return h('span', { class: 'small muted' }, 'Renews automatically')
   if (!c.tokenExpiresAt) return h('span', { class: 'small muted', title: c.tokenCheckedAt ? 'The platform did not report an expiry date.' : '' }, c.tokenCheckedAt ? 'No expiry' : '—')
   const left = new Date(c.tokenExpiresAt) - Date.now()
   const text = (left <= 0 ? 'Expired ' : 'Expires ') + fmt.date(c.tokenExpiresAt)

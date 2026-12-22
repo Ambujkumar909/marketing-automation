@@ -119,7 +119,7 @@ If the app stops at start with "The pgvector extension is missing", run `docker 
 
 ## Security
 
-- **Accounts:** scrypt password hashing, passwords of 12+ characters that are not common and do not contain the email name, lockout after 5 failures, optional TOTP two-factor with single-use recovery codes, sessions stored only as SHA-256 hashes in an HttpOnly SameSite cookie with 12-hour idle and 14-day absolute expiry.
+- **Accounts:** scrypt password hashing, passwords of 12+ characters that are not common and do not contain the email name, lockout after 5 failures, optional TOTP two-factor with single-use recovery codes, sessions stored only as SHA-256 hashes in an HttpOnly SameSite cookie with a 30-day expiry that every use extends, so people stay signed in until they sign out or stay away for 30 days. Changing or resetting a password ends the other sessions.
 - **Roles:** owner, admin, manager, creator, analyst, viewer. Every API route declares the permission it needs; the matrix is in `src/modules/rbac.mjs` and shown on the Team page.
 - **Tenancy:** Postgres row-level security is forced on every workspace table, including the audit log. The app connects as `relay_app`, which is not a superuser and cannot bypass it, so a missing filter in code still returns nothing from another workspace.
 - **Audit log:** append-only (a trigger rejects updates and deletes) and hash-chained per workspace; Audit log → Verify integrity recomputes the chain.
@@ -127,7 +127,7 @@ If the app stops at start with "The pgvector extension is missing", run `docker 
 - **HTTP:** strict CSP with no inline script or style, `frame-ancestors 'none'`, Origin checks on every state-changing request, Host allowlist, no-referrer.
 - **Containers:** pinned image digests; the app runs as a non-root user on a read-only filesystem with all Linux capabilities dropped; Postgres has no published port and sits on a network with no internet route.
 - **Credentials:** channel tokens are encrypted with AES-256-GCM and never returned by the API.
-- **Token health:** for Instagram and Facebook, Relay asks Meta (`debug_token`) when the token expires, on connect and daily. Owners and admins get an email 7 days and 1 day ahead, and every page shows a banner. Threads tokens are refreshed automatically before they expire. When Meta rejects a token, the channel says why (expired, password changed, permission missing, app removed) and what to do.
+- **Token health:** for Instagram and Facebook, Relay asks Meta (`debug_token`) when the token expires, on connect and daily. Owners and admins get an email 7 days and 1 day ahead, and every page shows a banner. Threads access is renewed automatically. Instagram, Facebook, LinkedIn and X are too when the optional renewal details (Meta app ID and secret, or refresh token and client details) are given on connect; without them the network's own expiry applies. When Meta rejects a token, the channel says why (expired, password changed, permission missing, app removed) and what to do.
 
 ## Architecture
 

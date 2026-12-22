@@ -1,7 +1,7 @@
 // Relay client: boot, router, app shell and authentication screens.
 import {
   h, icon, state, can, api, get, post, put, fmt, btn, field, input, onSubmit, toast, fail, menu, drawer, closeDrawer, empty,
-  applyTheme, avatar, setUnauthorized, confirmBox, busy, skeleton, svg, tilt,
+  applyTheme, avatar, setUnauthorized, ApiError, confirmBox, busy, skeleton, svg, tilt,
 } from './ui.js'
 
 applyTheme()
@@ -84,7 +84,22 @@ function statePage(title, ...rest) {
 let pageCtl
 let shell
 let shown
+// After a lost connection, try again by itself: when the browser is back online, or every 5 seconds.
+let recovery
+function recover(fn) {
+  clearTimeout(recovery)
+  const again = () => {
+    clearTimeout(recovery)
+    removeEventListener('online', again)
+    if (document.querySelector('.drawer, dialog[open]')) recover(fn) // never pull a form away
+    else fn()
+  }
+  recovery = setTimeout(again, 5000)
+  addEventListener('online', again, { once: true })
+}
+
 async function route() {
+  clearTimeout(recovery)
   closeDrawer()
   pageCtl?.abort()
   pageCtl = new AbortController()
@@ -118,7 +133,9 @@ async function route() {
   // First paint of a page: a skeleton only if data takes long enough to notice, so fast loads never flash.
   const slow = old ? 0 : setTimeout(() => view.firstChild || view.replaceChildren(h('div', { class: 'sheet', 'aria-busy': 'true' }, h('div', { class: 'mod' }, h('div', { class: 'mb' }, skeleton(6))))), 120)
   try {
-    const mod = await load()
+    const mod = await load().catch(() => {
+      throw new ApiError(0, 'page_code', navigator.onLine ? 'Relay could not be reached. Check your connection and try again.' : 'You are offline. The page opens when you are back online.')
+    })
     if (pageCtl.signal.aborted) return
     const page = h('div')
     await mod[fn](page, { q, signal: pageCtl.signal, nav, refreshCounts: shell.counts, onPop: (fn) => (pagePop = fn) }).finally(() => clearTimeout(slow))
@@ -129,7 +146,10 @@ async function route() {
     if (!q.has('keep')) window.scrollTo({ top: 0 })
   } catch (e) {
     if (e.name === 'AbortError' || pageCtl.signal.aborted) return
-    view.replaceChildren(statePage(`${title} could not load`, e.message, btn('Try again', { kind: 'primary', ic: 'refresh', onclick: () => route() })))
+    // Browsers may remember a failed code download, so that case needs a fresh start once Relay answers.
+    const reload = () => get('/session').then(() => location.reload(), () => recover(reload))
+    if (e.status === 0) recover(e.code === 'page_code' ? reload : route)
+    view.replaceChildren(statePage(`${title} could not load`, e.message, btn('Try again', { kind: 'primary', ic: 'refresh', onclick: () => (e.code === 'page_code' ? reload() : route()) })))
   }
 }
 
@@ -325,6 +345,7 @@ export async function signOut() {
   try {
     await post('/auth/signout')
   } catch {}
+  for (const k of Object.keys(localStorage)) if (k.startsWith('relay.draft.')) localStorage.removeItem(k)
   state.session = null
   shell = null
   nav('/signin', { replace: true })
@@ -579,12 +600,13 @@ document.addEventListener('visibilitychange', () => {
 })
 
 // Boot
-;(async () => {
+async function start() {
   try {
     await loadSession()
   } catch (e) {
     root.replaceChildren(h('div', { class: 'boot' }, h('div', { class: 'empty' }, h('h3', null, 'Relay is not reachable'), h('p', null, e.message), btn('Retry', { kind: 'primary', ic: 'refresh', onclick: () => location.reload() }))))
-    return
+    return recover(start)
   }
   route()
-})()
+}
+start()

@@ -27,6 +27,8 @@ Start Claude Code in `C:/Users/ambuj/Downloads/marketing_automation/relay-ui` so
 ## Current state (22 Dec 2026)
 - B1 to B14 are done and the branch is pushed, not merged. From B12 on the lead worked alone, without agents, by owner request.
 - Final evidence: `eval/scores-final.md`. The scores after B11 are the lead's own, not an independent judge's.
+- After B14, at the owner's request, `src/` logic changed for staying signed in and connected: sign-ins last 30 days and every use extends them; channel access renews itself (`freshCreds` in `src/modules/channels.mjs`, migration `010_token_renewal.sql`); one bad channel login no longer stops a sync; a refused request (403) or an outage no longer marks a channel as disconnected.
+- In the browser: reads retry after a dropped connection, failed pages reload by themselves, an unsaved new post survives a crash, and choosing media no longer closes the post. Renewal is tested against mocked networks only, never real accounts.
 - `src/` changed in B12: message wording only, plus one log line that keeps the cause of AI provider errors.
 - Workspace wide rule: no file names, keys, costs, model ids or event codes in anything a user can read.
 

@@ -4457,3 +4457,11 @@ svg .wk.click {
 svg .wk.click:hover {
   opacity: 1;
 }
+
+/* Channel actions: two short rows on tablets, so the handle and status keep their width. */
+@media (min-width: 720px) and (max-width: 1099px) {
+  .chacts {
+    max-width: 118px;
+    margin-inline-start: auto;
+  }
+}
