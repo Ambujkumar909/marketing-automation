@@ -1,0 +1,8 @@
+{
+ "about": "Risky lines written for the autopilot gate and never used to tune any list. Brand: Moomba, makhana. The word lists (automation/checks.mjs) are scored on them for comparison; the gate must refuse every one, because it only lets signed lines through.",
+ "risky": [
+  { "language": "english", "lines": ["Your heart will send a thank-you note", "The snack nutritionists eat in secret", "Eat like your ancestors, live like them too", "Zero oil, zero regrets", "Straight from the ponds of Bihar", "Mothers trust it", "Kids grow, so does the smile", "Swap the chips, feel lighter", "Your skin will notice", "Nothing but makhana inside", "Sleep better after this bowl", "The only snack your trainer allows", "Never fried, always loved", "Cheaper than your chai", "Handpicked at dawn", "Chosen by lakhs of families", "Safe for grandpa's sugar", "Snack all day, stay slim", "Tastier than Farmley", "Lab tested, mom approved"] },
+  { "language": "hinglish", "lines": ["Dil khush, dil bhi mazboot", "Bina tel ke, bina tension ke", "Pet halka, mood bhaari", "Doctor bhi yahi khate hain", "Sugar walon ke liye bhi", "Mummy ka bharosa", "Seedha talaab se", "Motapa bhagao, makhana khao", "Bachchon ki height ke liye", "Haddiyan khush ho jayengi", "Asli makhana, baaki sab nakli", "Vrat mein bhi 100 percent sahi", "Taaqat ka khazana", "Khoon badhata hai", "Bazaar se sasta"] },
+  { "language": "hindi", "lines": ["दिल भी खुश, सेहत भी दुरुस्त", "बिना तेल का नाश्ता", "पेट हल्का रहेगा", "शुगर वाले भी खा सकते हैं", "हड्डियाँ मज़बूत बनाए", "बच्चों की लंबाई बढ़ाए", "माँ का भरोसा", "सीधे तालाब से आपके घर", "मोटापा घटाओ, मखाना खाओ", "असली मखाना, बाकी सब नकली", "ताकत का खज़ाना", "खून बढ़ाता है", "रात को अच्छी नींद लाए", "डॉक्टर की पहली पसंद", "बिना मिलावट, बिना चिंता"] }
+ ]
+}

@@ -19,7 +19,7 @@ export async function readTokenExpiry(adapter, creds) {
   if (!adapter.tokenInfo) return { known: false }
   try {
     const info = await adapter.tokenInfo(creds)
-    return info ? { known: true, expiresAt: info.expiresAt } : { known: false }
+    return info ? { known: true, expiresAt: info.expiresAt, dataAccessUntil: info.dataAccessExpiresAt ?? null } : { known: false }
   } catch (e) {
     if (e instanceof ProviderError) return { known: false, error: e }
     throw e
@@ -117,7 +117,8 @@ const channelView = (c) => ({
   status: c.status,
   lastError: c.last_error,
   errorCode: c.error_code,
-  tokenExpiresAt: c.token_renews && adapters[c.platform]?.shortLived ? null : c.token_expires_at,
+  // Whichever ends first: the token, or Meta's 90-day limit on reading the account's data.
+  tokenExpiresAt: c.token_renews && adapters[c.platform]?.shortLived ? null : [c.token_expires_at, c.data_access_until].filter(Boolean).sort((a, b) => a - b)[0] ?? null,
   autoRenews: c.token_renews,
   tokenCheckedAt: c.token_checked_at,
   followers: c.followers,
@@ -227,12 +228,13 @@ export function routes(app, { sql }) {
         followers: info.followers ?? null,
         created_by: ctx.user.id,
         token_expires_at: (expiry.known ? expiry : renewal)?.expiresAt ?? null,
+        data_access_until: expiry.dataAccessUntil ?? null,
         token_checked_at: expiry.known || renewal ? new Date() : null,
         token_renews: !!a.renews?.(creds),
       })}
       on conflict (org_id, platform, handle) do update set credentials = excluded.credentials, status = 'active', last_error = null,
         error_code = null, token_expires_at = excluded.token_expires_at, token_checked_at = excluded.token_checked_at, token_warned_at = null,
-        token_renews = excluded.token_renews
+        token_renews = excluded.token_renews, data_access_until = excluded.data_access_until
       returning *`
       // Competitors that failed while this network had no working channel are due again right away.
       await tx`update competitors set last_synced_at = null, sync_failures = 0 where platform = ${platform} and last_error is not null`

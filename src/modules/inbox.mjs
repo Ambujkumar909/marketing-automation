@@ -1,3 +1,4 @@
+import { tenant } from '../db.mjs'
 import { AppError, bad, notFound, v } from '../http.mjs'
 import { channelCreds, providerBad } from './channels.mjs'
 import { ProviderError } from '../channels/net.mjs'
@@ -38,6 +39,26 @@ export async function sendReply(tx, m, text, userId) {
     throw e
   }
   await tx`update messages set reply = ${text}, replied_at = now(), replied_by = ${userId ?? null} where id = ${m.id}`
+}
+
+/**
+ * For automatic replies: sends the answer to a message that was already marked as tried, in a transaction of
+ * its own that has ended. So a crash at any moment can lose an answer but never send it twice.
+ */
+export async function sendMarked(sql, orgId, m, text) {
+  let asked = false
+  try {
+    const { creds, adapter } = await tenant(sql, orgId, (tx) => channelCreds(tx, m.channel_id))
+    const fn = m.kind === 'comment' ? adapter.commentReply : adapter.reply
+    if (!fn) throw bad(`${adapter.label} replies are not supported yet.`)
+    asked = true
+    await fn.call(adapter, creds, m, text)
+  } catch (e) {
+    // Not sent for certain: a person may still answer it.
+    if (!asked || (e instanceof ProviderError && !e.uncertain)) await tenant(sql, orgId, (tx) => tx`update messages set reply_attempted = false where id = ${m.id}`)
+    throw e
+  }
+  await tenant(sql, orgId, (tx) => tx`update messages set reply = ${text}, replied_at = now(), replied_by = null where id = ${m.id}`)
 }
 
 export function routes(app) {

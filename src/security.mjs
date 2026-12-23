@@ -125,7 +125,7 @@ export function limited(key, max, windowMs = 60_000, now = Date.now()) {
   let b = buckets.get(key)
   if (b) {
     buckets.delete(key) // re-insert below keeps Map order = least recently used first
-    b.tokens = Math.min(cap, b.tokens + (now - b.at) * rate)
+    b.tokens = Math.min(cap, b.tokens + Math.max(0, now - b.at) * rate) // a clock set back must not take tokens away
     b.at = now
   } else {
     b = { tokens: cap, at: now }
@@ -145,9 +145,9 @@ export async function limitedShared(sql, key, max, windowMs = 60_000) {
   const [b] = await sql`
     insert into rate_buckets as b (key, tokens, ok, at) values (${key}, ${cap - 1}, true, clock_timestamp())
     on conflict (key) do update set
-      tokens = least(${cap}::float8, b.tokens + extract(epoch from clock_timestamp() - b.at) * ${rate}::float8)
-             - (least(${cap}::float8, b.tokens + extract(epoch from clock_timestamp() - b.at) * ${rate}::float8) >= 1)::int,
-      ok = least(${cap}::float8, b.tokens + extract(epoch from clock_timestamp() - b.at) * ${rate}::float8) >= 1,
+      tokens = least(${cap}::float8, b.tokens + greatest(0, extract(epoch from clock_timestamp() - b.at)) * ${rate}::float8)
+             - (least(${cap}::float8, b.tokens + greatest(0, extract(epoch from clock_timestamp() - b.at)) * ${rate}::float8) >= 1)::int,
+      ok = least(${cap}::float8, b.tokens + greatest(0, extract(epoch from clock_timestamp() - b.at)) * ${rate}::float8) >= 1,
       at = clock_timestamp()
     returning tokens, ok`
   return b.ok ? 0 : Math.max(1, Math.ceil((1 - b.tokens) / rate))

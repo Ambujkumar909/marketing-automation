@@ -207,6 +207,8 @@ export function routes(app) {
     const [p] = await tx`select status from posts where id = ${postId} for update`
     if (!p) throw notFound('Post')
     if (!OPEN.includes(p.status)) throw bad('This post is already approved. Move it back to drafts to change its picture.')
+    // Whoever changes the picture of an autopilot post takes the post over.
+    await tx`update posts set source = 'manual' where id = ${postId} and source = 'autopilot'`
     return p
   }
   app.route('POST', '/api/v1/posts/:id/creative', { perm: 'content.create', limit: ['ai', 12, 60_000] }, async (ctx) => {

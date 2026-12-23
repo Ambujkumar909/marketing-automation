@@ -14,13 +14,22 @@ console.log = (line, ...rest) => {
   else if (process.env.TEST_LOGS) log(line, ...rest)
 }
 
-export async function boot() {
+/**
+ * clock: true gives the database a clock the test can set, with env.setClock(date): Relay's SQL calls now(),
+ * and a function of that name in the app's own schema is found before Postgres's. Migrations run under it
+ * too, so column defaults follow. Together with a mocked Date, weeks pass in seconds with nothing else changed.
+ */
+export async function boot({ clock = false } = {}) {
   const name = 'relay_test_' + randomBytes(4).toString('hex')
   const admin = postgres(ADMIN, { onnotice: () => {}, max: 1 })
   await admin.unsafe(`create database ${name} owner relay_app`)
   // pgvector is installed by a superuser, as deploy/initdb does in production.
   const ext = postgres(ADMIN.replace(/\/[^/]*$/, '/' + name), { onnotice: () => {}, max: 1 })
   await ext.unsafe('create extension if not exists vector')
+  if (clock)
+    await ext.unsafe(`create table public.test_clock (t timestamptz); insert into public.test_clock values (null); grant select on public.test_clock to public;
+      create function public.now() returns timestamptz language sql stable as 'select coalesce((select t from public.test_clock), pg_catalog.now())';
+      alter database ${name} set search_path = public, pg_catalog`)
   await ext.end()
   process.env.APP_SECRET ||= randomBytes(32).toString('base64')
   process.env.DATABASE_URL = APP + name
@@ -40,6 +49,7 @@ export async function boot() {
     superDb,
     port,
     client: () => client(port),
+    setClock: (t) => superDb`update public.test_clock set t = ${t}`,
     async close() {
       server.close()
       await sql.end()

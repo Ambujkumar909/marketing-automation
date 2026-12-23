@@ -89,8 +89,9 @@ async function loadJob(tx, id) {
   if (!c || c.status !== 'queued') return null
   const [post] = await tx`select p.id, p.caption, p.status, p.source, p.scheduled_at, pp.plan from posts p left join post_plans pp on pp.post_id = p.id where p.id = ${c.post_id}`
   const [org] = await tx`select creative_model from orgs where id = ${c.org_id}`
+  const signed = post.source === 'autopilot' ? (await tx`select signed from autopilot`)[0]?.signed ?? null : null
   const hooks = (await tx`select concepts->chosen->'slots'->>'hook' hook from creatives where template is not null order by updated_at desc limit 12`).map((r) => r.hook)
-  return { c, post, org, avoid: [...new Set([...(c.report?.tried || []), ...hooks].filter(Boolean))].slice(0, 20) }
+  return { c, post, org, signed, avoid: [...new Set([...(c.report?.tried || []), ...hooks].filter(Boolean))].slice(0, 20) }
 }
 
 async function writeOptions(s, job, call, now) {
@@ -160,11 +161,19 @@ export async function processCreative(sql, job, { renderer, call, now = new Date
   const work = await read((tx) => loadJob(tx, job.ref_id))
   if (!work) return null
   const { c, post } = work
+  const auto = post.source === 'autopilot'
   let cost = 0
   try {
     if (!OPEN.includes(post.status)) throw new Stop('The post was approved before its new picture was ready, so nothing was changed.')
     if (!renderer) throw new RendererAway('The picture maker is not running.')
     const s = await read((tx) => studio(tx, { now }))
+    if (auto) {
+      // Nobody reads this one first, so every name on it comes from the signed copy, and no model writes.
+      if (!work.signed) throw new Stop('Autopilot is not signed.')
+      s.brand.company_line = work.signed.company
+      s.products = s.products.flatMap((p) => { const x = work.signed.products.find((y) => y.id === p.id); return x ? [{ ...p, name: x.name, flavour: x.flavour }] : [] })
+      if (c.chosen >= c.concepts.length || !s.products.some((p) => p.id === c.product_id)) throw new Stop('There is no signed design left to draw.')
+    }
     let { concepts, chosen, notes } = c
     let product = s.products.find((p) => p.id === c.product_id)
     if (chosen >= concepts.length || !product) {
@@ -193,7 +202,7 @@ export async function processCreative(sql, job, { renderer, call, now = new Date
       if (r.report.problems.length) refused.push(r.report.problems[0])
       else {
         await read((tx) => tx`update creatives set step = 'checking', updated_at = now() where id = ${c.id}`)
-        const look = await lastLook(call, { sheet: r.sheet, slots: concepts[i].slots, facts: s.brand.facts || '', proven })
+        const look = await lastLook(call, { sheet: r.sheet, slots: concepts[i].slots, facts: s.brand.facts || '', proven }, auto)
         cost += look.cost
         looks++
         if (!best || look.problems.length < best.problems.length) best = { ...r, i, problems: look.problems }
@@ -237,7 +246,9 @@ export async function processCreative(sql, job, { renderer, call, now = new Date
     const message = known ? e.message : 'Something went wrong while making the picture.'
     const over = e.final || e.code === 'ai_declined' || (!WAIT_FOR[e.code] && job.attempts >= MAX_ATTEMPTS)
     await read(async (tx) => {
-      await tx`update creatives set ${tx({ status: over ? 'failed' : 'queued', error: message.slice(0, 500), cost_usd: tx`cost_usd + ${cost}`, updated_at: new Date() })} where id = ${c.id}`
+      // service: something was away, not the design at fault, so the same one may be tried again later.
+      const service = !(e instanceof Stop || e instanceof RendererRefused || e.code === 'ai_declined')
+      await tx`update creatives set ${tx({ status: over ? 'failed' : 'queued', error: message.slice(0, 500), report: tx.json({ ...(c.report || {}), service }), cost_usd: tx`cost_usd + ${cost}`, updated_at: new Date() })} where id = ${c.id}`
       if (over && c.submit) await tx`update posts set review_note = ${(message + ' Add a picture yourself or try again.').slice(0, 500)}, updated_at = now() where id = ${post.id} and status = 'draft'`
     }).catch(() => {})
     throw e
@@ -245,12 +256,14 @@ export async function processCreative(sql, job, { renderer, call, now = new Date
 }
 
 // Never blocks the post: when the look cannot be taken, a person is told to look instead.
-async function lastLook(call, input) {
+// With auto there is no person: a look that cannot be taken stops the picture until it can.
+async function lastLook(call, input, auto = false) {
   try {
-    const r = await call(lookRequest(input))
+    const r = await call({ ...lookRequest(input), ...(auto ? { task: 'autopilot_look' } : {}) })
+    if (auto && !Array.isArray(r.out?.problems)) throw new AppError(502, 'ai_incomplete', 'The last look gave no answer.')
     return { done: true, cost: costOf(r.model, r.usage), problems: (Array.isArray(r.out?.problems) ? r.out.problems : []).map((x) => String(x).replace(/\s+/g, ' ').trim().slice(0, 200)).filter(Boolean).slice(0, 4) }
   } catch (e) {
-    if (!(e instanceof AppError)) throw e
+    if (!(e instanceof AppError) || auto) throw e
     return { done: false, cost: 0, problems: ['The last look could not be done. Check the picture yourself.'] }
   }
 }

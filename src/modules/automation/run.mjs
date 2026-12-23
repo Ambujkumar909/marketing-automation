@@ -4,7 +4,7 @@
 // policy gate and is logged in automation_runs; each sent reply or approval is also an audit event.
 import { tenant } from '../../db.mjs'
 import { audit } from '../audit.mjs'
-import { sendReply, captureLead } from '../inbox.mjs'
+import { sendMarked, captureLead } from '../inbox.mjs'
 import { channelCreds } from '../channels.mjs'
 import { ProviderError } from '../../channels/net.mjs'
 import { classify, acceptModel, intentSchema, INTENT_INSTRUCTIONS, AUTO_INTENTS } from './intent.mjs'
@@ -20,11 +20,11 @@ async function usedToday(tx, action, now) {
   return n
 }
 const logRun = (tx, orgId, action, refId, outcome, reason, policy) =>
-  tx`insert into automation_runs ${tx({ org_id: orgId, action, ref_id: refId, outcome, reason: String(reason || '').slice(0, 500), policy_hash: policy?.policy_hash ?? null })}`
+  tx`insert into automation_runs ${tx({ org_id: orgId, action, ref_id: refId, outcome, reason: String(reason || '').slice(0, 500), policy_hash: policy?.policy_hash ?? null })} returning id`
 
 /** A comment's private reply (Instagram sends it as a DM to the commenter). At most one per comment. */
-export async function sendPrivateReply(tx, m, text) {
-  const { creds, adapter } = await channelCreds(tx, m.channel_id)
+export async function sendPrivateReply(sql, orgId, m, text) {
+  const { creds, adapter } = await tenant(sql, orgId, (tx) => channelCreds(tx, m.channel_id))
   if (!adapter.privateReply) throw new ProviderError(`${adapter.label} has no private replies.`)
   await adapter.privateReply(creds, m, text)
 }
@@ -39,13 +39,18 @@ export async function processMessages(sql, orgId, { now = new Date(), deps = {},
   const [org] = await tenant(sql, orgId, (tx) => tx`select paused, timezone from orgs where id = ${orgId}`)
   const reply = await tenant(sql, orgId, (tx) => loadPolicy(tx, 'comment_reply'))
   const dm = await tenant(sql, orgId, (tx) => loadPolicy(tx, 'dm_intent'))
+  // Comments that came while the computer was off are still answered the next day when nobody reads the
+  // inbox, but never ones from before the owner signed.
+  const [unattended] = await tenant(sql, orgId, (tx) => tx`select 1 from automation_policies where action = 'autopilot' and mode = 'auto'`)
+  const fresh24 = (m) => unattended && reply.signed_at && m.received_at >= reply.signed_at && now - m.received_at < DAY
   const fresh = await tenant(sql, orgId, (tx) => tx`select * from messages where intent is null order by received_at limit ${limit}`)
   for (const m0 of fresh) {
     const young = now - m0.received_at < HOUR
+    const answerable = young || fresh24(m0)
     let c = classify(m0.body)
     let source = 'rule'
     let usable = c.sure && AUTO_INTENTS.includes(c.intent)
-    if (!c.sure && m0.kind === 'comment' && young && reply.mode === 'auto' && deps.call) {
+    if (!c.sure && m0.kind === 'comment' && answerable && reply.mode === 'auto' && deps.call) {
       try {
         const r = await deps.call({ task: 'comment_intent', tier: 'fast', instructions: INTENT_INSTRUCTIONS, text: String(m0.body).slice(0, 600), schema: intentSchema, maxTokens: 60, thinking: 'off' })
         const a = acceptModel(r.out ?? r)
@@ -58,9 +63,14 @@ export async function processMessages(sql, orgId, { now = new Date(), deps = {},
       }
     }
     result.read++
-    await tenant(sql, orgId, async (tx) => {
+    // Decided and written down first, sent after. A process that dies in between leaves an act marked as tried,
+    // so the worst case is a comment without an answer, never one answered twice.
+    const act = await tenant(sql, orgId, async (tx) => {
+      // One at a time per workspace, so two servers cannot both use the last of the day's cap.
+      await tx`select pg_advisory_xact_lock(hashtext(${'replies:' + orgId}))`
       const [m] = await tx`update messages set intent = ${c.intent}, intent_source = ${source}, intent_at = ${now} where id = ${m0.id} and intent is null returning *`
-      if (!m || m.kind !== 'comment' || !young || !usable || m.reply || m.reply_attempted) return
+      const out = { m, reply: null, dm: null }
+      if (!m || m.kind !== 'comment' || !answerable || !usable || m.reply || m.reply_attempted) return out
       // One automatic reply per person per day, whatever they write.
       const [recent] = await tx`select 1 from messages where kind = 'comment' and sender_name = ${m.sender_name} and channel_id = ${m.channel_id}
         and reply_attempted and replied_by is null and received_at > ${new Date(now - DAY)} and id <> ${m.id} limit 1`
@@ -71,37 +81,48 @@ export async function processMessages(sql, orgId, { now = new Date(), deps = {},
           if (!g.ok) {
             if (reply.mode === 'auto') (await logRun(tx, orgId, 'comment_reply', m.id, 'held', g.reason, reply), result.held++)
           } else {
-            try {
-              await sendReply(tx, m, tpl.body, null)
-              await logRun(tx, orgId, 'comment_reply', m.id, 'done', c.intent, reply)
-              result.replied++
-              await audit(sql, { orgId, action: 'message.auto_replied', targetType: 'message', targetId: m.id, meta: { intent: c.intent, read_by: source, policy: reply.policy_hash } })
-            } catch (e) {
-              await logRun(tx, orgId, 'comment_reply', m.id, 'error', e.message, reply)
-              result.errors++
-            }
+            await tx`update messages set reply_attempted = true where id = ${m.id}`
+            const [run] = await logRun(tx, orgId, 'comment_reply', m.id, 'done', c.intent, reply)
+            out.reply = { text: tpl.body, run: run.id }
           }
         }
       }
       // A private reply to a buying-intent comment, only when the owner switched it on.
-      if (BUYING.includes(c.intent) && dm.mode === 'auto') {
+      if (young && BUYING.includes(c.intent) && dm.mode === 'auto') {
         const [done] = await tx`select 1 from automation_runs where action = 'dm_intent' and ref_id = ${m.id}`
         const [tpl] = await tx`select body from reply_templates where kind = 'dm' and intent = ${c.intent} and enabled`
-        if (done || !tpl) return
+        if (done || !tpl) return out
         const g = gate(dm, { paused: org.paused, now, timeZone: org.timezone, usedToday: await usedToday(tx, 'dm_intent', now) })
-        if (!g.ok) return void (await logRun(tx, orgId, 'dm_intent', m.id, 'held', g.reason, dm))
-        try {
-          await sendPrivateReply(tx, m, tpl.body)
-          await logRun(tx, orgId, 'dm_intent', m.id, 'done', c.intent, dm)
-          await captureLead(tx, orgId, m)
-          result.dms++
-          await audit(sql, { orgId, action: 'message.auto_dm', targetType: 'message', targetId: m.id, meta: { intent: c.intent, policy: dm.policy_hash } })
-        } catch (e) {
-          await logRun(tx, orgId, 'dm_intent', m.id, 'error', e.message, dm)
-          result.errors++
+        if (!g.ok) await logRun(tx, orgId, 'dm_intent', m.id, 'held', g.reason, dm)
+        else {
+          const [run] = await logRun(tx, orgId, 'dm_intent', m.id, 'done', c.intent, dm)
+          out.dm = { text: tpl.body, run: run.id }
         }
       }
+      return out
     })
+    const failed = (run, e) => tenant(sql, orgId, (tx) => tx`update automation_runs set outcome = 'error', reason = ${String(e.message || '').slice(0, 500)} where id = ${run}`)
+    if (act.reply) {
+      try {
+        await sendMarked(sql, orgId, act.m, act.reply.text)
+        result.replied++
+        await audit(sql, { orgId, action: 'message.auto_replied', targetType: 'message', targetId: act.m.id, meta: { intent: c.intent, read_by: source, policy: reply.policy_hash } })
+      } catch (e) {
+        await failed(act.reply.run, e)
+        result.errors++
+      }
+    }
+    if (act.dm) {
+      try {
+        await sendPrivateReply(sql, orgId, act.m, act.dm.text)
+        await tenant(sql, orgId, (tx) => captureLead(tx, orgId, act.m))
+        result.dms++
+        await audit(sql, { orgId, action: 'message.auto_dm', targetType: 'message', targetId: act.m.id, meta: { intent: c.intent, policy: dm.policy_hash } })
+      } catch (e) {
+        await failed(act.dm.run, e)
+        result.errors++
+      }
+    }
   }
   return result
 }

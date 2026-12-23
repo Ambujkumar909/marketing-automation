@@ -52,7 +52,10 @@ export function buildParams({ tier = 'fast', model, instructions, cachePrefix, d
 export const BACKGROUND_TASKS = ['intel_onepass', 'intel_purpose', 'intel_deep', 'intel_discover', 'comment_intent']
 // Making pictures has an allowance of its own too, so a day of trying designs leaves the others alone.
 export const CREATIVE_TASKS = ['creative_words', 'creative_look', 'photo_read']
-const allowance = (task) => (BACKGROUND_TASKS.includes(task) ? 'background' : CREATIVE_TASKS.includes(task) ? 'creative' : 'people')
+// Autopilot's last looks: enough for every try of the most posts a day, and a ceiling if anything loops.
+export const AUTOPILOT_TASKS = ['autopilot_look']
+const AUTOPILOT_LIMIT = 60
+const allowance = (task) => (AUTOPILOT_TASKS.includes(task) ? 'autopilot' : BACKGROUND_TASKS.includes(task) ? 'background' : CREATIVE_TASKS.includes(task) ? 'creative' : 'people')
 
 // US dollars per million tokens: in, out, read from cache, written to cache.
 const PRICES = { haiku: [0.1, 0.5, 0.01, 0.125], sonnet: [2, 10, 0.2, 2.5] }
@@ -68,9 +71,9 @@ export async function complete(sql, orgId, opts) {
   if (!client) throw new AppError(503, 'ai_unavailable', 'AI features are turned off. Contact your administrator to turn them on.')
   const kind = allowance(task)
   const [use] = await sys(sql, (tx) => tx`select count(*)::int n,
-      (select ${kind === 'background' ? tx`ai_background_limit` : kind === 'creative' ? tx`ai_creative_limit` : tx`ai_daily_limit`} from orgs where id = ${orgId}) lim
+      (select ${kind === 'autopilot' ? tx`${AUTOPILOT_LIMIT}::int` : kind === 'background' ? tx`ai_background_limit` : kind === 'creative' ? tx`ai_creative_limit` : tx`ai_daily_limit`} from orgs where id = ${orgId}) lim
     from ai_usage where org_id = ${orgId} and created_at > now() - interval '24 hours'
-      and ${kind === 'background' ? tx`task = any(${BACKGROUND_TASKS})` : kind === 'creative' ? tx`task = any(${CREATIVE_TASKS})` : tx`task <> all(${[...BACKGROUND_TASKS, ...CREATIVE_TASKS]})`}`)
+      and ${kind === 'autopilot' ? tx`task = any(${AUTOPILOT_TASKS})` : kind === 'background' ? tx`task = any(${BACKGROUND_TASKS})` : kind === 'creative' ? tx`task = any(${CREATIVE_TASKS})` : tx`task <> all(${[...BACKGROUND_TASKS, ...CREATIVE_TASKS, ...AUTOPILOT_TASKS]})`}`)
   if (use.n >= use.lim) throw new AppError(429, 'ai_limit', `Daily AI limit of ${use.lim} requests reached. It resets on a rolling 24-hour basis.`)
   const params = buildParams(opts)
   const model = params.model

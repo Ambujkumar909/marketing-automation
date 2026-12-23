@@ -72,6 +72,13 @@ test('RBAC matrix', () => {
   assert.ok(outranks('admin', 'manager') && !outranks('admin', 'owner'))
 })
 
+test('rate limits: a clock set back an hour does not lock anyone out', () => {
+  const k = 'back' + Math.random()
+  const t0 = Date.now()
+  for (let i = 0; i < 6; i++) assert.equal(sec.limited(k, 60, 60_000, t0), 0)
+  assert.equal(sec.limited(k, 60, 60_000, t0 - 3600_000), 0)
+})
+
 test('token bucket: burst up to capacity, then exact continuous refill', () => {
   const k = 'tb' + Math.random()
   const t0 = 1_000_000

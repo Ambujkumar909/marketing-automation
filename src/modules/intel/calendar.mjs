@@ -16,6 +16,10 @@ const DAY = 86400_000
 export const MAKING = 'Relay is making the picture. It goes to approval when it is ready.'
 export const MOON = 'This date depends on the moon being sighted; check it before approving.'
 
+// Making a formatter costs far more than using it.
+const formatters = new Map()
+const formatter = (key, make) => formatters.get(key) || (formatters.set(key, make()), formatters.get(key))
+
 /** The instant that is `hour`:00 on `day` (YYYY-MM-DD) in the given time zone. */
 export function zonedTime(day, hour, timeZone) {
   const [y, m, d] = String(day).slice(0, 10).split('-').map(Number)
@@ -23,7 +27,7 @@ export function zonedTime(day, hour, timeZone) {
   // Two passes settle the offset, also across a daylight-saving change.
   for (let i = 0; i < 2; i++) {
     const parts = Object.fromEntries(
-      new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+      formatter('t' + timeZone, () => new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }))
         .formatToParts(new Date(t))
         .map((p) => [p.type, p.value]),
     )
@@ -34,7 +38,7 @@ export function zonedTime(day, hour, timeZone) {
 }
 
 /** Today's date (YYYY-MM-DD) in the time zone. */
-export const localDay = (now, timeZone) => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)
+export const localDay = (now, timeZone) => formatter('d' + timeZone, () => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })).format(now)
 const addDays = (day, n) => new Date(Date.parse(day + 'T00:00:00Z') + n * DAY).toISOString().slice(0, 10)
 
 /** Items due for a draft: from tomorrow up to the lead time, not drafted before. */
@@ -63,7 +67,9 @@ export async function runCalendar(sql, orgId, { now = new Date(), write, limits 
     const [ch] = await tx`select id, platform from channels where status = 'active' order by (platform = 'instagram') desc, created_at limit 1`
     if (!ch) return null
     const today = localDay(now, org.timezone)
-    const festivals = await tx`select f.key, f.year, f.name, f.day::text as day, f.moon_dependent from festivals f
+    // With autopilot on, festivals are its work: a draft here would wait for a person, or post the day twice.
+    const [auto] = await tx`select 1 from automation_policies where action = 'autopilot' and mode = 'auto'`
+    const festivals = auto ? [] : await tx`select f.key, f.year, f.name, f.day::text as day, f.moon_dependent from festivals f
       left join org_festivals o on o.festival_key = f.key
       where coalesce(o.enabled, f.default_on) and f.day > ${today}::date and f.day <= ${addDays(today, org.calendar_lead_days)}::date`
     const events = await tx`select id, title, day::text as day, note from brand_events where day > ${today}::date and day <= ${addDays(today, org.calendar_lead_days)}::date`

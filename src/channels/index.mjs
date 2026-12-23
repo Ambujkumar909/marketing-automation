@@ -232,8 +232,11 @@ const ig = {
     const m = await ig.graph(c, `${r.id}?fields=permalink`).catch(() => ({}))
     return { externalId: r.id, permalink: m.permalink || null }
   },
-  async findPublished(c, post, since) {
-    const r = await ig.graph(c, `${c.id}/media?fields=id,caption,permalink,timestamp&limit=10`).catch(() => ({}))
+  findPublished: (c, post, since) => ig.lookUp(c, post, since).catch(() => null),
+  /** The post on the account, by its caption and time; null when it is not there. Throws when Instagram cannot be asked. */
+  async lookUp(c, post, since) {
+    const r = await ig.graph(c, `${c.id}/media?fields=id,caption,permalink,timestamp&limit=10`)
+    if (!Array.isArray(r.data)) throw new ProviderError('Instagram did not list the posts.')
     const same = (r.data || []).filter((m) => (m.caption || '').trim() === post.caption.trim() && +new Date(m.timestamp) >= since - 60_000)
     return same.length === 1 ? { externalId: same[0].id, permalink: same[0].permalink || null } : null
   },
