@@ -116,6 +116,33 @@ describe('winner filter', () => {
   })
 })
 
+test('on simulated accounts, the filter finds strong ideas far better than raw likes do', async () => {
+  const { simulateWinners, THRESHOLDS } = await import('../src/modules/intel/evals.mjs')
+  const { seeded } = await import('../src/modules/intel/playbook.mjs')
+  const r = simulateWinners({ judge, seeded })
+  assert.ok(r.precision >= THRESHOLDS.winnerPrecision && r.precision > r.byRawLikes + 0.2, JSON.stringify(r))
+  assert.ok(r.accountsWithWinners > r.accountsByRawLikes, 'small accounts get winners too')
+})
+
+describe('token budgets', async () => {
+  process.env.APP_SECRET ||= 'x'.repeat(44)
+  process.env.DATABASE_URL ||= 'postgres://unused@127.0.0.1:1/unused'
+  const { buildParams } = await import('../src/modules/ai.mjs')
+  const { estimateInputTokens } = await import('../src/modules/intel/images.mjs')
+  const jpg = (w, h) => ({ mime: 'image/jpeg', bytes: Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, h >> 8, h & 255, w >> 8, w & 255, 3]), Buffer.alloc(40)]) })
+  const cost = async (input) => {
+    let n
+    await D.breakDown({ caption: 'Roasted makhana. '.repeat(30), ...input }, async (o) => ((n = estimateInputTokens(buildParams(o))), { out: {}, usage: {}, model: 'm' }))
+    return n
+  }
+  const speech = Array.from({ length: 10 }, (_, i) => ({ at: i * 3, to: i * 3 + 3, text: 'This makhana is roasted, not fried, and stays crunchy for days.' }))
+  test('a winning clip stays under 4,000 input tokens, five slides under 4,500', async () => {
+    const video = await cost({ kind: 'video', images: Array(8).fill(jpg(360, 640)), seconds: [0, 1, 2, 3, 9, 15, 21, 29], duration: 30, transcript: speech })
+    const slides = await cost({ kind: 'carousel', images: Array(5).fill(jpg(614, 768)) })
+    assert.ok(video < 4000 && slides < 4500, `${video}, ${slides}`)
+  })
+})
+
 describe('purposes', () => {
   test('giveaways are recognised from the notes or the words', () => {
     for (const c of ['GIVEAWAY time!', 'give away alert', 'Tag 3 friends to win', '2 lucky winners', 'Contest Alert'])

@@ -10,7 +10,8 @@
     "themes": [
      "gifting",
      "festival"
-    ]
+    ],
+    "purpose": "brand_push"
    }
   },
   {
@@ -22,7 +23,8 @@
     "themes": [
      "offer",
      "festival"
-    ]
+    ],
+    "purpose": "brand_push"
    }
   },
   {
@@ -34,7 +36,8 @@
     "themes": [
      "protein",
      "health"
-    ]
+    ],
+    "purpose": "brand_content"
    }
   },
   {
@@ -46,7 +49,8 @@
     "festival": false,
     "themes": [
      "recipe"
-    ]
+    ],
+    "purpose": "brand_content"
    }
   },
   {
@@ -57,7 +61,8 @@
     "festival": false,
     "themes": [
      "offer"
-    ]
+    ],
+    "purpose": "brand_push"
    }
   },
   {
@@ -69,7 +74,8 @@
     "themes": [
      "offer",
      "taste"
-    ]
+    ],
+    "purpose": "brand_push"
    }
   },
   {
@@ -80,7 +86,8 @@
     "festival": false,
     "themes": [
      "behind-the-scenes"
-    ]
+    ],
+    "purpose": "brand_content"
    }
   },
   {
@@ -90,7 +97,8 @@
     "festival": false,
     "themes": [
      "taste"
-    ]
+    ],
+    "purpose": "brand_content"
    }
   },
   {
@@ -101,7 +109,8 @@
     "themes": [
      "gifting",
      "festival"
-    ]
+    ],
+    "purpose": "brand_push"
    }
   },
   {
@@ -111,7 +120,8 @@
     "festival": false,
     "themes": [
      "offer"
-    ]
+    ],
+    "purpose": "brand_push"
    }
   },
   {
@@ -122,7 +132,8 @@
     "festival": false,
     "themes": [
      "gifting"
-    ]
+    ],
+    "purpose": "brand_push"
    }
   },
   {
@@ -134,7 +145,68 @@
     "themes": [
      "education",
      "health"
-    ]
+    ],
+    "purpose": "brand_content"
+   }
+  },
+  {
+   "caption": "Meet the team behind the crunch 💛 Friday lunch at the office!",
+   "gold": {
+    "purpose": "casual"
+   }
+  },
+  {
+   "caption": "We are hiring! Social media intern, Mumbai. Send your CV by Friday.",
+   "gold": {
+    "purpose": "casual"
+   }
+  },
+  {
+   "caption": "Good morning everyone ☀️",
+   "gold": {
+    "purpose": "casual"
+   }
+  },
+  {
+   "caption": "@fitwithriya shows how she packs her gym bag. Paid partnership with us.",
+   "gold": {
+    "purpose": "creator"
+   }
+  },
+  {
+   "caption": "Reposting this from our customer Neha, who took us to Spiti 🏔️ Thank you!",
+   "gold": {
+    "purpose": "creator"
+   }
+  },
+  {
+   "caption": "My honest review after 30 days of swapping chips for makhana. #collab",
+   "gold": {
+    "purpose": "creator"
+   }
+  },
+  {
+   "caption": "Holi hai! Wishing you a day full of colour and crunch 🌈",
+   "gold": {
+    "purpose": "brand_content"
+   }
+  },
+  {
+   "caption": "Back in stock: peri peri 1 kg jar, ₹799. Tap to order.",
+   "gold": {
+    "purpose": "brand_push"
+   }
+  },
+  {
+   "caption": "Our office will be closed on 26 January.",
+   "gold": {
+    "purpose": "casual"
+   }
+  },
+  {
+   "caption": "Three ways to use leftover makhana: soup, chaat, trail mix.",
+   "gold": {
+    "purpose": "brand_content"
    }
   }
  ]

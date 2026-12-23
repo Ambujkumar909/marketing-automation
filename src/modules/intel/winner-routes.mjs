@@ -80,12 +80,13 @@ export function routes(app, { sql }) {
     const [{ words }] = await ctx.tx((tx) => tx`select coalesce(m.caption, a.body, '') words from deep_reads d left join media m on m.id = d.media_id left join picked_ads a on a.id = d.ad_id where d.id = ${id}`)
 
     const store = async (tx, files, extra) => {
-        if (position === 0 || clip) await tx`delete from deep_files where read_id = ${id}`
-        const until = new Date(Date.now() + DEEP.fileHours * 3600_000)
-        for (const f of files)
-          await tx`insert into deep_files ${tx({ org_id: ctx.org.id, read_id: id, ...f, size: f.bytes.length, expires_at: until })}
-            on conflict (read_id, position) do update set mime = excluded.mime, at = excluded.at, bytes = excluded.bytes, size = excluded.size, expires_at = excluded.expires_at`
-        await tx`update deep_reads set transcript = ${tx.json(extra.transcript)}, speech = ${extra.speech}, duration = ${extra.duration}, updated_at = now() where id = ${id}`
+      if (position === 0 || clip) await tx`delete from deep_files where read_id = ${id}`
+      const [{ now }] = await tx`select now() now`
+      const until = new Date(+now + DEEP.fileHours * 3600_000)
+      for (const f of files)
+        await tx`insert into deep_files ${tx({ org_id: ctx.org.id, read_id: id, ...f, size: f.bytes.length, expires_at: until })}
+          on conflict (read_id, position) do update set mime = excluded.mime, at = excluded.at, bytes = excluded.bytes, size = excluded.size, expires_at = excluded.expires_at`
+      await tx`update deep_reads set transcript = ${tx.json(extra.transcript)}, speech = ${extra.speech}, duration = ${extra.duration}, updated_at = now() where id = ${id}`
     }
     const start = Boolean(clip) || ctx.query.get('last') === '1'
     const read = clip && reader()

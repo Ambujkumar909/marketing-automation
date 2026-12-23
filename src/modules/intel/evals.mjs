@@ -4,6 +4,8 @@
 export const THRESHOLDS = {
   onepassFieldAccuracy: 0.9,
   onepassInventedClaims: 0,
+  // What a post is for, on the same captions. The live check on posts a person labelled is the one that counts.
+  purposeAccuracy: 0.9,
   themeMacroF1: 0.8,
   retrievalRecallAt8: 0.85,
   alertPrecision: 0.9,
@@ -16,6 +18,49 @@ export const THRESHOLDS = {
   // Self-learning posting, simulated: share of the last 20 drafts that use the truly best theme, when
   // competitors point at a different one. Averaged over 10 seeds. Random choice would give 0.25.
   learningBestShare: 0.6,
+  // Winner filter, simulated: share of its winners whose idea really was strong. A regression
+  // floor under the first measurement (0.73; raw likes 0.35, chance 0.23), not a goal: luck sets the ceiling.
+  winnerPrecision: 0.7,
+}
+
+/**
+ * Winner filter on simulated competitors whose true idea strength is known: 6 accounts from 800 to 80,000
+ * followers, some growing fast, 90 posts each over 180 days, with luck, giveaways that double engagement and
+ * casual posts. "Strong" means the idea alone lifts a post 1.3 times or more. Compares the filter with the
+ * obvious alternative, taking the same number of posts by raw likes.
+ */
+export function simulateWinners({ judge, seeded, seeds = 10, luck = 0.3 } = {}) {
+  const DAY = 86400_000
+  const now = Date.parse('2026-12-23T00:00:00Z')
+  const totals = { picked: 0, right: 0, naive: 0, accounts: new Set(), naiveAccounts: new Set(), strong: 0 }
+  for (let seed = 1; seed <= seeds; seed++) {
+    const z = seeded(seed * 104729)
+    const all = []
+    for (const [a, [base, growth]] of [[20, 0], [60, 0.8], [200, 0], [500, 0.3], [1200, 0], [2400, 0.6]].entries()) {
+      const posts = Array.from({ length: 90 }, (_, i) => {
+        const age = 4 + i * 2
+        const idea = 0.45 * z()
+        const kind = Math.abs(z())
+        const giveaway = kind > 1.9
+        const casual = !giveaway && kind > 1.4
+        const at = now - age * DAY
+        return { id: `${seed}-${a}-${i}`, account: `${seed}-${a}`, publishedAt: at, idea, giveaway, purpose: casual ? 'casual' : 'brand_content', confidence: 0.9, comments: 5, month: new Date(at).toISOString().slice(0, 7), engagement: Math.round(base * Math.exp(growth * (1 - age / 180) + idea + luck * z() + (giveaway ? 0.7 : 0))) }
+      })
+      const v = judge(posts, now)
+      for (const p of posts) all.push(Object.assign(p, { won: v.get(p.id).verdict === 'winner' }))
+    }
+    const strong = (p) => p.idea >= Math.log(1.3) && !p.giveaway && p.purpose !== 'casual'
+    const won = all.filter((p) => p.won)
+    const naive = [...all].sort((x, y) => y.engagement - x.engagement).slice(0, won.length)
+    totals.picked += won.length
+    totals.right += won.filter(strong).length
+    totals.naive += naive.filter(strong).length
+    totals.strong += all.filter(strong).length
+    for (const p of won) totals.accounts.add(p.account)
+    for (const p of naive) totals.naiveAccounts.add(p.account)
+  }
+  const r = (x) => +x.toFixed(3)
+  return { precision: r(totals.right / totals.picked), byRawLikes: r(totals.naive / totals.picked), byChance: r(totals.strong / (seeds * 540)), picked: totals.picked, accountsWithWinners: totals.accounts.size, accountsByRawLikes: totals.naiveAccounts.size, accounts: seeds * 6 }
 }
 
 /**
@@ -142,7 +187,7 @@ export function scoreAlerts(gold, breakoutFn) {
 }
 
 // Closed fields compared exactly; themes compared as sets. Only fields the gold record names count.
-const CLOSED = ['format_detail', 'hook_type', 'offer', 'cta', 'people', 'setting']
+const CLOSED = ['purpose', 'format_detail', 'hook_type', 'offer', 'cta', 'people', 'setting']
 
 export function scoreOnePass(cases) {
   let right = 0,
@@ -177,10 +222,12 @@ export function scoreOnePass(cases) {
       for (const s of want) if (!got.has(s)) bump(s, 'fn')
     }
   }
+  const sorted = cases.filter((c) => c.gold.purpose)
   const f1s = [...perTheme.values()].map(({ tp, fp, fn }) => (tp === 0 ? 0 : (2 * tp) / (2 * tp + fp + fn)))
   return {
     fieldAccuracy: total ? +(right / total).toFixed(3) : null,
     inventedClaims: invented,
+    purposeAccuracy: sorted.length ? +(sorted.filter((c) => c.record?.purpose === c.gold.purpose).length / sorted.length).toFixed(3) : null,
     themeMacroF1: f1s.length ? +(f1s.reduce((a, b) => a + b, 0) / f1s.length).toFixed(3) : null,
     cases: cases.length,
   }
