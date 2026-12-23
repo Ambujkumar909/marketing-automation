@@ -1,6 +1,6 @@
 // Planner, post analytics, post analysis, competitors and AI briefs.
 import {
-  h, icon, get, post, del, fmt, btn, mod, table, empty, drawer, state, can, statusMark, toast, fail, busy, field, input, select,
+  h, icon, skeleton, get, post, del, fmt, btn, mod, table, empty, drawer, state, can, statusMark, toast, fail, busy, field, input, select,
   onSubmit, confirmBox,
 } from './ui.js'
 import { rankBars } from './charts.js'
@@ -14,7 +14,7 @@ export async function planner(view, { signal, nav }) {
     h(
       'div',
       { class: 'pagehead' },
-      h('div', null, h('h1', null, 'Planner'), h('p', { class: 'sub' }, 'How often and when to post, set from what the stronger competitors do and what your own posts prove.')),
+      h('div', { class: 'headtext' }, h('h1', null, 'Planner'), h('p', { class: 'sub' }, 'How often and when to post, set from what the stronger competitors do and what your own posts prove.')),
       h('div', { class: 'actions' }, can('campaigns.manage') && h('a', { class: 'btn primary', href: '/campaigns?new=1' }, icon('wand'), 'Plan a campaign')),
     ),
   )
@@ -22,7 +22,11 @@ export async function planner(view, { signal, nav }) {
     view.append(h('div', { class: 'sheet' }, h('div', { class: 'mod' }, empty('No evidence yet', 'The planner needs posts from your channels or tracked competitors. Connect a channel or add competitors, then sync.', h('div', { class: 'row wrap' }, h('a', { class: 'btn primary', href: '/channels' }, 'Connect a channel'), h('a', { class: 'btn', href: '/competitors' }, 'Add competitors'))))))
     return
   }
+  const at = (hour) => String(hour).padStart(2, '0') + ':00'
+  const why = (s) => (s.score == null ? 'Default time until more posts are measured.' : `${s.score}× the account median across ${s.n} posts.`)
   for (const p of plans) {
+    // Monday first, like the week above it
+    const slotWhy = [...p.slots].sort((x, y) => ((x.dow + 6) % 7) - ((y.dow + 6) % 7) || x.hour - y.hour)
     const week = h(
       'div',
       { class: 'week', 'aria-label': 'Recommended weekly slots' },
@@ -30,8 +34,8 @@ export async function planner(view, { signal, nav }) {
         h(
           'div',
           { class: 'd' },
-          h('span', null, DAYS[d]),
-          p.slots.filter((s) => s.dow === d).map((s) => h('span', { class: 'slot' + (s.score == null ? ' guess' : ''), title: s.score == null ? 'Default time until more posts are measured' : `${s.score}× account median across ${s.n} posts` }, `${String(s.hour).padStart(2, '0')}–${String(s.hour + 3).padStart(2, '0')}`)),
+          h('span', { class: 'wd' }, DAYS[d]),
+          p.slots.filter((s) => s.dow === d).map((s) => h('span', { class: 'slot' + (s.score == null ? ' guess' : ''), title: why(s) }, h('span', null, at(s.hour)), h('span', null, '–' + at(s.hour + 3)))),
         ),
       ),
     )
@@ -54,7 +58,7 @@ export async function planner(view, { signal, nav }) {
           h(
             'div',
             { class: 'plan-row' },
-            h('div', { class: 'mod' }, h('div', { class: 'mb stack' }, h('h3', null, 'Weekly slots'), week, h('p', { class: 'tiny faint' }, 'Solid: measured windows ranked by performance relative to each account’s median. Dashed: default evening times until enough posts are measured.'))),
+            h('div', { class: 'mod' }, h('div', { class: 'mb stack' }, h('h3', null, 'Weekly slots'), week, h('ul', { class: 'slot-why small' }, slotWhy.map((s) => h('li', null, h('span', { class: 'strong' }, `${DAYS[s.dow]} ${at(s.hour)}–${at(s.hour + 3)}`), h('span', { class: 'muted' }, why(s))))), h('p', { class: 'tiny faint' }, 'Solid: measured windows ranked by performance against each account’s usual result. Dashed: default evening times until enough posts are measured.'))),
             h(
               'div',
               { class: 'mod' },
@@ -88,30 +92,86 @@ export async function analytics(view, { q, signal, nav }) {
   const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Accounts' }, [['channel', 'Your posts'], ['competitor', 'Competitors']].map(([k, l]) => h('button', { type: 'button', 'aria-pressed': String(k === kind), onclick: () => set('kind', k) }, l)))
   const sortSel = select({ 'aria-label': 'Sort', value: sort, onchange: (e) => set('sort', e.target.value) }, [['interactions', 'Most engagement'], ['er', 'Highest engagement rate'], ['multiple', 'Most above typical'], ['recent', 'Most recent']])
   const rangeSel = select({ 'aria-label': 'Period', value: range, onchange: (e) => set('range', e.target.value) }, [[30, 'Last 30 days'], [90, 'Last 90 days'], [180, 'Last 6 months'], [365, 'Last 12 months']])
-  sortSel.style.width = 'auto'
-  rangeSel.style.width = 'auto'
   view.append(
-    h('div', { class: 'pagehead' }, h('div', null, h('h1', null, 'Post analytics'), h('p', { class: 'sub' }, 'Each post against its own account’s typical result for the same format.')), h('div', { class: 'actions' }, seg, rangeSel, sortSel)),
+    h('div', { class: 'pagehead' }, h('div', null, h('h1', null, 'Post analytics'), h('p', { class: 'sub' }, 'Each post against its own account’s typical result for the same format.'))),
+    h('div', { class: 'rangebar an-bar' }, seg, rangeSel, sortSel),
+  )
+  const card = (opts) => h('div', { class: 'sheet' }, mod(null, { flush: true, ...opts }))
+  if (!list.length) return view.append(card({ body: h('div', { class: 'mb' }, await noPosts({ kind, range, set, signal })) }))
+
+  // The API returns at most 200 rows in the chosen order; totals over a cut-off list would mislead.
+  const capped = list.length >= 200
+  if (!capped) {
+    const values = list.map((p) => p.interactions).filter((v) => v != null).sort((x, y) => x - y)
+    const mid = values.length >> 1
+    const median = values.length ? Math.round(values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2) : null
+    const scored = list.filter((p) => p.multiple != null)
+    const fact = (label, value) => h('div', null, h('span', null, label), h('b', null, value))
+    view.append(
+      h(
+        'div',
+        { class: 'facts fill an-sum', role: 'group', 'aria-label': 'Summary of this period' },
+        fact('Posts in this period', fmt.n(list.length)),
+        fact('Median engagement', num(median)),
+        fact('At 1.2× typical or more', scored.length ? `${scored.filter((p) => p.multiple >= 1.2).length} of ${scored.length}` : na()),
+      ),
+    )
+  }
+
+  const cols = [
+    { label: 'Post', cls: 'cap', cell: (p) => h('div', null, h('div', { class: 'clip strong' }, p.caption?.split('\n')[0] || 'Untitled post'), h('div', { class: 'tiny faint clip' }, `${kind === 'competitor' ? '@' + p.handle + ' · ' : ''}${fmt.platform(p.platform)} · ${fmt.format(p.format)} · ${fmt.date(p.published_at)}`)) },
+    { label: 'Engagement', r: true, cell: (p) => num(p.interactions) },
+    { label: 'Rate', r: true, cell: (p) => num(p.er, (v) => fmt.pct(v, 2)) },
+    { label: 'Reach', r: true, cell: (p) => num(p.reach) },
+    { label: 'Saves', r: true, cell: (p) => num(p.saves) },
+    { label: 'vs typical', r: true, cell: (p) => vsTypical(p.multiple) },
+  ]
+  const draw = (rows) => table(cols, rows, { onRow: (p) => postDrawer(p.id) })
+  const FIRST = 20
+  let tbl = draw(list.slice(0, FIRST))
+  const more =
+    list.length > FIRST &&
     h(
       'div',
-      { class: 'sheet' },
-      mod(null, {
-        flush: true,
-        body: table(
-          [
-            { label: 'Post', cls: 'cap', cell: (p) => h('div', null, h('div', { class: 'clip strong' }, p.caption?.split('\n')[0] || 'Untitled post'), h('div', { class: 'tiny faint clip' }, `${kind === 'competitor' ? '@' + p.handle + ' · ' : ''}${fmt.platform(p.platform)} · ${fmt.format(p.format)} · ${fmt.date(p.published_at)}`)) },
-            { label: 'Engagement', r: true, cell: (p) => fmt.compact(p.interactions) },
-            { label: 'Rate', r: true, cell: (p) => (p.er == null ? '—' : fmt.pct(p.er, 2)) },
-            { label: 'Reach', r: true, hide: true, cell: (p) => fmt.compact(p.reach) },
-            { label: 'Saves', r: true, hide: true, cell: (p) => fmt.compact(p.saves) },
-            { label: 'vs typical', r: true, cell: (p) => (p.multiple == null ? '—' : h('span', { class: p.multiple >= 1.5 ? 'delta up' : p.multiple < 0.7 ? 'delta down' : '' }, p.multiple + '×')) },
-          ],
-          list,
-          { onRow: (p) => postDrawer(p.id), empty: h('div', { class: 'mb' }, empty('No posts in this period', kind === 'competitor' ? 'Add competitors and sync to see their posts.' : 'Posts appear after your channels sync.')) },
-        ),
+      { class: 'an-more' },
+      btn(`Show all ${list.length} posts`, {
+        onclick: () => {
+          const full = draw(list)
+          tbl.replaceWith(full)
+          tbl = full
+          more.remove()
+          full.querySelectorAll('tbody tr')[FIRST].focus()
+        },
       }),
-    ),
+    )
+  view.append(
+    card({
+      cls: 'pairs an-list',
+      body: [
+        h('p', { class: 'small muted an-note' }, 'vs typical: engagement against the median of the same account’s posts of that format over the last 120 days. 1.00× is typical.', capped && ' Only the first 200 posts in this order are listed, so no period totals are shown.'),
+        tbl,
+        more,
+      ],
+    }),
   )
+}
+
+const na = () => h('span', { class: 'muted' }, 'Not available')
+const num = (v, format = fmt.compact) => (v == null ? na() : format(v))
+// Arrow and screen-reader words carry the meaning as well as the colour.
+function vsTypical(m) {
+  if (m == null) return na()
+  const dir = m >= 1.2 ? ['up', 'up', 'above typical'] : m <= 0.8 ? ['down', 'dn', 'below typical'] : null
+  return dir ? h('span', { class: 'delta ' + dir[0] }, icon(dir[1]), m + '×', h('span', { class: 'sr' }, ' ' + dir[2])) : h('span', null, m + '×')
+}
+
+async function noPosts({ kind, range, set, signal }) {
+  if (kind === 'competitor') {
+    const rivals = await get('/competitors', { signal }).catch(() => null)
+    if (rivals && !rivals.length) return empty('No competitors tracked yet', 'Track competitors to compare their posts with yours.', h('a', { class: 'btn primary', href: '/competitors' }, 'Go to Competitors'))
+  }
+  if (range < 365) return empty('No posts in this period', kind === 'competitor' ? 'No tracked competitor posts fall in these dates.' : 'Nothing was published in these dates.', btn('Show last 12 months', { onclick: () => set('range', 365) }))
+  return empty('No posts yet', 'Posts appear after accounts sync.', h('a', { class: 'btn', href: kind === 'competitor' ? '/competitors' : '/channels' }, kind === 'competitor' ? 'Go to Competitors' : 'Go to Channels'))
 }
 
 // Deep analysis of one measured post.
@@ -122,19 +182,24 @@ export async function postDrawer(id) {
   try {
     a = await get('/analytics/posts/' + id)
   } catch (e) {
-    return dr.body.replaceChildren(empty('This post could not load', e.message))
+    return dr.body.replaceChildren(empty('This post could not load', e.message, btn('Try again', { kind: 'primary', ic: 'refresh', onclick: () => postDrawer(id) })))
   }
   dr.heading.textContent = `${a.kind === 'competitor' ? '@' + a.handle : 'Your post'} · ${fmt.platform(a.platform)}`
   const b = a.benchmark
   const m = a.metrics
+  const multiple = m.interactions == null ? null : b.multiple
+  const usual = `the account’s typical ${fmt.format(a.format).toLowerCase()} post`
+  // Same cut-offs as the list; "Breakout" stays for the clearly exceptional.
   const verdict =
-    b.multiple == null
-      ? 'Not enough posts of this format on the account to benchmark yet.'
-      : b.multiple >= 1.5
-        ? `Breakout: ${b.multiple}× the account’s typical ${fmt.format(a.format).toLowerCase()} post.`
-        : b.multiple < 0.7
-          ? `Underperformed: ${b.multiple}× the account’s typical ${fmt.format(a.format).toLowerCase()} post.`
-          : `In line with the account’s typical ${fmt.format(a.format).toLowerCase()} post (${b.multiple}×).`
+    multiple == null
+      ? 'Not enough data on this account’s posts of this format to benchmark yet.'
+      : multiple >= 1.5
+        ? `Breakout: ${multiple}× ${usual}.`
+        : multiple >= 1.2
+          ? `Above typical: ${multiple}× ${usual}.`
+          : multiple <= 0.8
+            ? `Below typical: ${multiple}× ${usual}.`
+            : `In line with ${usual} (${multiple}×).`
   const bar = h('i')
   bar.style.width = (b.percentile ?? 0) + '%'
   const f = a.features
@@ -142,12 +207,13 @@ export async function postDrawer(id) {
   const body = h(
     'div',
     { class: 'stack loose' },
-    h('div', { class: 'banner' + (b.multiple != null && b.multiple < 0.7 ? ' warn' : '') }, icon(b.multiple >= 1.5 ? 'trend' : 'info', 'sm'), h('span', null, verdict)),
+    h('div', { class: 'banner' + (multiple != null && multiple <= 0.8 ? ' warn' : '') }, icon(multiple >= 1.2 ? 'trend' : 'info', 'sm'), h('span', null, verdict)),
     h(
       'div',
-      { class: 'facts' },
-      ['interactions', 'likes', 'comments', 'shares', 'saves', 'reach', 'views'].filter((k) => m[k] != null).map((k) => h('div', null, h('span', null, k[0].toUpperCase() + k.slice(1)), h('b', null, fmt.compact(m[k])))),
-      a.rates.engagementRate != null && h('div', null, h('span', null, 'Engagement rate'), h('b', null, fmt.pct(a.rates.engagementRate, 2))),
+      { class: 'facts fill' },
+      // engagement, reach, saves and rate always show; other counts only where the network reports them
+      ['interactions', 'likes', 'comments', 'shares', 'saves', 'reach', 'views'].filter((k) => m[k] != null || ['interactions', 'saves', 'reach'].includes(k)).map((k) => h('div', null, h('span', null, k === 'interactions' ? 'Engagement' : k[0].toUpperCase() + k.slice(1)), h('b', null, num(m[k])))),
+      h('div', null, h('span', null, 'Engagement rate'), h('b', null, num(a.rates.engagementRate, (v) => fmt.pct(v, 2)))),
       a.rates.saveRate != null && h('div', null, h('span', null, 'Save rate'), h('b', null, fmt.pct(a.rates.saveRate, 2))),
       a.rates.shareRate != null && h('div', null, h('span', null, 'Share rate'), h('b', null, fmt.pct(a.rates.shareRate, 2))),
     ),
@@ -158,9 +224,9 @@ export async function postDrawer(id) {
         body: h(
           'div',
           { class: 'stack' },
-          b.percentile != null && h('div', { class: 'stack tight' }, h('div', { class: 'row' }, h('span', { class: 'strong' }, `Better than ${b.percentile}% of this account’s posts`)), h('div', { class: 'meter', role: 'meter', 'aria-valuenow': b.percentile, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': 'Percentile' }, bar)),
+          b.percentile != null && m.interactions != null && h('div', { class: 'stack tight' }, h('div', { class: 'row' }, h('span', { class: 'strong' }, `Better than ${b.percentile}% of this account’s posts`)), h('div', { class: 'meter', role: 'meter', 'aria-valuenow': b.percentile, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-label': 'Percentile' }, bar)),
           table(
-            [{ label: 'Benchmark', cell: (r) => r[0] }, { label: 'Engagement', r: true, cell: (r) => fmt.compact(r[1]) }, { label: 'Sample', r: true, cell: (r) => (r[2] == null ? '—' : fmt.n(r[2]) + ' posts') }],
+            [{ label: 'Benchmark', cell: (r) => r[0] }, { label: 'Engagement', r: true, cell: (r) => num(r[1]) }, { label: 'Sample', r: true, cell: (r) => (r[2] == null ? 'This one' : `${fmt.n(r[2])} ${r[2] === 1 ? 'post' : 'posts'}`) }],
             [
               ['This post', m.interactions, null],
               [`Account median, ${fmt.format(a.format).toLowerCase()}`, b.formatMedian, b.sample],
@@ -169,6 +235,7 @@ export async function postDrawer(id) {
             ],
           ),
           b.sample < 5 && h('p', { class: 'tiny faint' }, 'Small sample: treat the comparison as directional.'),
+          h('p', { class: 'tiny faint' }, 'Account figures here use the 90 days before this post, so they can differ from the list.'),
         ),
       }),
     ),
@@ -193,7 +260,7 @@ export async function postDrawer(id) {
         mod('How it grew', {
           flush: true,
           body: table(
-            [{ label: 'Measured', cell: (r) => fmt.dateTime(r.observed_at) }, { label: 'Hours after posting', r: true, hide: true, cell: (r) => fmt.n((new Date(r.observed_at) - new Date(a.publishedAt)) / 3600_000) }, { label: 'Engagement', r: true, cell: (r) => fmt.n(r.interactions) }, { label: 'Reach', r: true, cell: (r) => fmt.compact(r.reach) }],
+            [{ label: 'Measured', cell: (r) => fmt.dateTime(r.observed_at) }, { label: 'Hours after posting', r: true, hide: true, cell: (r) => fmt.n((new Date(r.observed_at) - new Date(a.publishedAt)) / 3600_000) }, { label: 'Engagement', r: true, cell: (r) => fmt.n(r.interactions) }, { label: 'Reach', r: true, cell: (r) => num(r.reach) }],
             a.history,
           ),
         }),
@@ -257,11 +324,11 @@ export async function competitors(view, { signal, nav }) {
         flush: true,
         body: table(
           [
-            { label: 'Account', cell: (c) => h('div', null, h('div', { class: 'strong clip' }, '@' + c.handle), h('div', { class: 'tiny faint' }, fmt.platform(c.platform))) },
+            { label: 'Account', cls: 'cap', cell: (c) => h('div', null, h('div', { class: 'strong anywhere' }, '@' + c.handle), h('div', { class: 'tiny faint' }, fmt.platform(c.platform))) },
             { label: 'Followers', r: true, cell: (c) => fmt.compact(c.followers) },
             { label: 'Posts, 28 days', r: true, cell: (c) => fmt.n(c.recent) },
             { label: 'Measured', r: true, hide: true, cell: (c) => fmt.n(c.posts) },
-            { label: 'Last sync', hide: true, cell: (c) => (c.last_error ? h('span', { class: 'st bad', title: c.last_error }, icon('stop'), 'Failed') : h('span', { class: 'small muted' }, fmt.ago(c.last_synced_at))) },
+            { label: 'Last sync', hide: true, cls: 'cap', cell: syncState },
           ],
           list,
           {
@@ -274,15 +341,23 @@ export async function competitors(view, { signal, nav }) {
   )
 }
 
+// The worker stamps last_synced_at on a failed attempt too, so a failure says "tried", not "synced".
+function syncState(c) {
+  if (c.last_error) return h('div', null, h('span', { class: 'st bad' }, icon('stop'), 'Sync failed'), h('div', { class: 'small muted anywhere' }, c.last_error), c.last_synced_at && h('div', { class: 'tiny faint' }, 'Tried ' + fmt.ago(c.last_synced_at)))
+  return h('span', { class: 'small muted' }, c.last_synced_at ? fmt.ago(c.last_synced_at) : 'Not synced yet')
+}
+
 async function rivalDrawer(c, done) {
   const dr = drawer('@' + c.handle, { wide: true })
-  const list = await get(`/competitors/${c.id}/posts`).catch((e) => (fail(e), []))
-  dr.body.append(
+  dr.body.append(skeleton(4))
+  let failed
+  const list = await get(`/competitors/${c.id}/posts`).catch((e) => ((failed = e), []))
+  dr.body.replaceChildren(
     h(
       'div',
       { class: 'stack loose' },
       c.last_error && h('div', { class: 'form-error' }, icon('stop', 'sm'), c.last_error),
-      h('div', { class: 'facts' }, h('div', null, h('span', null, 'Followers'), h('b', null, fmt.compact(c.followers))), h('div', null, h('span', null, 'Posts, 28 days'), h('b', null, fmt.n(c.recent))), h('div', null, h('span', null, 'Last sync'), h('b', null, fmt.ago(c.last_synced_at)))),
+      h('div', { class: 'facts fill' }, h('div', null, h('span', null, 'Followers'), h('b', null, fmt.compact(c.followers))), h('div', null, h('span', null, 'Posts, 28 days'), h('b', null, fmt.n(c.recent))), h('div', null, h('span', null, c.last_error ? 'Last try' : 'Last sync'), h('b', null, c.last_synced_at ? fmt.ago(c.last_synced_at) : 'Not yet'))),
       h(
         'div',
         { class: 'sheet' },
@@ -294,7 +369,7 @@ async function rivalDrawer(c, done) {
               { label: 'Engagement', r: true, cell: (p) => fmt.compact(p.interactions) },
             ],
             list,
-            { onRow: (p) => postDrawer(p.id), empty: h('div', { class: 'mb' }, empty('No posts measured yet', 'They appear after the next sync.')) },
+            { onRow: (p) => postDrawer(p.id), empty: h('div', { class: 'mb' }, failed ? empty('Posts could not load', failed.message, btn('Try again', { sm: true, ic: 'refresh', onclick: () => rivalDrawer(c, done) })) : empty('No posts measured yet', 'They appear after the next sync.')) },
           ),
         }),
       ),
@@ -306,10 +381,10 @@ async function rivalDrawer(c, done) {
       btn('Stop tracking', {
         kind: 'danger',
         ic: 'trash',
-        onclick: async (e) => {
+        onclick: async ({ currentTarget }) => {
           if (!(await confirmBox({ title: `Stop tracking @${c.handle}?`, text: 'Their measured posts are removed from benchmarks.', ok: 'Stop tracking', danger: true }))) return
           try {
-            await busy(e.currentTarget, () => del('/competitors/' + c.id))
+            await busy(currentTarget, () => del('/competitors/' + c.id))
             toast('Stopped tracking.')
             dr.close()
             done()
@@ -334,7 +409,7 @@ export async function reports(view, { signal, nav }) {
       h('div', { class: 'actions' }, canRun && btn('Write a brief now', { kind: 'primary', ic: 'wand', onclick: (e) => busy(e.currentTarget, () => post('/reports')).then(() => nav('/reports?keep=1')).catch(fail) })),
     ),
   )
-  if (!state.session.ai) view.append(h('div', { class: 'banner warn' }, icon('info', 'sm'), 'AI is not configured on this server. Add an Anthropic API key to enable briefs and caption writing.'))
+  if (!state.session.ai) view.append(h('div', { class: 'banner warn' }, icon('info', 'sm'), h('span', null, 'AI features are turned off. Contact your administrator to turn them on.')))
   view.append(
     h(
       'div',
@@ -347,7 +422,7 @@ export async function reports(view, { signal, nav }) {
             { label: 'Status', cell: (r) => statusMark(r.status === 'failed' ? 'failed' : r.status) },
           ],
           list,
-          { onRow: (r) => r.status !== 'running' && reportDrawer(r.id), empty: h('div', { class: 'mb' }, empty('No briefs yet', 'Turn on the weekly brief in settings, or write one now.')) },
+          { onRow: (r) => r.status !== 'running' && reportDrawer(r.id), empty: h('div', { class: 'mb' }, empty('No briefs yet', !state.session.ai ? 'Briefs are listed here once AI features are on.' : can('automation.manage') ? `Turn on the weekly brief in settings${canRun ? ', or write one now' : ''}.` : 'Weekly and on-demand briefs are listed here.')) },
         ),
       }),
     ),
@@ -360,30 +435,30 @@ export async function reports(view, { signal, nav }) {
 
 async function reportDrawer(id) {
   const dr = drawer('Executive brief', { wide: true })
+  dr.body.append(skeleton(6))
   let r
   try {
     r = await get('/reports/' + id)
   } catch (e) {
-    return dr.body.append(empty('Brief could not load', e.message))
+    return dr.body.replaceChildren(empty('Brief could not load', e.message, btn('Try again', { sm: true, ic: 'refresh', onclick: () => reportDrawer(id) })))
   }
   const d = r.data
-  if (d.status === 'failed') return dr.body.append(h('div', { class: 'form-error' }, icon('stop', 'sm'), d.error || 'The brief could not be generated.'))
+  if (d.status === 'failed') return dr.body.replaceChildren(h('div', { class: 'form-error' }, icon('stop', 'sm'), d.error || 'The brief could not be generated.'))
   const impact = { high: ['bad', 'High impact'], medium: ['warn', 'Medium impact'], low: ['', 'Low impact'] }
-  dr.body.append(
+  dr.body.replaceChildren(
     h(
       'article',
       { class: 'stack loose' },
-      h('div', { class: 'stack tight' }, h('p', { class: 'tiny faint' }, fmt.dateTime(r.created_at)), h('h1', null, d.headline), h('p', { class: 'muted' }, d.summary)),
+      h('div', { class: 'stack tight' }, h('p', { class: 'tiny faint' }, fmt.dateTime(r.created_at)), h('h2', { class: 'brief-title' }, d.headline), h('p', { class: 'muted' }, d.summary)),
       d.findings?.length &&
         h(
           'div',
           { class: 'sheet' },
           mod('Findings', {
-            flush: true,
             body: h(
               'div',
-              null,
-              d.findings.map((f) => h('div', { class: 'insight' }, h('span', { class: 'st ' + (impact[f.impact]?.[0] || '') }, impact[f.impact]?.[1] || f.impact), h('div', null, h('h3', null, f.title), h('p', null, f.detail), f.evidence && h('p', { class: 'tiny' }, h('b', null, 'Evidence: '), f.evidence)), h('span'))),
+              { class: 'tiles' },
+              d.findings.map((f) => h('div', { class: 'tile stack tight' }, h('div', null, h('span', { class: 'st ' + (impact[f.impact]?.[0] || '') }, impact[f.impact]?.[1] || f.impact)), h('h3', null, f.title), h('p', { class: 'small' }, f.detail), f.evidence && h('p', { class: 'tiny muted' }, h('b', null, 'Evidence: '), f.evidence))),
             ),
           }),
         ),

@@ -22,6 +22,7 @@ describe('hook types (text only)', () => {
     ['क्या आपने चखा?', 'question'],
     ['20% off this Diwali', 'offer'],
     ['New flavour drop: peri peri', 'offer'],
+    ['Happy New Year from all of us', 'none'],
     ['7g protein in every pack', 'number'],
     ['Three ways to snack better', 'number'],
     ['Crunch time.', 'none'],

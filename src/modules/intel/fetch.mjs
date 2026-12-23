@@ -25,7 +25,7 @@ const HOSTS = {
   mastodon: [/^[a-z0-9.-]+\.[a-z]{2,}$/],
 }
 
-export const LIMITS = { image: 8 * 1024 * 1024, redirects: 3, timeoutMs: 30_000 }
+export const LIMITS = { image: 8 * 1024 * 1024, video: 50 * 1024 * 1024, redirects: 3, timeoutMs: 30_000, videoTimeoutMs: 90_000 }
 export const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
 
 const blocked = new BlockList()
@@ -91,6 +91,17 @@ export function sniff(buf) {
   return null
 }
 
+// Video files by their first bytes. HEIC and AVIF pictures share MP4's box layout, so their brands are refused.
+export function sniffVideo(buf) {
+  if (buf.length >= 12 && buf.toString('latin1', 4, 8) === 'ftyp') {
+    const brand = buf.toString('latin1', 8, 12)
+    if (/^(hei|hev|mif|msf|avi)/.test(brand)) return null
+    return brand === 'qt  ' ? 'video/quicktime' : 'video/mp4'
+  }
+  if (buf.length >= 4 && buf.readUInt32BE(0) === 0x1a45dfa3) return 'video/webm'
+  return null
+}
+
 function guardedLookup(resolve, insecure) {
   return (hostname, options, cb) => {
     resolve(hostname, { all: true, verbatim: true }, (err, addresses) => {
@@ -104,11 +115,11 @@ function guardedLookup(resolve, insecure) {
   }
 }
 
-function once(url, { resolve, insecure, max, signal }) {
+function once(url, { resolve, insecure, max, signal, accept }) {
   return new Promise((done, fail) => {
     const req = (url.protocol === 'http:' ? httpRequest : httpsRequest)(
       url,
-      { method: 'GET', lookup: guardedLookup(resolve, insecure), signal, headers: { 'User-Agent': 'Relay/2', Accept: IMAGE_TYPES.join(', ') } },
+      { method: 'GET', lookup: guardedLookup(resolve, insecure), signal, headers: { 'User-Agent': 'Relay/2', Accept: accept } },
       (res) => {
         const status = res.statusCode || 0
         if (status >= 300 && status < 400) {
@@ -143,17 +154,17 @@ function once(url, { resolve, insecure, max, signal }) {
 }
 
 /**
- * Downloads one image. Returns { bytes, mime, sha } or throws FetchRefused with a short reason.
+ * Downloads one file. Returns { bytes, mime } or throws FetchRefused with a short reason.
  * Options exist for tests only: `insecure` allows http and private addresses; `resolve` replaces DNS.
  */
-export async function fetchImage(rawUrl, platform, { insecure = false, resolve = dnsLookup, max = LIMITS.image, timeoutMs = LIMITS.timeoutMs } = {}) {
+async function download(rawUrl, platform, { insecure = false, resolve = dnsLookup, max, timeoutMs, recognise, what, accept }) {
   const signal = AbortSignal.timeout(timeoutMs)
   let url = checkUrl(rawUrl, platform, { insecure })
   for (let hop = 0; hop <= LIMITS.redirects; hop++) {
-    const r = await once(url, { resolve, insecure, max, signal })
+    const r = await once(url, { resolve, insecure, max, signal, accept })
     if (r.redirect === undefined) {
-      const mime = sniff(r.bytes)
-      if (!mime) throw new FetchRefused('not a supported image')
+      const mime = recognise(r.bytes)
+      if (!mime) throw new FetchRefused(`not a supported ${what}`)
       if (r.type && r.type !== mime && !(r.type === 'image/jpg' && mime === 'image/jpeg') && r.type !== 'application/octet-stream' && r.type !== 'binary/octet-stream')
         throw new FetchRefused('content type does not match the file')
       return { bytes: r.bytes, mime }
@@ -163,3 +174,9 @@ export async function fetchImage(rawUrl, platform, { insecure = false, resolve =
   }
   throw new FetchRefused('too many redirects')
 }
+
+export const fetchImage = (url, platform, opts = {}) =>
+  download(url, platform, { max: LIMITS.image, timeoutMs: LIMITS.timeoutMs, recognise: sniff, what: 'image', accept: IMAGE_TYPES.join(', '), ...opts })
+
+export const fetchVideo = (url, platform, opts = {}) =>
+  download(url, platform, { max: LIMITS.video, timeoutMs: LIMITS.videoTimeoutMs, recognise: sniffVideo, what: 'video', accept: 'video/mp4, video/quicktime, video/webm', ...opts })

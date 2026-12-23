@@ -1,7 +1,7 @@
 // Intelligence, self-learning part: "Suggest a post" (a creative brief from the playbook, with its
 // reasons and the posts behind them), "Trending now" (the last 14 days against the 14 before), and the
 // playbook with its track record and settings. Every number that rests on posts opens them.
-import { h, icon, get, post, put, fmt, btn, mod, table, empty, drawer, can, toast, fail, busy, field, input, onSubmit, svg } from './ui.js'
+import { h, icon, get, post, put, fmt, btn, mod, table, empty, drawer, state, can, toast, fail, busy, field, input, onSubmit, svg, copy } from './ui.js'
 
 const FORMAT_NAME = { static: 'Photo', carousel: 'Carousel', reel: 'Reel', ugc: 'Customer video', recipe: 'Recipe', meme: 'Meme', 'before-after': 'Before and after', unboxing: 'Unboxing', 'talking-head': 'Talking to camera', 'product-close-up': 'Product close-up' }
 const HOOK_NAME = { question: 'Question', offer: 'Offer', number: 'Number', none: 'Plain statement', 'bold-claim': 'Bold claim', 'visual-surprise': 'Visual surprise', trend: 'Trend' }
@@ -38,14 +38,14 @@ export function suggestModule() {
     const r = await busy(b, () => post('/intel/next-post', { day: day.value }))
     if (r) showSuggestion(r)
   }
+  const off = !(can('content.create') && can('ai.use')) ? 'Your role cannot create posts.' : !state.session.ai && 'AI features are turned off. Contact your administrator to turn them on.'
   return mod('Suggest a post', {
-    meta: 'About $0.001 a suggestion',
     body: h('div', { class: 'stack' },
       h('p', { class: 'small' }, 'Relay picks a theme, format, hook and time from what is working for your competitors and for you lately, writes the caption and a brief for the photo or reel, and saves it as a draft for that day.'),
-      h('p', { class: 'small muted' }, 'Relay does not make the photo or video. You shoot or design it from the brief, add it to the draft and submit it for approval.'),
-      can('content.create') && can('ai.use')
-        ? h('div', { class: 'row wrap' }, field('Day', day), btn('Suggest a post', { kind: 'primary', ic: 'wand', onclick: (e) => run(e.currentTarget).catch(fail) }))
-        : h('p', { class: 'small muted' }, 'Your role cannot create posts.'),
+      !off && h('p', { class: 'small muted' }, 'Relay does not make the photo or video. You shoot or design it from the brief, add it to the draft and submit it for approval.'),
+      off
+        ? h('p', { class: 'small muted' }, off)
+        : h('div', { class: 'row wrap ends' }, field('Day', day), btn('Suggest a post', { kind: 'primary', ic: 'wand', onclick: (e) => run(e.currentTarget).catch(fail) })),
     ),
   })
 }
@@ -75,10 +75,11 @@ export function showSuggestion(r) {
       h('div', null, h('h3', null, 'Why this'), h('ul', { class: 'small' }, (p.why || []).map((w) => h('li', null, w)))),
       p.evidence?.length > 0 && h('div', null, h('h3', null, 'Posts it learned from'), h('ul', { class: 'cites small' }, p.evidence.map((e) =>
         h('li', null, h('span', { class: 'strong' }, `${e.ref} @${e.handle || '?'}`), e.ratio != null ? ` ${x(e.ratio)} usual` : '', e.hook ? ` \u201c${e.hook}\u201d` : '', ' ', ev('Open', [e.id], 'Example post'))))),
+      p.ads?.length > 0 && h('p', { class: 'small' }, h('span', { class: 'strong' }, 'Ads it looked at: '), p.ads.map((a) => `${a.advertiser}, ran ${a.days} days`).join('; '), '. Structure only; their results are not public.'),
       r.problems?.length > 0 && h('p', { class: 'small bad' }, 'Plan check: ' + r.problems.join(' ')),
       r.review && r.review.pass === false && h('p', { class: 'small bad' }, 'Review flagged: ' + r.review.reason),
       h('p', { class: 'small muted' }, `Saved as a ${r.post.status === 'draft' ? 'draft' : 'post waiting for approval'} for ${fmt.dateTime(r.post.scheduled_at)}. Add the photo or reel from the brief in Posts.`),
-      h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '/posts?keep=1' }, 'Open in Posts'), btn('Copy caption', { ic: 'copy', onclick: () => navigator.clipboard.writeText(r.caption).then(() => toast('Copied.'), fail) })),
+      h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '/posts?keep=1' }, 'Open in Posts'), btn('Copy caption', { ic: 'copy', onclick: () => copy(r.caption, 'Caption copied.') })),
     ),
   )
 }
@@ -122,7 +123,7 @@ export function trendsModule(t) {
           { label: 'By week', hide: true, cell: (r) => weekBars(r.weeks, nm(r.value)) },
         ],
         rows,
-        { empty: empty('Nothing analysed in this period yet', side === 'own' ? 'Your own posts are analysed as they are published.' : 'Track competitors in Channels; Relay looks back up to 90 days when you add one.') },
+        { empty: empty('Nothing analysed in this period yet', side === 'own' ? 'Your own posts are analysed as they are published.' : 'Trends appear once competitors\u2019 posts are analysed. Add or check competitors on the Competitors page.', side !== 'own' && h('a', { class: 'btn sm', href: '/competitors' }, 'Go to Competitors')) },
       ),
       h('p', { class: 'tiny faint' }, `Engagement is each post against its own account\u2019s usual (1.0× is usual), counted once a post is 3 days old. A trend needs 3 posts in both periods.`),
     )
@@ -132,17 +133,17 @@ export function trendsModule(t) {
   const offer = (s) => t.offers.find((o) => o.side === s)
   const k = offer('competitor')
   return mod('Trending now', {
-    meta: `Last ${t.days} days against the ${t.days} before · no AI cost`,
+    meta: `Last ${t.days} days against the ${t.days} before`,
     body: h('div', { class: 'stack' },
       body,
       h('div', { class: 'grid2' },
-        h('div', null, h('h3', null, 'Best time to post'),
+        h('div', { class: 'stack' }, h('div', null, h('h3', null, 'Best time to post'),
           ['competitor', 'own'].map((s) => {
             const b = best(s)
             return h('p', { class: 'small' }, h('span', { class: 'strong' }, s === 'own' ? 'You: ' : 'Competitors: '), b ? ev(`${SLOT_NAME(b.slot)}, ${x(b.lift)} usual over ${b.n} posts`, b.ids, `Best time: ${SLOT_NAME(b.slot)}`) : 'not enough posts yet')
-          }),
-          h('h3', null, 'Offers'),
-          h('p', { class: 'small' }, 'Competitors ran ', ev(`${k.now.n} offer${k.now.n === 1 ? '' : 's'}`, k.now.ids, 'Competitor offers, last ' + t.days + ' days'), ` in the last ${t.days} days${k.now.kinds.length ? ' (' + k.now.kinds.join(', ') + ')' : ''}, against ${k.before.n} before.`)),
+          })),
+          h('div', null, h('h3', null, 'Offers'),
+          h('p', { class: 'small' }, 'Competitors ran ', ev(`${k.now.n} offer${k.now.n === 1 ? '' : 's'}`, k.now.ids, 'Competitor offers, last ' + t.days + ' days'), ` in the last ${t.days} days${k.now.kinds.length ? ' (' + k.now.kinds.join(', ') + ')' : ''}, against ${k.before.n} before.`))),
         h('div', null, h('h3', null, 'Posting rate'),
           table(
             [
@@ -151,6 +152,7 @@ export function trendsModule(t) {
               { label: 'Before', r: true, cell: (r) => String(r.before) },
             ],
             t.cadence,
+            { empty: h('p', { class: 'small muted' }, 'No posting history yet.') },
           )),
       ),
     ),
@@ -158,6 +160,9 @@ export function trendsModule(t) {
 }
 
 // ---------- Playbook ----------
+// The server names time ranges by their formula; say what they mean.
+const rangeName = (n) => n.replace(/^last/, 'Last').replace(/^no decay, (\d+)-day window/, 'Last $1 days, weighted equally').replace(/^(\d+)-day half-life, (\d+)-day window/, 'Last $2 days, favouring the latest $1').replace(/^(\d+)-day half-life/, 'Favouring the latest $1 days')
+
 export function playbookModule(pb, learning, reload) {
   const dims = [['theme', 'Theme'], ['format', 'Format'], ['hook', 'Hook'], ['slot', 'Time']]
   const top = (dim) => (pb.playbook[dim] || []).slice(0, 5)
@@ -165,11 +170,11 @@ export function playbookModule(pb, learning, reload) {
   const edit = can('automation.manage')
   const settings = onSubmit(
     h('form', { class: 'row wrap' },
-      field('Half-life (days)', input({ name: 'halfLife', type: 'number', min: 3, max: 90, value: learning.halfLife, disabled: !edit }), { hint: 'A post this old counts half' }),
+      field('Recency (days)', input({ name: 'halfLife', type: 'number', min: 3, max: 90, value: learning.halfLife, disabled: !edit }), { hint: 'A post this old counts half' }),
       field('Look back (days)', input({ name: 'days', type: 'number', min: 14, max: 365, value: learning.days, disabled: !edit }), { hint: 'Older posts are ignored' }),
-      field('Trend period (days)', input({ name: 'trendDays', type: 'number', min: 7, max: 30, value: learning.trendDays, disabled: !edit })),
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'auto', checked: learning.auto, disabled: !edit }), h('span', null, 'Let the backtest pick')),
-      field('New competitor look back (posts)', input({ name: 'backfillCap', type: 'number', min: 0, max: 300, value: learning.backfillCap, disabled: !edit }), { hint: `Up to ${learning.backfillDays} days; about $${learning.perCompetitor.usd} each; 0 turns it off` }),
+      field('Trend period (days)', input({ name: 'trendDays', type: 'number', min: 7, max: 30, value: learning.trendDays, disabled: !edit }), { hint: 'Compared with the same before' }),
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'auto', checked: learning.auto, disabled: !edit }), h('span', null, 'Choose automatically')),
+      field('History for new competitors (posts)', input({ name: 'backfillCap', type: 'number', min: 0, max: 300, value: learning.backfillCap, disabled: !edit }), { hint: `Up to ${learning.backfillDays} days, about $${learning.perCompetitor.usd} per competitor. 0 turns it off` }),
       edit && btn('Save', { sm: true, type: 'submit' })),
     async (v) => {
       await put('/intel/learning', { halfLife: Number(v.halfLife), days: Number(v.days), auto: v.auto === 'on', trendDays: Number(v.trendDays), backfillCap: Number(v.backfillCap) })
@@ -178,10 +183,10 @@ export function playbookModule(pb, learning, reload) {
     },
   )
   return mod('Playbook', {
-    meta: `${pb.competitor} competitor and ${pb.own} of your posts · no AI cost`,
+    meta: `${pb.competitor} competitor and ${pb.own} of your posts`,
     body: h('div', { class: 'stack' },
       h('p', { class: 'small muted' }, `What lifts engagement, learned from every analysed post. Competitors\u2019 results are the starting point; your own results count more as they come in.`),
-      h('p', { class: 'small' }, h('span', { class: 'strong' }, 'Weighing time: '), pb.settings.chosen?.name || `${pb.settings.halfLife}-day half-life`, pb.settings.chosen?.by === 'backtest' ? ' (picked by the backtest on your history, which beat your setting)' : learning.auto ? ' (your setting; the backtest switches only when another setting clearly ranks your posts better, after 60 ranked posts)' : ' (your setting)'),
+      h('p', { class: 'small' }, h('span', { class: 'strong' }, 'Time range: '), rangeName(pb.settings.chosen?.name || `${pb.settings.halfLife}-day half-life`), pb.settings.chosen?.by === 'backtest' ? ', chosen automatically because it predicts your results best.' : learning.auto ? ', your setting. Relay switches when another range clearly predicts your results better.' : ', your setting.'),
       h('div', { class: 'grid2' }, dims.map(([dim, label]) =>
         h('div', null, h('h3', null, label), table(
           [
@@ -195,20 +200,20 @@ export function playbookModule(pb, learning, reload) {
         )))),
       h('h3', null, 'How well it predicts'),
       c.n
-        ? h('p', { class: 'small' }, `${c.n} suggested post${c.n === 1 ? '' : 's'} settled. Typical miss: off by ${x(c.typicalMiss)}${c.spearman == null ? '' : `; rank correlation ${c.spearman.toFixed(2)}`}.`)
+        ? h('p', { class: 'small' }, `${c.n} suggested post${c.n === 1 ? '' : 's'} settled. Typical miss: off by ${x(c.typicalMiss)}${c.spearman == null ? '' : `; prediction score ${c.spearman.toFixed(2)}`}.`)
         : h('p', { class: 'small muted' }, 'No suggested post has settled yet. Each one is compared with its prediction 3 days after it is published.'),
       c.weeks?.length > 0 && table([{ label: 'Week', cell: (w) => fmt.date(w.week + 'T12:00:00Z') }, { label: 'Posts', r: true, cell: (w) => w.n }, { label: 'Typical miss', r: true, cell: (w) => x(w.typicalMiss) }], c.weeks),
-      h('h3', null, 'Backtest on past weeks'),
+      h('h3', null, 'Accuracy on past weeks'),
       table(
         [
-          { label: 'Setting', cell: (b) => b.name },
+          { label: 'Time range', cell: (b) => rangeName(b.name) },
           { label: 'Posts ranked', r: true, cell: (b) => b.n },
-          { label: 'Rank correlation', r: true, cell: (b) => (b.spearman == null ? h('span', { class: 'tiny faint' }, 'too few') : b.spearman.toFixed(2)) },
+          { label: 'Prediction score', r: true, cell: (b) => (b.spearman == null ? h('span', { class: 'tiny faint' }, 'too few') : b.spearman.toFixed(2)) },
           { label: 'Top third vs bottom', r: true, cell: (b) => x(b.topVsBottom) },
         ],
         pb.backtest,
       ),
-      h('p', { class: 'tiny faint' }, 'Each of the last 4 weeks is ranked by the playbook as it stood before that week. Higher correlation means the setting predicts better.'),
+      h('p', { class: 'tiny faint' }, 'Each of the last 4 weeks is compared with what the playbook would have predicted beforehand. A score closer to 1 is better.'),
       settings,
     ),
   })

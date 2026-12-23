@@ -12,6 +12,8 @@ import * as analytics from './modules/analytics.mjs'
 import * as ai from './modules/ai.mjs'
 import * as inbox from './modules/inbox.mjs'
 import * as intel from './modules/intel/routes.mjs'
+import * as winners from './modules/intel/winner-routes.mjs'
+import * as ads from './modules/intel/ads.mjs'
 import * as automation from './modules/automation/routes.mjs'
 import * as calendar from './modules/intel/calendar.mjs'
 import { startWorker, syncOrg } from './worker.mjs'
@@ -22,18 +24,17 @@ export async function build(sql) {
   const a = auth({ sql })
   const app = createApp({ authenticate: a.authenticate, sql })
   a.routes(app)
-  for (const m of [orgs, auditLog, channels, content, intelligence, analytics, ai, inbox, intel, automation, calendar]) m.routes(app, { sql })
+  for (const m of [orgs, auditLog, channels, content, intelligence, analytics, ai, inbox, intel, winners, ads, automation, calendar]) m.routes(app, { sql })
 
   const syncing = new Set()
   app.route('POST', '/api/v1/sync', { perm: 'content.view', limit: ['sync', 3, 60_000] }, async (ctx) => {
     if (syncing.has(ctx.org.id)) throw new AppError(409, 'busy', 'A sync is already running for this workspace.')
     syncing.add(ctx.org.id)
     try {
-      await syncOrg(sql, ctx.org.id)
+      return { ok: true, failed: await syncOrg(sql, ctx.org.id) }
     } finally {
       syncing.delete(ctx.org.id)
     }
-    return { ok: true }
   })
   // Navigation badges in one indexed round trip.
   app.route('GET', '/api/v1/counts', { perm: 'content.view' }, (ctx) =>

@@ -254,7 +254,7 @@ describe('capturePlan', () => {
     assert.deepEqual(capturePlan({ format: 'VIDEO', product_type: 'REELS', media_url: null, thumbnail_url: null }), []))
   test('IMAGE format but product type REELS is treated as a reel', () =>
     assert.deepEqual(capturePlan({ format: 'IMAGE', product_type: 'REELS', media_url: 'x', thumbnail_url: 't' }), [{ role: 'thumb', position: 0, url: 't' }]))
-  test('carousel → up to 4 slides, covers for video slides', () => {
+  test('carousel → the 2 slides the first read looks at, covers for video slides (winners get every slide later)', () => {
     const children = [
       { mediaType: 'IMAGE', mediaUrl: 'a' },
       { mediaType: 'VIDEO', mediaUrl: 'v', thumbnailUrl: 'vt' },
@@ -266,7 +266,11 @@ describe('capturePlan', () => {
     assert.deepEqual(capturePlan({ format: 'CAROUSEL', children }), [
       { role: 'image', position: 0, url: 'a' },
       { role: 'thumb', position: 1, url: 'vt' },
-      { role: 'image', position: 3, url: 'd' },
+    ])
+    // A slide without a file does not use up one of the two.
+    assert.deepEqual(capturePlan({ format: 'CAROUSEL', children: children.slice(2) }), [
+      { role: 'image', position: 1, url: 'd' },
+      { role: 'image', position: 2, url: 'e' },
     ])
   })
   test('carousel without children falls back to the cover', () =>

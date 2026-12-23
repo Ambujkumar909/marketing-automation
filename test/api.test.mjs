@@ -18,7 +18,7 @@ test('signup creates user, workspace and owner session', async () => {
   assert.equal(s.org.name, 'Acme Foods')
   assert.equal(s.org.role, 'owner')
   assert.ok(s.permissions.includes('members.manage'))
-  assert.match(c.cookie, /^relay=/)
+  assert.match(c.cookie, /^relay-\d+=/)
   const me = await c.get('/api/v1/session')
   assert.equal(me.data.user.email, 'owner@acme.test')
 })

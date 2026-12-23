@@ -1,11 +1,10 @@
 // Background work: publishing due posts, syncing channels and competitors, inbox automation and
 // weekly AI briefs. Every claim uses FOR UPDATE SKIP LOCKED, so several replicas can run safely.
 import { system, tenant } from './db.mjs'
-import { decrypt, encrypt } from './security.mjs'
 import { sendMail, link } from './mailer.mjs'
 import { adapters } from './channels/index.mjs'
 import { ProviderError } from './channels/net.mjs'
-import { mediaFor, readTokenExpiry } from './modules/channels.mjs'
+import { freshCreds, mediaFor, readTokenExpiry } from './modules/channels.mjs'
 import { captureLead, sendReply } from './modules/inbox.mjs'
 import { audit } from './modules/audit.mjs'
 import { runBrief } from './modules/ai.mjs'
@@ -21,6 +20,9 @@ import { runCalendar } from './modules/intel/calendar.mjs'
 import { planAndWrite, settleOutcomes } from './modules/intel/learn.mjs'
 import { DAYPARTS } from './modules/intel/playbook.mjs'
 import { backfill } from './modules/intel/backfill.mjs'
+import { scanWinners } from './modules/intel/winners.mjs'
+import { processDeep, queueReads } from './modules/intel/deep.mjs'
+import { sortOlder, orgsToSort } from './modules/intel/purpose.mjs'
 import { writeCaption } from './modules/ai.mjs'
 import { complete } from './modules/ai.mjs'
 import { config } from './config.mjs'
@@ -79,8 +81,8 @@ export async function recordProfile(tx, orgId, kind, accountId, platform, profil
 
 async function syncChannel(sql, orgId, ch, paused) {
   const a = adapters[ch.platform]
-  const creds = decrypt(ch.credentials)
   try {
+    const creds = await freshCreds(sql, ch)
     const profile = await a.profile(creds)
     await tenant(sql, orgId, async (tx) => {
       const ours = await tx`select id, external_id from posts where channel_id = ${ch.id} and external_id is not null`
@@ -163,23 +165,26 @@ async function syncInbox(sql, orgId, ch, a, creds, paused) {
 }
 
 async function syncCompetitors(sql, orgId) {
-  const due = await tenant(sql, orgId, (tx) => tx`select * from competitors where last_synced_at is null or last_synced_at < ${new Date(Date.now() - COMPETITOR_EVERY)}`)
+  // After the nth failure in a row, retry in 2^n minutes (2, 4, 8, 16, then every 30), not after a full COMPETITOR_EVERY.
+  // The exponent is capped first so a long outage cannot overflow it.
+  const due = await tenant(sql, orgId, (tx) => tx`select * from competitors where last_synced_at is null or last_synced_at < ${new Date(Date.now() - COMPETITOR_EVERY)}
+    or (sync_failures > 0 and last_synced_at <= now() - least(30, power(2, least(5, greatest(1, sync_failures)))) * interval '1 minute')`)
   for (const k of due) {
     const a = adapters[k.platform]
     try {
       let creds = {}
       if (!a.publicCompetitors) {
-        const [ch] = await tenant(sql, orgId, (tx) => tx`select credentials, status, handle, last_error from channels
+        const [ch] = await tenant(sql, orgId, (tx) => tx`select * from channels
           where platform = ${k.platform} and status <> 'disconnected' order by (status = 'active') desc, created_at limit 1`)
         if (!ch) throw new ProviderError(`Connect your own ${a.label} account in Channels to track this competitor.`)
         if (ch.status !== 'active')
           throw new ProviderError(`Competitor tracking goes through your ${a.label} channel @${ch.handle}, which needs reconnecting. ${ch.last_error || ''}`.trim())
-        creds = decrypt(ch.credentials)
+        creds = await freshCreds(sql, ch)
       }
       const p = await a.profile(creds, k.handle)
       await tenant(sql, orgId, async (tx) => {
         await recordProfile(tx, orgId, 'competitor', k.id, k.platform, p)
-        await tx`update competitors set followers = ${p.followers ?? null}, display_name = ${p.name || null}, last_synced_at = now(), last_error = null where id = ${k.id}`
+        await tx`update competitors set followers = ${p.followers ?? null}, display_name = ${p.name || null}, last_synced_at = now(), last_error = null, sync_failures = 0 where id = ${k.id}`
       })
       // First sync only: look back up to 90 days, within the workspace's cap. Each page is its own call.
       if (!k.backfilled_at && a.pagedCompetitors) {
@@ -197,7 +202,7 @@ async function syncCompetitors(sql, orgId) {
       }
     } catch (e) {
       const message = e instanceof ProviderError ? e.message : 'Sync failed unexpectedly.'
-      await tenant(sql, orgId, (tx) => tx`update competitors set last_error = ${message}, last_synced_at = now() where id = ${k.id}`)
+      await tenant(sql, orgId, (tx) => tx`update competitors set last_error = ${message}, last_synced_at = now(), sync_failures = sync_failures + 1 where id = ${k.id}`)
     }
   }
 }
@@ -209,7 +214,11 @@ async function syncCompetitors(sql, orgId) {
 export async function runInsights(sql, { now = new Date(), call = (orgId, opts) => complete(sql, orgId, opts), ai = aiAvailable(), write } = {}) {
   const orgs = await system(sql, (tx) => tx`select distinct org_id id from competitors`)
   let alerts = 0
-  for (const o of orgs) alerts += (await scanAlerts(sql, o.id, { now })).length
+  let reads = 0
+  for (const o of orgs) {
+    alerts += (await scanAlerts(sql, o.id, { now })).length
+    reads += await pickWinners(sql, o.id, { now })
+  }
   let discovered = 0
   if (ai) {
     const due = await system(sql, (tx) => tx`update orgs set categories_checked_at = ${now}
@@ -249,7 +258,7 @@ export async function runInsights(sql, { now = new Date(), call = (orgId, opts) 
   let settled = 0
   const planned = await system(sql, (tx) => tx`select distinct org_id id from post_plans where outcome is null`)
   for (const o of planned) settled += await settleOutcomes(sql, o.id, { now })
-  return { alerts, discovered, drafted, settled }
+  return { alerts, reads, discovered, drafted, settled }
 }
 
 /**
@@ -285,47 +294,83 @@ async function notifyBreaker(sql, orgId, t) {
     ).catch((e) => log({ level: 'warn', task: 'automation', error: 'mail failed: ' + e.message }))
 }
 
+/**
+ * New file links for one competitor post. The networks sign them for a few days only, and each sync renews
+ * just the newest page, so an older winner's link may have run out. Pages back until the post turns up,
+ * renewing the links of every known post on the way (the next read may need one). No numbers change here.
+ */
+export async function refreshLinks(sql, orgId, mediaId, { maxPages = 12 } = {}) {
+  const [m] = await tenant(sql, orgId, (tx) => tx`select m.external_id, k.id, k.platform, k.handle from media m
+    join competitors k on k.id = m.account_id where m.id = ${mediaId} and m.account_kind = 'competitor'`)
+  if (!m) return false
+  const a = adapters[m.platform]
+  let creds = {}
+  if (!a.publicCompetitors) {
+    const [ch] = await tenant(sql, orgId, (tx) => tx`select * from channels where platform = ${m.platform} and status = 'active' order by created_at limit 1`)
+    if (!ch) return false
+    creds = await freshCreds(sql, ch)
+  }
+  let after
+  for (let page = 0; page < maxPages; page++) {
+    let p
+    try {
+      p = await a.profile(creds, m.handle, after ? { after } : {})
+    } catch (e) {
+      if (e instanceof ProviderError) return false
+      throw e
+    }
+    await tenant(sql, orgId, async (tx) => {
+      for (const x of p.posts)
+        await tx`update media set media_url = ${x.mediaUrl || null}, thumbnail_url = ${x.thumbnailUrl || null}, children = ${tx.json(Array.isArray(x.children) ? x.children : [])}
+          where account_id = ${m.id} and platform = ${m.platform} and external_id = ${String(x.externalId)}`
+    })
+    if (p.posts.some((x) => String(x.externalId) === m.external_id)) return true
+    if (!a.pagedCompetitors || !p.next) return false
+    after = p.next
+  }
+  return false
+}
+
+/** Judges one workspace's posts and queues a deeper read for each new winner. */
+export async function pickWinners(sql, orgId, { now = new Date(), reader = Boolean(embedderFrom(config.ml).video) } = {}) {
+  return queueReads(sql, orgId, await scanWinners(sql, orgId, { now }), { now, reader })
+}
+
+/** Syncs every channel and due competitor; returns what could not be updated. */
 export async function syncOrg(sql, orgId) {
   const [org] = await system(sql, (tx) => tx`select paused from orgs where id = ${orgId}`)
   const channels = await tenant(sql, orgId, (tx) => tx`select * from channels where status <> 'disconnected'`)
   for (const ch of channels) await syncChannel(sql, orgId, ch, org.paused)
   await syncCompetitors(sql, orgId)
+  return tenant(sql, orgId, async (tx) => ({
+    channels: (await tx`select platform, handle from channels where status <> 'disconnected' and last_error is not null order by created_at`).map((c) => `${adapters[c.platform]?.label || c.platform} @${c.handle}`),
+    competitors: (await tx`select count(*)::int n from competitors where last_error is not null`)[0].n,
+  }))
 }
 
 const DAY = 86400_000
 export const WARN_DAYS = 7
 
 /**
- * Daily token health check for channels whose platform reports token expiry (Meta) or lets the holder
- * refresh it (Threads). Stores the expiry, refreshes Threads tokens inside the warning window, marks
+ * Daily token health check for channels whose platform reports token expiry (Meta) or that Relay can
+ * renew by itself. Stores the expiry, renews access before the warning window, marks
  * dead tokens as needing reconnection, and emails owners and admins 7 days and 1 day before expiry.
  */
 export async function checkTokens(sql, { now = new Date(), limit = 20 } = {}) {
   const due = await system(sql, (tx) => tx`select * from channels
-    where status <> 'disconnected' and platform in ('instagram', 'facebook', 'threads')
+    where status <> 'disconnected' and (token_renews or platform in ('instagram', 'facebook', 'threads'))
       and (token_checked_at is null or token_checked_at < ${new Date(now - DAY + 60_000)})
     order by token_checked_at nulls first limit ${limit}`)
   for (const ch of due) {
     const a = adapters[ch.platform]
-    let creds = decrypt(ch.credentials)
-    let expiresAt = ch.token_expires_at
     try {
-      const soon = expiresAt && expiresAt - now < WARN_DAYS * DAY
-      // Threads: refresh when the expiry is unknown or close, once the token is at least a day old.
-      if (a.refreshToken && (!expiresAt || soon) && now - ch.created_at > DAY) {
-        const r = await a.refreshToken(creds)
-        creds = r.creds
-        expiresAt = r.expiresAt
-        await tenant(sql, ch.org_id, (tx) => tx`update channels set credentials = ${encrypt(creds)}, token_expires_at = ${expiresAt},
-          token_checked_at = ${now}, token_warned_at = null, status = 'active', last_error = null, error_code = null where id = ${ch.id}`)
-        await audit(sql, { orgId: ch.org_id, action: 'channel.token_refreshed', targetType: 'channel', targetId: ch.id, meta: { platform: ch.platform } })
-        continue
-      }
+      const creds = await freshCreds(sql, ch, { now })
+      let expiresAt = ch.token_expires_at
       const info = await readTokenExpiry(a, creds)
       if (info.error) throw info.error
       if (info.known) expiresAt = info.expiresAt ?? null
       await tenant(sql, ch.org_id, (tx) => tx`update channels set token_expires_at = ${expiresAt}, token_checked_at = ${now} where id = ${ch.id}`)
-      const left = expiresAt ? expiresAt - now : Infinity
+      const left = expiresAt && !a.shortLived ? expiresAt - now : Infinity
       const warned = ch.token_warned_at
       const firstWarning = left <= WARN_DAYS * DAY && !warned
       const lastWarning = left <= DAY && (!warned || expiresAt - warned > 2 * DAY)
@@ -373,7 +418,7 @@ export async function publishOne(sql, post) {
   const a = adapters[result.ch.platform]
   const checkpoint = (fields) => tenant(sql, orgId, (tx) => tx`update posts set ${tx(fields)} where id = ${post.id}`)
   try {
-    const out = await a.publish(decrypt(result.ch.credentials), post, mediaFor(sql, result.asset), checkpoint)
+    const out = await a.publish(await freshCreds(sql, result.ch), post, mediaFor(sql, result.asset), checkpoint)
     await tenant(sql, orgId, async (tx) => {
       await tx`update posts set status = 'published', published_at = now(), external_id = ${out.externalId}, permalink = ${out.permalink},
         error = null, locked_until = null, version = version + 1, updated_at = now() where id = ${post.id}`
@@ -462,8 +507,20 @@ export function startWorker(sql) {
       // Analysis waits in the queue until an API key is configured, instead of failing.
       if (aiAvailable())
         handlers.understand = (s, j) =>
-          processUnderstand(s, j, { call: (opts) => complete(s, j.org_id, opts), embedder, resize: embedder.resize, mode: modeOf(config.intel.analysis) })
-      return drain(sql, handlers)
+          processUnderstand(s, j, { call: (opts) => complete(s, j.org_id, { ...opts, cache: j.more && opts.tier !== 'smart' }), embedder, resize: embedder.resize, mode: modeOf(config.intel.analysis) })
+      return drain(sql, handlers, { warm: ['understand'] })
+    }),
+    // Deeper reads of winners and picked ads, one at a time: a clip can take a minute of the server's processor.
+    loop('deep', 10_000, () => {
+      if (!aiAvailable()) return
+      const { resize, video } = embedderFrom(config.ml)
+      return drain(sql, { deep: (s, j) => processDeep(s, j, { call: (opts) => complete(s, j.org_id, opts), resize, video, refresh: (id) => refreshLinks(s, j.org_id, id) }) }, { limit: 1 })
+    }),
+    // Posts analysed before Relay sorted by purpose: twenty to a call, from their stored notes.
+    loop('sort', 60_000, async () => {
+      if (!aiAvailable()) return
+      for (const o of await orgsToSort(sql))
+        await sortOlder(sql, o.id, { call: (opts) => complete(sql, o.id, opts) }).catch((e) => log({ level: 'warn', task: 'sort', org: o.id, error: e.message }))
     }),
     loop('retention', 3600_000, () => purgeExpired(sql)),
     loop('insights', 3600_000, () => runInsights(sql)),

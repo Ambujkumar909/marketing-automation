@@ -13,10 +13,12 @@ export function connect(url, options = {}) {
 }
 
 // Applies numbered SQL files once, in order, under an advisory lock so replicas can start together.
-export async function migrate(sql) {
-  const dir = new URL('./migrations/', import.meta.url)
+export async function migrate(sql, dir = new URL('./migrations/', import.meta.url)) {
   await sql.begin(async (tx) => {
     await tx`select pg_advisory_xact_lock(7311)`
+    // System context: a migration that updates existing rows must see every workspace's rows. Without
+    // it, forced row-level security silently filters the update down to nothing.
+    await tx`select set_config('app.system', 'on', true)`
     await tx`create table if not exists schema_migrations (name text primary key, applied_at timestamptz not null default now())`
     const done = new Set((await tx`select name from schema_migrations`).map((r) => r.name))
     for (const file of readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()) {

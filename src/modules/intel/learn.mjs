@@ -5,6 +5,9 @@ import { PLAY, DIMS, TEXT_HOOKS, DAYPARTS, BACKTEST_SETTINGS, withRatios, buildP
 import { hookType, spearman } from './hooks.mjs'
 import { containment } from '../automation/checks.mjs'
 import { zonedTime, localDay } from './calendar.mjs'
+import { groupOf } from './winners.mjs'
+import { brief } from './deep.mjs'
+import { longRunning } from './ads.mjs'
 
 const DAY = 86400_000
 
@@ -36,18 +39,22 @@ export async function backtestHistory(tx, { now = new Date(), timeZone = 'UTC', 
 /** Settled, analysed posts in the window (recent ones weigh most), plus settled plans whose post was never analysed. */
 export async function loadPlaybook(tx, { now = new Date(), timeZone = 'UTC', rules } = {}) {
   rules ||= await rulesFor(tx, { now, timeZone })
-  const rows = await tx`select m.id, m.account_kind, m.account_id, m.published_at, m.interactions, m.permalink, m.format media_format,
+  const rows = await tx`select m.id, m.account_kind, m.account_id, m.published_at, m.engagement interactions, m.permalink, m.format media_format,
+      coalesce(l.purpose, u.purpose) purpose, u.verdict, u.ratio judged, d.record deep, d.certainty,
       coalesce(k.handle, c.handle) handle, u.summary, u.fields->>'hook' hook_text, u.fields->>'hook_type' hook, u.fields->>'format_detail' format,
       (select x.slug from media_categories mc join categories x on x.id = mc.category_id and x.status = 'active'
         where mc.media_id = m.id and mc.confidence >= 0.5 order by mc.confidence desc limit 1) theme
     from media m join media_understanding u on u.media_id = m.id
+    left join purpose_labels l on l.media_id = m.id
+    left join deep_reads d on d.media_id = m.id and d.record <> '{}'
     left join competitors k on m.account_kind = 'competitor' and k.id = m.account_id
     left join channels c on m.account_kind = 'channel' and c.id = m.account_id
-    where m.published_at > ${new Date(now - rules.days * DAY)} and m.published_at <= ${new Date(now - rules.settleDays * DAY)}`
+    where m.published_at > ${new Date(now - rules.days * DAY)} and m.published_at <= ${new Date(now - rules.settleDays * DAY)}
+      and not (m.account_kind = 'competitor' and coalesce(l.purpose, u.purpose) is not distinct from 'casual')`
   const posts = withRatios(
     rows.map((r) => {
       const t = localParts(r.published_at, timeZone)
-      return { id: r.id, kind: r.account_kind, accountId: r.account_id, interactions: r.interactions, theme: r.theme, format: r.format, hook: r.hook, slot: slotOf(t.hour, t.weekday), handle: r.handle, summary: r.summary, hookText: r.hook_text, permalink: r.permalink, medium: mediumOf(r.media_format), ageDays: (now - r.published_at) / DAY }
+      return { id: r.id, kind: r.account_kind, accountId: r.account_id, group: groupOf(r), winner: r.verdict === 'winner', judged: r.judged, deep: brief(r.deep, r.certainty), interactions: r.interactions, theme: r.theme, format: r.format, hook: r.hook, slot: slotOf(t.hour, t.weekday), handle: r.handle, summary: r.summary, hookText: r.hook_text, permalink: r.permalink, medium: mediumOf(r.media_format), ageDays: (now - r.published_at) / DAY }
     }),
     rules,
   )
@@ -56,7 +63,11 @@ export async function loadPlaybook(tx, { now = new Date(), timeZone = 'UTC', rul
     where pp.outcome is not null and not exists (select 1 from media m join media_understanding u on u.media_id = m.id where m.post_id = pp.post_id)`
   for (const p of plans) {
     const pick = (d) => p.plan?.picks?.[d]?.value ?? null
-    posts.push({ id: p.post_id, kind: 'channel', accountId: 'plan', theme: pick('theme'), format: pick('format'), hook: pick('hook'), slot: pick('slot'), ratio: p.outcome, fromPlan: true, ageDays: p.published_at ? (now - p.published_at) / DAY : null })
+    // Credit the result to the time the post actually went out, as for analysed posts above. The
+    // planned slot can differ: the calendar falls back to its default hour, or a person reschedules.
+    const when = p.published_at && localParts(p.published_at, timeZone)
+    const slot = when ? slotOf(when.hour, when.weekday) : pick('slot')
+    posts.push({ id: p.post_id, kind: 'channel', accountId: 'plan', theme: pick('theme'), format: pick('format'), hook: pick('hook'), slot, ratio: p.outcome, fromPlan: true, ageDays: p.published_at ? (now - p.published_at) / DAY : null })
   }
   return { posts, playbook: buildPlaybook(posts, rules), rules }
 }
@@ -64,14 +75,16 @@ export async function loadPlaybook(tx, { now = new Date(), timeZone = 'UTC', rul
 // Instagram/Meta media types in plain words, for the creative brief.
 export const mediumOf = (f) => (/REEL|VIDEO/i.test(f || '') ? 'reel' : /CAROUSEL/i.test(f || '') ? 'carousel' : 'photo')
 
+// An example shows the ratio it won on, so the page and the plan never give two numbers for one post.
+const round2 = (x) => (x == null ? null : +x.toFixed(2))
 const evidenceOf = (posts, picks, n = PLAY.examples) => {
   const ids = new Set()
-  for (const d of ['hook', 'theme', 'format']) for (const id of picks[d]?.evidence || []) if (ids.size < n) ids.add(id)
+  for (const d of ['hook', 'theme', 'format']) for (const id of picks[d]?.examples || []) if (ids.size < n) ids.add(id)
   const byId = new Map(posts.map((p) => [p.id, p]))
-  return [...ids].map((id, i) => byId.get(id)).filter((p) => p && !p.fromPlan).map((p, i) => ({ ref: `e${i + 1}`, id: p.id, handle: p.handle, kind: p.kind, hook: p.hookText, summary: p.summary, ratio: p.ratio == null ? null : +p.ratio.toFixed(2), permalink: p.permalink }))
+  return [...ids].map((id, i) => byId.get(id)).filter((p) => p && !p.fromPlan).map((p, i) => ({ ref: `e${i + 1}`, id: p.id, handle: p.handle, kind: p.kind, hook: p.hookText, summary: p.summary, ratio: round2(p.judged ?? p.ratio), permalink: p.permalink, ...(p.deep ? { deep: p.deep, medium: p.medium } : {}) }))
 }
 
-const brief = (p) => ({
+const picksOf = (p) => ({
   theme: p.picks.theme?.value ?? null,
   format: p.picks.format?.value ?? null,
   hook: p.picks.hook?.value ?? null,
@@ -152,24 +165,29 @@ export async function planAndWrite(tx, { goal, platform, limit, write, fixed = {
   const media = posts.filter((x) => (p.picks.format?.evidence || []).includes(x.id)).map((x) => x.medium)
   const medium = fmt === 'reel' ? 'reel' : fmt === 'carousel' ? 'carousel' : media.length ? [...media].sort((a, b) => media.filter((m) => m === b).length - media.filter((m) => m === a).length)[0] : 'photo'
   const moves = await movesBefore(tx, at)
+  // How the best examples are built, shot by shot, for at most two of them: the same medium first.
+  const built = new Set(evidence.filter((e) => e.deep).sort((a, b) => (b.medium === medium) - (a.medium === medium)).slice(0, 2))
+  const ads = await longRunning(tx, { now })
   const forWriter = {
-    ...brief(p),
+    ...picksOf(p),
     themeLabel: labels[p.picks.theme?.value] || p.picks.theme?.value,
     medium,
     ...(day ? { day } : {}),
-    examples: evidence.map((e) => ({ ref: e.ref, hook: e.hook, summary: e.summary, engagement: e.ratio == null ? null : `${e.ratio}× usual` })),
+    examples: evidence.map((e) => ({ ref: e.ref, hook: e.hook, summary: e.summary, engagement: e.ratio == null ? null : `${e.ratio}× usual`, ...(built.has(e) ? { built: e.deep } : {}) })),
+    ...(ads.length ? { ads: ads.map((a) => ({ ranDays: a.days, hook: a.hook, ...a.deep })) } : {}),
   }
   const out = await write(tx, { goal, platform, limit, plan: forWriter })
   const caption = String(out.caption || '').slice(0, limit)
-  const problems = groundingProblems(caption, p, { hookType, containment, examples: posts.filter((x) => evidence.some((e) => e.id === x.id)).map((x) => [x.hookText, x.summary].filter(Boolean).join(' ')) })
+  const problems = groundingProblems(caption, p, { hookType, containment, examples: [...posts.filter((x) => evidence.some((e) => e.id === x.id)).map((x) => [x.hookText, x.summary].filter(Boolean).join(' ')), ...ads.map((a) => a.body)] })
   // The likely range: the picks' beliefs one spread either side, as multiples of the usual.
   const used = DIMS.map((d) => p.picks[d]).filter((a) => a && (a.own || a.competitor))
   const range = used.length ? [Math.exp(used.reduce((s, a) => s + a.mean - a.sd, 0) / used.length), Math.exp(used.reduce((s, a) => s + a.mean + a.sd, 0) / used.length)].map((x) => +x.toFixed(2)) : null
   const why = whyLines(p.picks, { labels, halfLife: r.halfLife })
+  if (!evidence.length) why.push('No winning post uses these picks yet, so the draft follows the plan without an example.')
   if (skip.size) why.push(`Not repeating ${[...skip].map((t) => labels[t] || t).join(', ')}: posted within 3 days of this date.`)
   for (const m of moves) why.push(`This week: @${m.handle} ${m.kind === 'offer' ? 'ran an offer' : m.kind === 'breakout' ? 'had a post far above its usual' : 'posted much more often than usual'} (${localDay(m.created_at, timeZone)}).`)
   const stored = {
-    ...brief(p),
+    ...picksOf(p),
     day,
     themeLabel: forWriter.themeLabel,
     medium,
@@ -178,7 +196,8 @@ export async function planAndWrite(tx, { goal, platform, limit, write, fixed = {
     why,
     brief: { hookLine: out.hookLine ?? null, cta: out.cta ?? null, visual: out.visual ?? null, beats: Array.isArray(out.beats) ? out.beats.slice(0, 8) : [] },
     picks: Object.fromEntries(DIMS.map((d) => [d, p.picks[d] ? { value: p.picks[d].value, lift: p.picks[d].lift, own: p.picks[d].own, competitor: p.picks[d].competitor, fixed: !!p.picks[d].fixed } : null])),
-    evidence,
+    evidence: evidence.map(({ deep, medium: _, ...e }) => e),
+    ads: ads.map((a) => ({ id: a.id, advertiser: a.advertiser, days: a.days })),
   }
   return { caption, review: out.review, angle: out.angle, plan: stored, predicted: p.predicted, problems }
 }
@@ -205,14 +224,14 @@ export function nextSlotTime(slot, now, timeZone, minHours = 2) {
 /** Closes the loop: each planned post's result once its engagement has settled (3 days after publishing). */
 export async function settleOutcomes(sql, orgId, { now = new Date(), rules = PLAY } = {}) {
   return tenant(sql, orgId, async (tx) => {
-    const due = await tx`select pp.post_id, p.channel_id, p.published_at, m.interactions from post_plans pp
+    const due = await tx`select pp.post_id, p.channel_id, p.published_at, m.engagement from post_plans pp
       join posts p on p.id = pp.post_id join media m on m.post_id = p.id
       where pp.outcome is null and p.status = 'published' and p.published_at <= ${new Date(now - rules.settleDays * DAY)}`
     let settled = 0
     for (const d of due) {
-      const prev = await tx`select interactions from media where account_kind = 'channel' and account_id = ${d.channel_id}
-        and published_at < ${d.published_at} and interactions is not null order by published_at desc limit 30`
-      const r = outcomeRatio(d.interactions, prev.map((x) => x.interactions), rules)
+      const prev = await tx`select engagement from media where account_kind = 'channel' and account_id = ${d.channel_id}
+        and published_at < ${d.published_at} and engagement is not null order by published_at desc limit 30`
+      const r = outcomeRatio(d.engagement, prev.map((x) => x.engagement), rules)
       if (r == null) continue
       await tx`update post_plans set outcome = ${r}, settled_at = ${now} where post_id = ${d.post_id}`
       settled++

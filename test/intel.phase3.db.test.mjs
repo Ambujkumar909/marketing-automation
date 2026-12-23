@@ -16,6 +16,8 @@ const rec = (over = {}) => ({
   format_detail: 'static',
   hook: 'Crunch time',
   hook_type: 'none',
+  purpose: 'brand_content',
+  purpose_confidence: 0.9,
   themes: [{ slug: 'taste', confidence: 0.9 }],
   other_label: '',
   products: [],

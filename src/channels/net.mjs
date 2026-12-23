@@ -113,7 +113,8 @@ export async function call(platform, url, { method = 'GET', headers = {}, json, 
       meta.uncertain = write && res.status >= 500
       throw meta
     }
-    const auth = res.status === 401 || res.status === 403
+    // 403 refuses one request (a duplicate post, a missing scope); the login itself still works.
+    const auth = res.status === 401
     const detail = data?.error?.message || data?.message || data?.detail || data?.error_description || data?.title
     throw new ProviderError(
       auth

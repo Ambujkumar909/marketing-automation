@@ -96,7 +96,7 @@ describe('planned drafts', () => {
 describe('calendar and routes', () => {
   test('calendar drafts from the worker carry a plan; a festival keeps its theme and day', async () => {
     await env.superDb`delete from posts where org_id = ${orgA}`
-    const r = await W.runInsights(env.sql, { now: new Date('2026-12-25T06:30:00Z'), ai: true, call: async () => ({ out: { themes: [] }, usage: {}, model: 'x' }), write: async (orgId, tx, o) => ({ caption: o.plan.hook === 'question' ? 'Ready for New Year?' : o.plan.hook === 'number' ? '2027 starts now' : 'New Year, new crunch.', review: { pass: true } }) })
+    const r = await W.runInsights(env.sql, { now: new Date('2026-12-25T06:30:00Z'), ai: true, call: async () => ({ out: { themes: [] }, usage: {}, model: 'x' }), write: async (orgId, tx, o) => ({ caption: o.plan.hook === 'question' ? 'Ready for New Year?' : o.plan.hook === 'number' ? '2027 starts now' : 'Happy New Year from all of us.', review: { pass: true } }) })
     assert.ok(r.drafted >= 1)
     const [pp] = await env.superDb`select pp.plan, pp.grounded, p.scheduled_at from post_plans pp join posts p on p.id = pp.post_id where pp.org_id = ${orgA}`
     assert.equal(pp.plan.theme, 'festival')
@@ -139,6 +139,10 @@ describe('closing the loop', () => {
     const fromPlan = posts.filter((p) => p.fromPlan)
     assert.equal(fromPlan.length, 1)
     assert.equal(fromPlan[0].theme, 'festival')
+    // Credited to when it actually went out (Thu 17 Dec, 12:00 IST), not to the slot the plan picked.
+    const { slotOf, localParts } = await import('../src/modules/intel/playbook.mjs')
+    const t = localParts(new Date(+NOW - 4 * DAY), 'Asia/Kolkata')
+    assert.equal(fromPlan[0].slot, slotOf(t.hour, t.weekday))
     // Once analysed, the record counts instead (never twice).
     const [m] = await env.superDb`select id from media where external_id = 'ext'`
     await ins('media_understanding', { media_id: m.id, org_id: orgA, model: 'stub', prompt_version: 't', confidence: 0.9, fields: { hook_type: 'none', format_detail: 'static' } })

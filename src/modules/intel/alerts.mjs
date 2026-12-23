@@ -166,14 +166,14 @@ export async function scanAlerts(sql, orgId, { now = new Date(), rules = RULES }
     const created = []
     const accounts = await tx`select id, handle from competitors`
     for (const acc of accounts) {
-      const posts = await tx`select m.id, m.caption, m.published_at, m.observed_at, m.interactions, u.fields
+      const posts = await tx`select m.id, m.caption, m.published_at, m.observed_at, m.engagement, u.fields
         from media m left join media_understanding u on u.media_id = m.id
         where m.account_kind = 'competitor' and m.account_id = ${acc.id} and m.published_at <= ${now}
         order by m.published_at desc limit 200`
       if (!posts.length) continue
       const ids = posts.map((p) => p.id)
       const rows = await tx`select media_id, observed_at, coalesce(likes,0)+coalesce(comments,0)+coalesce(shares,0)+coalesce(saves,0) v
-        from media_metrics where media_id = any(${ids}::uuid[]) order by media_id, observed_at`
+        from media_metrics where media_id = any(${ids}::uuid[]) and likes is not null order by media_id, observed_at`
       const byId = new Map(posts.map((p) => [p.id, p]))
       const snaps = new Map()
       for (const r of rows) {
@@ -182,7 +182,7 @@ export async function scanAlerts(sql, orgId, { now = new Date(), rules = RULES }
         list.push({ age: r.observed_at - p.published_at, value: r.v })
         snaps.set(r.media_id, list)
       }
-      const view = (p) => ({ snaps: snaps.get(p.id) || [], until: Math.min(p.observed_at, now) - p.published_at, value: p.interactions })
+      const view = (p) => ({ snaps: snaps.get(p.id) || [], until: Math.min(p.observed_at, now) - p.published_at, value: p.engagement })
 
       // Breakouts and offers on recent posts.
       for (let i = 0; i < posts.length; i++) {

@@ -11,7 +11,7 @@ import { median } from './features.mjs'
 
 export const HOOK_RULES = { chars: 125, k: 20, minSpearman: 0.3, minPosts: 30, maxBacktest: 400 }
 
-const OFFER = /(\d+\s?%|\bsale\b|\boff\b|\bfree\b|\bdiscount\b|\bdeal\b|\bbuy\s?1\b|\bbogo\b|\bgiveaway\b|\blaunch(ed|ing)?\b|\bnew\b|\bcode\b)/i
+const OFFER = /(\d+\s?%|\bsale\b|\boff\b|\bfree\b|\bdiscount\b|\bdeal\b|\bbuy\s?1\b|\bbogo\b|\bgiveaway\b|\blaunch(ed|ing)?\b|\bnew\b(?!\s+year)|\bcode\b)/i
 const QUESTION = /^(how|what|when|where|why|which|who|can|do|does|did|is|are|ever|kya|kaise|kab|kahan|kyu|kyun|क्या|कैसे|कब|कहाँ|क्यों)\b/iu
 const NUMBER = /(\d|\b(one|two|three|four|five|six|seven|eight|nine|ten|hundred|thousand|lakh|crore)\b)/i
 
@@ -90,12 +90,12 @@ export async function hookLab(tx, { caption }, embedder, rules = HOOK_RULES) {
   const hook = opening(caption, rules.chars)
   const type = hookType(caption)
   const rows = await tx`select m.id, m.account_kind, coalesce(k.handle, c.handle) handle, u.fields->>'hook' hook, u.fields->>'hook_type' hook_type,
-      (u.computed->'engagement'->>'ratio')::float ratio, e.vec::text v, e.model emb_model
+      case when u.verdict is null then (u.computed->'engagement'->>'ratio')::float else u.ratio::float end ratio, e.vec::text v, e.model emb_model
     from media_understanding u join media m on m.id = u.media_id
     left join media_embeddings e on e.media_id = m.id and e.space = 'hook'
     left join competitors k on m.account_kind = 'competitor' and k.id = m.account_id
     left join channels c on m.account_kind = 'channel' and c.id = m.account_id
-    where m.published_at > now() - interval '365 days'
+    where m.published_at > now() - interval '365 days' and u.verdict is distinct from 'casual'
     order by m.published_at desc limit ${rules.maxBacktest}`
   const records = rows.map((r) => ({ ...r, hookType: r.hook_type, vec: r.v ? r.v.slice(1, -1).split(',').map(Number) : null }))
   const out = { hook, hookType: type, typeStats: typeStats(records), neighbours: [], prediction: null, quality: null }

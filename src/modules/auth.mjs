@@ -17,9 +17,10 @@ import { can, permissionsFor, ROLES } from './rbac.mjs'
 import { audit } from './audit.mjs'
 import { sendMail, trySendMail, mailEnabled, link } from '../mailer.mjs'
 
-const IDLE_MS = 12 * 3600_000
-const ABSOLUTE_MS = 14 * 24 * 3600_000
-const COOKIE = config.secureCookies ? '__Host-relay' : 'relay'
+// Every use extends a sign-in, so it lasts until the person signs out or stays away this long.
+const SESSION_MS = 30 * 24 * 3600_000
+// Browsers share cookies between ports, so two local copies need different names or they sign each other out.
+const COOKIE = config.secureCookies ? '__Host-relay' : 'relay-' + (config.publicUrl.port || 80)
 const unauthorized = (msg = 'Please sign in to continue.') => new AppError(401, 'unauthenticated', msg)
 
 function setCookie(res, value, maxAgeSec) {
@@ -53,9 +54,9 @@ export function auth({ sql }) {
       mfa_pending: mfaPending,
       ip: ctx.ip,
       user_agent: ctx.ua,
-      expires_at: new Date(Date.now() + (mfaPending ? 10 * 60_000 : ABSOLUTE_MS)),
+      expires_at: new Date(Date.now() + (mfaPending ? 10 * 60_000 : SESSION_MS)),
     })}`
-    setCookie(ctx.res, t, mfaPending ? 600 : ABSOLUTE_MS / 1000)
+    setCookie(ctx.res, t, mfaPending ? 600 : SESSION_MS / 1000)
     ctx.newToken = t
   }
 
@@ -87,13 +88,13 @@ export function auth({ sql }) {
       select s.org_id, s.mfa_pending, s.last_seen_at, s.created_at, u.id, u.email, u.name, u.email_verified_at, u.totp_enabled
       from sessions s join users u on u.id = s.user_id
       where s.token_hash = ${hash} and s.expires_at > now()`
-    if (!s || Date.now() - s.last_seen_at > IDLE_MS) {
-      if (s) await sql`delete from sessions where token_hash = ${hash}`
-      throw unauthorized('Your session has expired. Please sign in again.')
-    }
+    if (!s) throw unauthorized('Your session has expired. Please sign in again.')
     if (s.mfa_pending && !opts.mfa) throw unauthorized('Enter your two-factor code to continue.')
     // Sliding refresh, written at most every five minutes to keep reads cheap.
-    if (Date.now() - s.last_seen_at > 5 * 60_000) await sql`update sessions set last_seen_at = now() where token_hash = ${hash}`
+    if (!s.mfa_pending && Date.now() - s.last_seen_at > 5 * 60_000) {
+      await sql`update sessions set last_seen_at = now(), expires_at = ${new Date(Date.now() + SESSION_MS)} where token_hash = ${hash}`
+      setCookie(ctx.res, t, SESSION_MS / 1000)
+    }
     ctx.sessionHash = hash
     ctx.user = { id: s.id, email: s.email, name: s.name, verified: !!s.email_verified_at, totp: s.totp_enabled }
     ctx.mfaPending = s.mfa_pending
@@ -393,7 +394,7 @@ export function auth({ sql }) {
 
     // Lets an owner or admin confirm the SMTP settings work by sending themselves an email.
     app.route('POST', '/api/v1/mail/test', { perm: 'org.manage', limit: ['mail-test', 3, 600_000] }, async (ctx) => {
-      if (!mailEnabled) throw new AppError(409, 'mail_off', 'Email is not configured. Set SMTP_URL and MAIL_FROM in .env.relay, then restart the app.')
+      if (!mailEnabled) throw new AppError(409, 'mail_off', 'Email is not set up yet. Contact your administrator.')
       try {
         await sendMail(ctx.user.email, 'Relay test email', `This is a test email from Relay for ${ctx.org.name}. Email delivery works.`)
       } catch (e) {

@@ -2,9 +2,9 @@
 // up to the workspace's cap, are stored like any synced post and so analysed once each. Later syncs
 // fetch only the newest page. The cost estimate uses the lean analysis's measured size per post.
 export const BACKFILL = { days: 90, maxPages: 12 }
-// Lean one-pass analysis per post (Haiku 5.5, $0.10 / $0.50 per million tokens): about 1,550 input
-// tokens (a 504 px image is about 410 of them; cached instructions) and 250 output tokens, rounded up.
-export const PER_POST_USD = 0.00025
+// Lean one-pass analysis per post (Haiku 5.5, $0.10 / $0.50 per million tokens): about 1,700 input
+// tokens (a 504 px image is about 270 of them; cached instructions) and 260 output tokens, rounded up.
+export const PER_POST_USD = 0.0003
 
 /** What a look back costs: posts × lean analysis, per competitor and for several. */
 export const backfillEstimate = (cap, competitors = 1) => ({ posts: cap * competitors, usd: +(cap * competitors * PER_POST_USD).toFixed(3) })

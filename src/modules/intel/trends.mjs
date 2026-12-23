@@ -5,6 +5,7 @@
 // them. No model call.
 import { median } from './features.mjs'
 import { withRatios, slotOf, localParts, PLAY } from './playbook.mjs'
+import { groupOf } from './winners.mjs'
 
 export const TREND_RULES = { days: 14, weeks: 8, settleDays: 3, minPosts: 3, evidence: 12, minConfidence: 0.5, risingBy: 0.1 }
 const DAY = 86400_000
@@ -63,7 +64,9 @@ export function computeTrends(posts, { now = new Date(), timeZone = 'UTC', rules
     now: (p) => p.age < rules.days,
     before: (p) => p.age >= rules.days && p.age < 2 * rules.days,
   }
-  const pick = (side, period) => all.filter((p) => sideOf(p) === side && periods[period](p))
+  // Casual posts (team photos, greetings) count toward posting rate only: they say nothing about content.
+  const content = (side) => all.filter((p) => sideOf(p) === side && !p.casual)
+  const pick = (side, period) => content(side).filter(periods[period])
   const stat = (ps, base) => {
     const rated = ps.map((p) => p.ratio).filter((r) => r != null)
     return { n: ps.length, share: base.length ? round(ps.length / base.length) : null, lift: rated.length >= rules.minPosts ? round(median(rated)) : null, rated: rated.length, ids: idsOf(ps, rules.evidence) }
@@ -74,7 +77,7 @@ export function computeTrends(posts, { now = new Date(), timeZone = 'UTC', rules
     const out = []
     for (const s of sides) {
       const base = { now: pick(s, 'now'), before: pick(s, 'before') }
-      const inWeeks = all.filter((p) => sideOf(p) === s && weeks.includes(p.week))
+      const inWeeks = content(s).filter((p) => weeks.includes(p.week))
       const values = [...new Set([...base.now, ...base.before].map((p) => p[dim]).filter(Boolean))]
       for (const v of values) {
         const cur = stat(base.now.filter((p) => p[dim] === v), base.now)
@@ -101,7 +104,7 @@ export function computeTrends(posts, { now = new Date(), timeZone = 'UTC', rules
   // Posting times over both periods (two weeks alone is too few posts per time slot to judge).
   const times = []
   for (const s of sides) {
-    const ps = all.filter((p) => sideOf(p) === s && p.age < 2 * rules.days && p.ratio != null)
+    const ps = content(s).filter((p) => p.age < 2 * rules.days && p.ratio != null)
     for (const slot of [...new Set(ps.map((p) => p.slot))].sort()) {
       const hit = ps.filter((p) => p.slot === slot)
       times.push({ slot, side: s, n: hit.length, lift: hit.length >= rules.minPosts ? round(median(hit.map((p) => p.ratio))) : null, ids: idsOf(hit, rules.evidence) })
@@ -116,7 +119,7 @@ export function computeTrends(posts, { now = new Date(), timeZone = 'UTC', rules
     side: s,
     now: offerStat(pick(s, 'now').filter(isOffer)),
     before: offerStat(pick(s, 'before').filter(isOffer)),
-    weeks: weeks.map((w) => ({ week: w, ...offerStat(all.filter((p) => sideOf(p) === s && p.week === w && isOffer(p))) })),
+    weeks: weeks.map((w) => ({ week: w, ...offerStat(content(s).filter((p) => p.week === w && isOffer(p))) })),
   }))
 
   // Posting rate per account: posts per week now against before.
@@ -151,15 +154,15 @@ export async function loadTrends(tx, { now = new Date(), timeZone = 'UTC', rules
     rules = { ...TREND_RULES, days: o?.trend_days ?? TREND_RULES.days }
   }
   const since = new Date(+now - Math.max(rules.weeks * 7 + 7, 2 * rules.days, 28) * DAY)
-  const rows = await tx`select m.id, m.account_kind, m.account_id, m.published_at, m.interactions,
+  const rows = await tx`select m.id, m.account_kind, m.account_id, m.published_at, m.engagement interactions, coalesce(l.purpose, u.purpose) purpose,
       coalesce(k.handle, c.handle) handle, u.fields->>'format_detail' format, u.fields->>'hook_type' hook, u.fields->>'offer' offer,
       (select x.slug from media_categories mc join categories x on x.id = mc.category_id and x.status = 'active'
         where mc.media_id = m.id and mc.confidence >= ${rules.minConfidence} order by mc.confidence desc limit 1) theme
-    from media m join media_understanding u on u.media_id = m.id
+    from media m join media_understanding u on u.media_id = m.id left join purpose_labels l on l.media_id = m.id
     left join competitors k on m.account_kind = 'competitor' and k.id = m.account_id
     left join channels c on m.account_kind = 'channel' and c.id = m.account_id
     where m.published_at > ${since} and m.published_at <= ${now}`
-  const posts = rows.map((r) => ({ id: r.id, kind: r.account_kind, accountId: r.account_id, handle: r.handle, publishedAt: r.published_at, interactions: r.interactions, theme: r.theme, format: r.format, hook: r.hook, offer: r.offer }))
+  const posts = rows.map((r) => ({ id: r.id, kind: r.account_kind, accountId: r.account_id, handle: r.handle, publishedAt: r.published_at, interactions: r.interactions, theme: r.theme, format: r.format, hook: r.hook, offer: r.offer, group: groupOf(r), casual: r.account_kind === 'competitor' && r.purpose === 'casual' }))
   const labels = Object.fromEntries((await tx`select slug, label from categories where facet = 'theme'`).map((c) => [c.slug, c.label]))
   return { ...computeTrends(posts, { now, timeZone, rules }), labels }
 }

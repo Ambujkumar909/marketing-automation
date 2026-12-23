@@ -111,6 +111,31 @@ export function icon(name, cls = '') {
   return s
 }
 
+// Subtle 3D lean towards the pointer. Fine pointers only and never under reduced motion (checked on
+// every move, so a changed setting applies at once). Listeners live on the node, so they die with it.
+export function tilt(el, { max = 2.5, signal } = {}) {
+  const fine = matchMedia('(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)')
+  let frame = 0
+  const reset = () => {
+    cancelAnimationFrame(frame)
+    el.style.removeProperty('--rx')
+    el.style.removeProperty('--ry')
+  }
+  el.classList.add('tilt')
+  el.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'touch' || !fine.matches) return reset()
+    cancelAnimationFrame(frame)
+    frame = requestAnimationFrame(() => {
+      const r = el.getBoundingClientRect()
+      el.style.setProperty('--rx', (((r.top - e.clientY) / r.height + 0.5) * 2 * max).toFixed(2) + 'deg')
+      el.style.setProperty('--ry', (((e.clientX - r.left) / r.width - 0.5) * 2 * max).toFixed(2) + 'deg')
+    })
+  }, { signal })
+  el.addEventListener('pointerleave', reset, { signal })
+  signal?.addEventListener('abort', reset, { once: true })
+  return el
+}
+
 // ---------- API ----------
 export class ApiError extends Error {
   constructor(status, code, message, fields) {
@@ -126,14 +151,25 @@ export async function api(method, path, body, { signal, raw, headers } = {}) {
   if (key && inflight.has(key)) return inflight.get(key)
   const p = (async () => {
     let res
-    try {
-      res = await fetch(path, {
+    const send = () =>
+      fetch(path, {
         method,
         signal,
         credentials: 'same-origin',
         headers: raw ? headers : body !== undefined ? { 'content-type': 'application/json' } : undefined,
         body: raw ? body : body !== undefined ? JSON.stringify(body) : undefined,
       })
+    try {
+      // Reading twice is harmless, so ride out a dropped connection or a restarting server. Changes are never resent.
+      for (const wait of key ? [400, 1200] : []) {
+        res = await send().catch((e) => {
+          if (e.name === 'AbortError') throw e
+        })
+        if (res && ![502, 503, 504].includes(res.status)) break
+        res = null
+        await new Promise((r) => setTimeout(r, wait))
+      }
+      res ||= await send()
     } catch (e) {
       if (e.name === 'AbortError') throw e
       throw new ApiError(0, 'network', navigator.onLine ? 'Relay could not be reached. Check your connection and try again.' : 'You are offline. Reconnect and try again.')
@@ -143,7 +179,7 @@ export async function api(method, path, body, { signal, raw, headers } = {}) {
     if (!res.ok) {
       const e = data?.error
       if (res.status === 401 && e?.code !== 'invalid_credentials' && e?.code !== 'invalid_code') onUnauthorized()
-      throw new ApiError(res.status, e?.code || 'error', e?.message || `Something went wrong (${res.status}). Try again.`, e?.fields)
+      throw new ApiError(res.status, e?.code || 'error', e?.message || 'Something went wrong. Try again.', e?.fields)
     }
     return data
   })()
@@ -234,17 +270,22 @@ export const fromLocalInput = (s) => {
 export const btn = (label, { kind = '', ic, onclick, type = 'button', title, sm, disabled, attrs } = {}) =>
   h('button', { class: ['btn', kind, sm && 'sm', !label && 'icon'].filter(Boolean).join(' '), type, onclick, title, 'aria-label': !label ? title : null, disabled, ...attrs }, ic && icon(ic), label)
 
+// Take the button before any await: event.currentTarget is empty once the handler has yielded.
 export async function busy(button, fn) {
-  if (button.getAttribute('aria-busy') === 'true') return
+  if (!button) return fn()
+  // a second press while it runs never settles, so it cannot report a result of its own
+  if (button.getAttribute('aria-busy') === 'true') return new Promise(() => {})
   button.setAttribute('aria-busy', 'true')
+  button.style.width = button.offsetWidth + 'px' // hold the width while the spinner is in
   const old = button.querySelector('.i')
-  const spin = icon('refresh')
+  const spin = icon('refresh', 'sm')
   if (old) old.replaceWith(spin)
   else button.prepend(spin)
   try {
     return await fn()
   } finally {
     button.removeAttribute('aria-busy')
+    button.style.width = ''
     if (old) spin.replaceWith(old)
     else spin.remove()
   }
@@ -267,9 +308,10 @@ const STATUS = {
 }
 export const statusMark = (s, label) => {
   const [cls, ic, text] = STATUS[s] || ['', 'info', s]
-  return h('span', { class: 'st ' + cls }, icon(ic), label || text)
+  return h('span', { class: 'st ' + cls + (s === 'pending_approval' ? ' hatch' : '') }, icon(ic), label || text)
 }
 export const statusLabel = (s) => (STATUS[s] || [, , s])[2]
+export const statusIcon = (s) => (STATUS[s] || [, 'info'])[1]
 
 export function delta(k, { suffix = '' } = {}) {
   if (!k || k.delta == null || !isFinite(k.delta)) return h('span', { class: 'delta flat' }, 'No prior data')
@@ -278,11 +320,35 @@ export function delta(k, { suffix = '' } = {}) {
   return h('span', { class: 'delta ' + dir }, icon(k.delta > 0.5 ? 'up' : k.delta < -0.5 ? 'dn' : 'flat'), fmt.pct(Math.abs(k.delta), 1), suffix)
 }
 
-export function empty(title, text, action) {
-  return h('div', { class: 'empty' }, h('div', { class: 'art', 'aria-hidden': 'true' }), h('h3', null, title), text && h('p', null, text), action)
+// Empty-state picture: three stacked cards with a glyph for the kind of page, and a badge.
+const ART_KIND = { '/inbox': 'inbox', '/leads': 'inbox', '/media': 'media', '/analytics': 'reports', '/competitors': 'reports', '/intel': 'reports', '/reports': 'reports', '/planner': 'reports', '/audit': 'reports' }
+const ART_BADGE = { posts: ['calendar', 'blue'], inbox: ['msg', 'violet'], media: ['image', 'amber'], reports: ['report', 'green'], 404: ['compass', 'blue'] }
+function art(kind) {
+  const r = (cls, x, y, width, height, rx) => svg('rect', { class: cls, x, y, width, height, rx })
+  const c = (cls, cx, cy, rad) => svg('circle', { class: cls, cx, cy, r: rad })
+  const p = (cls, d) => svg('path', { class: cls, d })
+  const glyph = {
+    posts: () => [r('a-tint', 50, 31, 60, 26, 6), r('a-bar', 50, 64, 44, 5, 2.5), r('a-bar', 50, 74, 30, 5, 2.5), c('a-accent', 52, 83, 3), c('a-accent', 61, 83, 3)],
+    inbox: () => [r('a-tint', 50, 32, 46, 20, 8), p('a-tint', 'M56 52l-3 7 10-7z'), r('a-bar', 57, 38, 30, 3, 1.5), r('a-bar', 57, 44, 20, 3, 1.5), r('a-accent', 66, 62, 44, 18, 8)],
+    media: () => [r('a-tint', 49, 30, 62, 50, 7), c('a-sun', 63, 44, 6), p('a-accent', 'M49 74l18-20 12 13 9-9 23 18q-1 4-6 4H55q-5 0-6-6z')],
+    reports: () => [r('a-bar', 50, 80, 60, 1.5, 0), ...[[54, 18], [68, 28], [82, 22], [96, 40]].map(([x, ht], i) => r(i % 2 ? 'a-accent' : 'a-tint', x, 80 - ht, 9, ht, 3))],
+    404: () => [svg('rect', { class: 'a-dash', x: 50, y: 31, width: 60, height: 50, rx: 8 }), svg('text', { class: 'a-num', x: 80, y: 62, 'text-anchor': 'middle' }, '404')],
+  }[kind]()
+  const [name, hue] = ART_BADGE[kind]
+  const badge = icon(name)
+  for (const [k, v] of [['x', 113], ['y', 18], ['width', 14], ['height', 14]]) badge.setAttribute(k, v)
+  return svg('svg', { class: 'art', viewBox: '0 0 160 112', width: 160, height: 112, 'aria-hidden': 'true', focusable: 'false' },
+    svg('ellipse', { class: 'a-floor', cx: 80, cy: 102, rx: 52, ry: 6 }),
+    svg('g', { transform: 'rotate(-10 62 58)' }, r('a-back', 30, 24, 66, 64, 10)),
+    svg('g', { transform: 'rotate(8 100 56)' }, r('a-mid', 68, 20, 64, 66, 10)),
+    r('a-edge', 40, 25, 80, 70, 12), r('a-face', 40, 21, 80, 70, 12), ...glyph,
+    c('a-edge', 120, 28, 12), c('a-badge ' + hue, 120, 25, 12), badge)
+}
+export function empty(title, text, action, kind = ART_KIND[location.pathname] || 'posts') {
+  return h('div', { class: 'empty' }, art(kind), h('p', { class: 'empty-t' }, title), text && h('p', null, text), action)
 }
 export const skeleton = (rows = 4) =>
-  h('div', { class: 'stack', 'aria-busy': 'true', 'aria-label': 'Loading' }, Array.from({ length: rows }, (_, i) => h('div', { class: 'sk', style: null, dataset: { w: i } })))
+  h('div', { class: 'stack', 'aria-busy': 'true', 'aria-label': 'Loading' }, Array.from({ length: rows }, (_, i) => h('div', { class: 'sk', dataset: { w: i } })))
 
 export const avatar = (name) =>
   h('span', { class: 'avatar', 'aria-hidden': 'true' }, (name || '?').split(/\s+/).map((x) => x[0]).slice(0, 2).join('').toUpperCase())
@@ -303,21 +369,24 @@ export function table(cols, rows, { onRow, empty: emptyNode } = {}) {
     { class: 'tbl-wrap' },
     h(
       'table',
-      { class: 'tbl' },
-      h('thead', null, h('tr', null, cols.map((c) => h('th', { class: [c.r && 'r', c.hide && 'hide-sm'].filter(Boolean).join(' '), scope: 'col' }, c.label)))),
+      // On phones each row becomes a card of label/value lines. CSS display changes strip the native table
+      // semantics there, so the roles are stated.
+      { class: 'tbl cards', role: 'table' },
+      h('thead', { role: 'rowgroup' }, h('tr', { role: 'row' }, cols.map((c) => h('th', { class: c.r ? 'r' : null, scope: 'col', role: 'columnheader' }, c.label)))),
       h(
         'tbody',
-        null,
+        { role: 'rowgroup' },
         rows.map((r) =>
           h(
             'tr',
             {
+              role: 'row',
               class: onRow ? 'click' : null,
               tabindex: onRow ? 0 : null,
               onclick: onRow ? () => onRow(r) : null,
               onkeydown: onRow ? (e) => e.key === 'Enter' && onRow(r) : null,
             },
-            cols.map((c) => h('td', { class: [c.r && 'r num', c.hide && 'hide-sm', c.cls].filter(Boolean).join(' ') }, c.cell(r))),
+            cols.map((c) => h('td', { class: [c.r && 'r num', c.cls].filter(Boolean).join(' '), role: 'cell', dataset: { label: c.label } }, h('div', { class: 'v' }, c.cell(r)))),
           ),
         ),
       ),
@@ -350,6 +419,7 @@ export function formError(form, e) {
     f.classList.remove('invalid')
     f.querySelector('.err').hidden = true
   })
+  form.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'))
   form.querySelector(':scope > .form-error')?.remove()
   if (!e) return
   let placed = false
@@ -359,9 +429,11 @@ export function formError(form, e) {
       if (f) {
         f.classList.add('invalid')
         const er = f.querySelector('.err')
-        er.textContent = e.message
+        er.replaceChildren(icon('alert', 'sm'), e.message)
         er.hidden = false
-        if (!placed) f.querySelector('input,textarea,select')?.focus()
+        const control = f.querySelector('input,textarea,select')
+        control?.setAttribute('aria-invalid', 'true')
+        if (!placed) control?.focus()
         placed = true
       }
     }
@@ -403,14 +475,28 @@ export function toast(message, { bad } = {}) {
   const box = document.querySelector('.toasts') || document.body.appendChild(h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' }))
   const t = h('div', { class: 'toast' + (bad ? ' bad' : '') }, icon(bad ? 'stop' : 'check', 'sm'), h('span', null, message))
   box.append(t)
-  setTimeout(() => t.remove(), bad ? 6000 : 3200)
+  setTimeout(() => {
+    t.classList.add('off')
+    setTimeout(() => t.remove(), 200)
+  }, bad ? 6000 : 3200)
+}
+// Copying can be refused by the browser, so say so instead of failing silently.
+export const copy = async (text, done) => {
+  try {
+    await navigator.clipboard.writeText(text)
+    toast(done)
+  } catch {
+    toast('Could not copy. Select the text and copy it instead.', { bad: true })
+  }
 }
 export const fail = (e) => e?.name !== 'AbortError' && toast(e?.message || 'Something went wrong.', { bad: true })
 
 // Side drawer on desktop, bottom sheet on phones. Returns {el, body, foot, close}.
 let openDrawer = null
-export function drawer(title, { wide, onClose } = {}) {
-  openDrawer?.close(true)
+// over: open on top of the current drawer and return to it, instead of replacing it.
+export function drawer(title, { wide, onClose, over } = {}) {
+  const under = over ? openDrawer : null
+  if (!under) closeDrawer(true)
   const last = document.activeElement
   const scrim = h('div', { class: 'scrim' })
   const body = h('div', { class: 'body' })
@@ -431,11 +517,11 @@ export function drawer(title, { wide, onClose } = {}) {
     heading,
     close(instant) {
       if (openDrawer !== api) return
-      openDrawer = null
+      openDrawer = under
       document.removeEventListener('keydown', key)
       el.classList.remove('on')
       scrim.classList.remove('on')
-      document.documentElement.style.overflow = ''
+      if (!under) document.documentElement.style.overflow = ''
       const done = () => (el.remove(), scrim.remove())
       instant ? done() : setTimeout(done, 300)
       onClose?.()
@@ -443,6 +529,7 @@ export function drawer(title, { wide, onClose } = {}) {
     },
   }
   const key = (e) => {
+    if (document.querySelector('dialog[open], .menu')) return // whatever is on top handles its own keys
     if (e.key === 'Escape') api.close()
     if (e.key === 'Tab') {
       const f = [...el.querySelectorAll('button,a[href],input,select,textarea,[tabindex="0"]')].filter((x) => !x.disabled && x.offsetParent)
@@ -463,19 +550,21 @@ export function drawer(title, { wide, onClose } = {}) {
   openDrawer = api
   return api
 }
-export const closeDrawer = () => openDrawer?.close()
+export function closeDrawer(instant) {
+  while (openDrawer) openDrawer.close(instant)
+}
 
 // Promise-based confirm built on <dialog>. Optional typed confirmation and a note field.
 export function confirmBox({ title, text, ok = 'Confirm', danger, typed, note, check } = {}) {
   return new Promise((resolve) => {
-    const d = h('dialog', { class: 'dlg' })
+    const d = h('dialog', { class: 'dlg', 'aria-labelledby': 'confirm-t' })
     const typedIn = typed && input({ autocomplete: 'off', name: 'typed', required: true })
     const noteIn = note && textarea({ name: 'note', rows: 3, required: note.required, placeholder: note.placeholder || '' })
     const checkIn = check && h('input', { type: 'checkbox', name: 'check', required: true })
     const form = h(
       'form',
       { method: 'dialog' },
-      h('h2', null, title),
+      h('h2', { id: 'confirm-t' }, title),
       text && h('p', { class: 'muted' }, text),
       typedIn && field(`Type “${typed}” to confirm`, typedIn),
       noteIn && field(note.label, noteIn),
@@ -501,8 +590,9 @@ export function confirmBox({ title, text, ok = 'Confirm', danger, typed, note, c
 }
 
 // Anchored popover menu.
+let closeMenu
 export function menu(anchor, items) {
-  document.querySelector('.menu')?.remove()
+  closeMenu?.()
   const m = h(
     'div',
     { class: 'menu', role: 'menu' },
@@ -511,24 +601,35 @@ export function menu(anchor, items) {
         ? h('hr')
         : it.label && !it.onclick && !it.href
           ? h('div', { class: 'lab' }, it.label)
-          : h(it.href ? 'a' : 'button', { role: 'menuitem', href: it.href, onclick: () => (m.remove(), it.onclick?.()), class: it.danger ? 'danger' : null }, it.ic && icon(it.ic), h('span', { class: 'clip' }, it.label), it.on && icon('check', 'sm')),
+          : h(it.href ? 'a' : 'button', { role: 'menuitem', href: it.href, onclick: () => (close(), anchor.focus({ preventScroll: true }), it.onclick?.()), class: it.danger ? 'danger' : null }, it.ic && icon(it.ic), h('span', { class: 'clip' }, it.label), it.on && icon('check', 'sm')),
     ),
   )
   document.body.append(m)
+  anchor.setAttribute('aria-expanded', 'true')
   const r = anchor.getBoundingClientRect()
   const mr = m.getBoundingClientRect()
   m.style.left = Math.max(8, Math.min(r.left, window.innerWidth - mr.width - 8)) + 'px'
   m.style.top = (r.bottom + mr.height + 8 > window.innerHeight ? Math.max(8, r.top - mr.height - 6) : r.bottom + 6) + 'px'
   m.querySelector('button,a')?.focus()
   const off = (e) => {
-    if (e.type === 'keydown' && e.key !== 'Escape') return
-    if (e.type === 'pointerdown' && m.contains(e.target)) return
+    if (e.type === 'pointerdown') return m.contains(e.target) ? undefined : close()
+    const items = [...m.querySelectorAll('button,a')]
+    const to = { ArrowDown: items.indexOf(document.activeElement) + 1, ArrowUp: items.indexOf(document.activeElement) - 1, Home: 0, End: -1 }[e.key]
+    if (to !== undefined) return e.preventDefault(), items.at(to % items.length).focus()
+    const leaving = e.key === 'Tab' && document.activeElement === items[e.shiftKey ? 0 : items.length - 1]
+    if (e.key !== 'Escape' && !leaving) return
+    e.preventDefault()
+    close()
+    anchor.focus()
+  }
+  const close = (closeMenu = () => {
     m.remove()
+    anchor.setAttribute('aria-expanded', 'false')
     document.removeEventListener('pointerdown', off, true)
     document.removeEventListener('keydown', off)
-    if (e.type === 'keydown') anchor.focus()
-  }
+  })
   setTimeout(() => {
+    if (!m.isConnected) return
     document.addEventListener('pointerdown', off, true)
     document.addEventListener('keydown', off)
   })

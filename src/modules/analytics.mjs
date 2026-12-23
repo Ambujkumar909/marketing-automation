@@ -1,5 +1,5 @@
 import { bad, notFound, v } from '../http.mjs'
-import { cadence } from './intelligence.mjs'
+import { cadence, formatName } from './intelligence.mjs'
 
 const DAY = 86400_000
 const pct = (a, b) => (b ? +(((a - b) / Math.abs(b)) * 100).toFixed(1) : a ? null : 0)
@@ -136,8 +136,8 @@ export async function insights(tx, org, w, k) {
   const fm = await tx`select format, count(*)::int n, percentile_cont(0.5) within group (order by interactions) med
     from media where account_kind = 'channel' and published_at > now() - interval '90 days' and interactions is not null group by format having count(*) >= 3 order by med desc`
   if (fm.length >= 2 && fm[1].med > 0 && fm[0].med / fm[1].med >= 1.3)
-    add('opportunity', `${fm[0].format.toLowerCase()} posts earn ${(fm[0].med / fm[1].med).toFixed(1)}× more`,
-      `Median ${Math.round(fm[0].med)} interactions (${fm[0].n} posts) versus ${Math.round(fm[1].med)} for ${fm[1].format.toLowerCase()} (${fm[1].n} posts) over 90 days.`, { metric: 'interactions' })
+    add('opportunity', `${formatName(fm[0].format)} posts earn ${(fm[0].med / fm[1].med).toFixed(1)}× more`,
+      `Median ${Math.round(fm[0].med)} interactions (${fm[0].n} posts) versus ${Math.round(fm[1].med)} for ${formatName(fm[1].format).toLowerCase()} (${fm[1].n} posts) over 90 days.`, { metric: 'interactions' })
   const plans = await cadence(tx, org)
   for (const p of plans)
     if (p.benchmark != null && p.current < p.benchmark * 0.6)
@@ -147,7 +147,7 @@ export async function insights(tx, org, w, k) {
   const [stuck] = await tx`select count(*)::int n from leads where stage = 'new' and created_at < now() - interval '3 days'`
   if (stuck.n) add('warning', `${stuck.n} lead${stuck.n > 1 ? 's' : ''} not qualified after 3 days`, 'Review and move them through the pipeline.', { page: 'leads' })
   const [review] = await tx`select count(*)::int n from posts where status in ('failed','needs_review')`
-  if (review.n) add('critical', `${review.n} post${review.n > 1 ? 's' : ''} need attention`, 'Publishing failed or could not be confirmed. Check the platform before retrying.', { page: 'posts', filter: 'attention' })
+  if (review.n) add('critical', `${review.n} post${review.n > 1 ? 's need' : ' needs'} attention`, 'Publishing failed or could not be confirmed. Check the platform before retrying.', { page: 'posts', filter: 'attention' })
   const [pending] = await tx`select count(*)::int n from posts where status = 'pending_approval'`
   if (pending.n) add('info', `${pending.n} post${pending.n > 1 ? 's' : ''} awaiting approval`, 'Approve or send back drafts so the calendar stays on schedule.', { page: 'posts', filter: 'pending_approval' })
   const errs = await tx`select label, n from (select platform label, count(*)::int n from channels where status = 'error' group by platform) x`
