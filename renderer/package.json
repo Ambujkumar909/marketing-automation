@@ -1,0 +1,13 @@
+{
+  "name": "relay-renderer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": { "start": "node src/server.mjs", "test": "node --test test/*.test.mjs", "golden": "GOLDEN=save node --test --test-name-pattern='every design' test/render.test.mjs" },
+  "dependencies": {
+    "@fontsource/baloo-2": "5.3.1",
+    "@fontsource/changa": "5.3.1",
+    "@napi-rs/canvas": "1.2.1"
+  }
+}

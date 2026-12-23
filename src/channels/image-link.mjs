@@ -1,13 +1,29 @@
+// A short-lived public address for the files of one post, so Instagram can fetch them when Relay runs
+// without HTTPS. One tunnel serves every file of the post, each under its own unguessable name.
 import { createServer } from 'node:http'
 import { get } from 'node:https'
 import { isIPv4 } from 'node:net'
 import { randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { setTimeout as wait } from 'node:timers/promises'
-async function verifyBytes(url, expected) {
+const EXT = { 'image/jpeg': '.jpg', 'video/mp4': '.mp4' }
+const PROBE = 256 * 1024 // a long clip is checked by its first part
+
+/** The byte range asked for, or null for the whole file, or false when it cannot be met. */
+export function byteRange(header, size) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header || '')
+  if (!m || (!m[1] && !m[2])) return null
+  const from = m[1] ? Number(m[1]) : Math.max(0, size - Number(m[2]))
+  const to = m[1] && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1
+  return from <= to && from < size ? { from, to } : false
+}
+
+async function verifyBytes(url, { bytes, mime }) {
+  const part = bytes.length > PROBE ? { range: `bytes=0-${PROBE - 1}` } : null
+  const expected = part ? bytes.subarray(0, PROBE) : bytes
   const host = new URL(url).hostname
   if (!/^[a-z0-9-]+\.trycloudflare\.com$/.test(host))
-    throw Error('Invalid image hostname')
+    throw Error('Invalid file hostname')
   const answers = await Promise.any(
     ['https://cloudflare-dns.com/dns-query', 'https://dns.google/resolve'].map(
       async (resolver) => {
@@ -28,6 +44,7 @@ async function verifyBytes(url, expected) {
       url,
       {
         agent: false,
+        headers: part || {},
         family: 4,
         servername: host,
         lookup: (_, options, cb) => cb(null, answers, 4),
@@ -35,8 +52,8 @@ async function verifyBytes(url, expected) {
       },
       (res) => {
         if (
-          res.statusCode !== 200 ||
-          res.headers['content-type'] !== 'image/jpeg'
+          res.statusCode !== (part ? 206 : 200) ||
+          res.headers['content-type'] !== mime
         ) {
           res.destroy()
           return resolve(false)
@@ -56,20 +73,38 @@ async function verifyBytes(url, expected) {
     req.on('error', () => resolve(false))
   })
 }
-export async function imageLink(payload) {
-  const path = '/' + randomUUID() + '.jpg'
+/** The local side of the tunnel: GET and HEAD, whole files or ranges, nothing else. */
+export function fileServer(files) {
+  const byPath = new Map(files.map((f) => ['/' + randomUUID() + (EXT[f.mime] || ''), f]))
   const server = createServer((req, res) => {
-    if (req.url !== path || !['GET', 'HEAD'].includes(req.method)) {
+    const f = byPath.get(req.url)
+    if (!f || !['GET', 'HEAD'].includes(req.method)) {
       res.writeHead(404)
       return res.end()
     }
-    res.writeHead(200, {
-      'Content-Type': 'image/jpeg',
-      'Content-Length': payload.length,
+    const size = f.bytes.length
+    const r = byteRange(req.headers.range, size)
+    if (r === false) {
+      res.writeHead(416, { 'Content-Range': `bytes */${size}` })
+      return res.end()
+    }
+    const body = r ? f.bytes.subarray(r.from, r.to + 1) : f.bytes
+    res.writeHead(r ? 206 : 200, {
+      'Content-Type': f.mime,
+      'Content-Length': body.length,
+      'Accept-Ranges': 'bytes',
+      ...(r ? { 'Content-Range': `bytes ${r.from}-${r.to}/${size}` } : {}),
       'Cache-Control': 'no-store, no-transform',
     })
-    res.end(payload)
+    res.end(req.method === 'HEAD' ? undefined : body)
   })
+  return { server, paths: [...byPath.keys()] }
+}
+
+/** files: [{ mime, bytes }]. Returns { urls, close } in the same order, once every one can be fetched. */
+export async function fileLinks(files) {
+  if (files.some((f) => !EXT[f.mime])) throw Error('Only JPEG and MP4 files can be shared.')
+  const { server, paths } = fileServer(files)
   await new Promise((resolve, reject) =>
     server.once('error', reject).listen(0, '127.0.0.1', resolve),
   )
@@ -95,11 +130,12 @@ export async function imageLink(payload) {
   )
   const close = () => {
     server.close()
+    server.closeAllConnections()
     child.kill()
   }
   try {
     const host = await new Promise((resolve, reject) => {
-      const fail = () => reject(Error('Temporary image link unavailable.'))
+      const fail = () => reject(Error('Temporary file link unavailable.'))
       const timer = setTimeout(fail, 25000)
       child.once('error', fail).once('exit', fail)
       child.stderr.on('data', (chunk) => {
@@ -113,12 +149,15 @@ export async function imageLink(payload) {
       })
     })
     const until = Date.now() + 60000
+    const urls = paths.map((p) => host + p)
+    let left = files.map((f, i) => ({ f, url: urls[i] }))
     while (Date.now() < until) {
       await wait(2500)
-      if (await verifyBytes(host + path, payload).catch(() => false))
-        return { url: host + path, close }
+      const ok = await Promise.all(left.map((x) => verifyBytes(x.url, x.f).catch(() => false)))
+      left = left.filter((_, i) => !ok[i])
+      if (!left.length) return { urls, close }
     }
-    throw Error('Image could not be fetched. No post submitted.')
+    throw Error('The files could not be fetched. No post submitted.')
   } catch (e) {
     close()
     throw e

@@ -1,6 +1,6 @@
 // The database side of self-learning posting: loading the playbook from stored records, writing a
 // planned draft with its evidence, and closing the loop once a post's engagement settles.
-import { tenant } from '../../db.mjs'
+import { reader, tenant } from '../../db.mjs'
 import { PLAY, DIMS, TEXT_HOOKS, DAYPARTS, BACKTEST_SETTINGS, withRatios, buildPlaybook, plan, seeded, slotOf, slotHour, localParts, groundingProblems, outcomeRatio, backtest, chooseSetting } from './playbook.mjs'
 import { hookType, spearman } from './hooks.mjs'
 import { containment } from '../automation/checks.mjs'
@@ -140,19 +140,24 @@ async function movesBefore(tx, at) {
 }
 
 /**
- * Plans and writes one draft for a day. write(tx, { goal, platform, limit, plan }) → { caption, review,
+ * Plans and writes one draft for a day. db is a transaction, or outside() so none is held open while the
+ * model writes. write(db, { goal, platform, limit, plan }) → { caption, review,
  * hookLine?, cta?, visual?, beats? } (the caption pipeline). fixed and allowedSlots narrow the choice; day
  * (YYYY-MM-DD, workspace time) sets weekday or weekend and the context. Themes the brand posted within
  * 3 days of the day are skipped unless nothing else is left. Returns the caption, the creative brief,
  * the stored plan with its reasons and evidence, and any grounding problems (which keep the post from
  * automatic approval).
  */
-export async function planAndWrite(tx, { goal, platform, limit, write, fixed = {}, allowedSlots = null, day = null, now = new Date(), timeZone = 'UTC', seed = Date.now(), rules } = {}) {
-  const { posts, playbook, rules: r } = await loadPlaybook(tx, { now, timeZone, rules })
-  const cats = await tx`select slug, label from categories where facet = 'theme' and status = 'active'`
-  const labels = Object.fromEntries(cats.map((c) => [c.slug, c.label]))
+export async function planAndWrite(db, { goal, platform, limit, write, fixed = {}, allowedSlots = null, day = null, now = new Date(), timeZone = 'UTC', seed = Date.now(), rules, canMake = null } = {}) {
   const at = day ? zonedTime(day, 12, timeZone) : now
-  const repeats = fixed.theme ? [] : await recentThemes(tx, at)
+  const { posts, playbook, rules: r, cats, repeats, moves, ads } = await reader(db)(async (tx) => ({
+    ...(await loadPlaybook(tx, { now, timeZone, rules })),
+    cats: await tx`select slug, label from categories where facet = 'theme' and status = 'active'`,
+    repeats: fixed.theme ? [] : await recentThemes(tx, at),
+    moves: await movesBefore(tx, at),
+    ads: await longRunning(tx, { now }),
+  }))
+  const labels = Object.fromEntries(cats.map((c) => [c.slug, c.label]))
   const skip = new Set(repeats.map((x) => x.theme))
   let themes = cats.map((c) => c.slug).filter((t) => !skip.has(t))
   if (!themes.length) themes = cats.map((c) => c.slug)
@@ -163,11 +168,11 @@ export async function planAndWrite(tx, { goal, platform, limit, write, fixed = {
   // Photo, carousel or reel: what the format's best examples were, unless the format itself says.
   const fmt = p.picks.format?.value
   const media = posts.filter((x) => (p.picks.format?.evidence || []).includes(x.id)).map((x) => x.medium)
-  const medium = fmt === 'reel' ? 'reel' : fmt === 'carousel' ? 'carousel' : media.length ? [...media].sort((a, b) => media.filter((m) => m === b).length - media.filter((m) => m === a).length)[0] : 'photo'
-  const moves = await movesBefore(tx, at)
+  const asked = fmt === 'reel' ? 'reel' : fmt === 'carousel' ? 'carousel' : media.length ? [...media].sort((a, b) => media.filter((m) => m === b).length - media.filter((m) => m === a).length)[0] : 'photo'
+  // When Relay makes the picture itself, the brief is for something it can make.
+  const medium = canMake && !canMake.includes(asked) ? canMake[0] : asked
   // How the best examples are built, shot by shot, for at most two of them: the same medium first.
   const built = new Set(evidence.filter((e) => e.deep).sort((a, b) => (b.medium === medium) - (a.medium === medium)).slice(0, 2))
-  const ads = await longRunning(tx, { now })
   const forWriter = {
     ...picksOf(p),
     themeLabel: labels[p.picks.theme?.value] || p.picks.theme?.value,
@@ -176,7 +181,7 @@ export async function planAndWrite(tx, { goal, platform, limit, write, fixed = {
     examples: evidence.map((e) => ({ ref: e.ref, hook: e.hook, summary: e.summary, engagement: e.ratio == null ? null : `${e.ratio}× usual`, ...(built.has(e) ? { built: e.deep } : {}) })),
     ...(ads.length ? { ads: ads.map((a) => ({ ranDays: a.days, hook: a.hook, ...a.deep })) } : {}),
   }
-  const out = await write(tx, { goal, platform, limit, plan: forWriter })
+  const out = await write(db, { goal, platform, limit, plan: forWriter })
   const caption = String(out.caption || '').slice(0, limit)
   const problems = groundingProblems(caption, p, { hookType, containment, examples: [...posts.filter((x) => evidence.some((e) => e.id === x.id)).map((x) => [x.hookText, x.summary].filter(Boolean).join(' ')), ...ads.map((a) => a.body)] })
   // The likely range: the picks' beliefs one spread either side, as multiples of the usual.
@@ -191,6 +196,7 @@ export async function planAndWrite(tx, { goal, platform, limit, write, fixed = {
     day,
     themeLabel: forWriter.themeLabel,
     medium,
+    ...(asked !== medium ? { askedMedium: asked } : {}),
     time: p.picks.slot ? slotWords(p.picks.slot.value) : null,
     range,
     why,

@@ -37,6 +37,14 @@ export function tenant(sql, orgId, fn) {
   })
 }
 
+/**
+ * For work that waits on something slow, such as a model: `read` opens a short transaction of its own, so
+ * no database connection is held while waiting. Code that also runs inside a caller's transaction takes
+ * either and asks reader() for the right one.
+ */
+export const outside = (sql, orgId) => ({ read: (fn) => tenant(sql, orgId, fn) })
+export const reader = (db) => (typeof db !== 'function' && typeof db.read === 'function' ? db.read : (fn) => fn(db))
+
 // Cross-tenant access for background workers only.
 export function system(sql, fn) {
   return sql.begin(async (tx) => {

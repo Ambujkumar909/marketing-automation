@@ -55,6 +55,24 @@ services:
     stop_grace_period: 60s
     logging: *logs
 
+  # Draws Relay's pictures and makes uploaded videos ready for Instagram. No internet, no keys, no database.
+  renderer:
+    build:
+      context: .
+      dockerfile: renderer/Dockerfile
+    image: relay-renderer:1
+    restart: unless-stopped
+    init: true
+    networks: [internal]
+    read_only: true
+    tmpfs: ["/tmp:size=512m"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: 1536m
+    cpus: ${RENDERER_CPUS:-2}
+    pids_limit: 200
+    logging: *logs
+
   # Scheduled pg_dump to ./backups with retention and a weekly test restore. See README → Backups.
   backup:
     image: postgres:17-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
@@ -101,6 +119,7 @@ services:
       context: ./ml
       args:
         WHISPER_MODEL: ${WHISPER_MODEL:-small}
+        CUTOUT: ${CUTOUT:-off}
     image: relay-ml:1
     restart: unless-stopped
     networks: [internal]
@@ -108,7 +127,8 @@ services:
     tmpfs: ["/tmp:size=64m"]
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
-    mem_limit: 3g
+    # Cutouts (CUTOUT=on) need ML_MEMORY=9g; everything else fits in 3g.
+    mem_limit: ${ML_MEMORY:-3g}
     pids_limit: 200
     logging: *logs
 

@@ -251,7 +251,7 @@ describe('calendar publishing', () => {
     assert.deepEqual(await R.autoPublish(env.sql, orgA, { now: NOON }), { approved: 1, held: 0 })
   })
   test('the daily limit and quiet hours at publish time hold posts', async () => {
-    const p1 = await post(orgA, chA.id, 'Roasted, not fried. Fresh batch.')
+    const p1 = await post(orgA, chA.id, 'Roasted, not fried. New batch.')
     const r = await R.autoPublish(env.sql, orgA, { now: NOON })
     assert.equal(r.approved, 0)
     assert.match((await runs(orgA, 'calendar_publish')).find((x) => x.ref_id === p1.id).reason, /daily limit of 2/)

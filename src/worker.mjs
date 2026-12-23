@@ -4,7 +4,7 @@ import { system, tenant } from './db.mjs'
 import { sendMail, link } from './mailer.mjs'
 import { adapters } from './channels/index.mjs'
 import { ProviderError } from './channels/net.mjs'
-import { freshCreds, mediaFor, readTokenExpiry } from './modules/channels.mjs'
+import { freshCreds, mediaOf, readTokenExpiry } from './modules/channels.mjs'
 import { captureLead, sendReply } from './modules/inbox.mjs'
 import { audit } from './modules/audit.mjs'
 import { runBrief } from './modules/ai.mjs'
@@ -26,6 +26,10 @@ import { sortOlder, orgsToSort } from './modules/intel/purpose.mjs'
 import { writeCaption } from './modules/ai.mjs'
 import { complete } from './modules/ai.mjs'
 import { config } from './config.mjs'
+import { rendererFrom } from './modules/creative/renderer.mjs'
+import { processPhoto, queueOlderPhotos } from './modules/creative/intake.mjs'
+import { processCreative, sweepCreatives, sweepRenders } from './modules/creative/flow.mjs'
+import { creativeFor } from './modules/creative/start.mjs'
 
 const hasFiles = (p) => Boolean(p.mediaUrl || p.thumbnailUrl || p.children?.some?.((c) => c?.mediaUrl || c?.thumbnailUrl))
 
@@ -91,7 +95,7 @@ async function syncChannel(sql, orgId, ch, paused) {
     })
     // Deeper metrics for recent posts only: older posts rarely change and cost API quota.
     if (a.insights) {
-      const recent = await tenant(sql, orgId, (tx) => tx`select id, external_id from media where account_id = ${ch.id}
+      const recent = await tenant(sql, orgId, (tx) => tx`select id, external_id, product_type from media where account_id = ${ch.id}
         and published_at > now() - interval '30 days' order by published_at desc limit 12`)
       for (const m of recent) {
         try {
@@ -104,6 +108,14 @@ async function syncChannel(sql, orgId, ch, paused) {
             const [last] = await tx`select likes, comments, shares, saves, reach, views from media_metrics where media_id = ${m.id} order by observed_at desc limit 1`
             if (!last || Object.keys(cur).some((k) => cur[k] !== last[k])) await tx`insert into media_metrics ${tx({ media_id: m.id, org_id: orgId, ...cur })}`
           })
+          if (a.reelInsights && m.product_type === 'REELS') {
+            const w = await a.reelInsights(creds, m.external_id).catch((e) => {
+              if (e instanceof ProviderError) return {}
+              throw e
+            })
+            if (w.avgWatchMs != null || w.skipRate != null)
+              await tenant(sql, orgId, (tx) => tx`update media set avg_watch_ms = coalesce(${w.avgWatchMs ?? null}, avg_watch_ms), skip_rate = coalesce(${w.skipRate ?? null}, skip_rate) where id = ${m.id}`)
+          }
         } catch (e) {
           if (e instanceof ProviderError && e.auth) throw e
         }
@@ -211,7 +223,7 @@ async function syncCompetitors(sql, orgId) {
  * Hourly: competitor move alerts for every workspace that tracks competitors (code only). Weekly, when
  * AI is configured: category discovery for a few workspaces at a time (one model call at most each).
  */
-export async function runInsights(sql, { now = new Date(), call = (orgId, opts) => complete(sql, orgId, opts), ai = aiAvailable(), write } = {}) {
+export async function runInsights(sql, { now = new Date(), call = (orgId, opts) => complete(sql, orgId, opts), ai = aiAvailable(), write, creative = Boolean(config.renderer.url) } = {}) {
   const orgs = await system(sql, (tx) => tx`select distinct org_id id from competitors`)
   let alerts = 0
   let reads = 0
@@ -242,13 +254,15 @@ export async function runInsights(sql, { now = new Date(), call = (orgId, opts) 
     for (const o of orgs) {
       try {
         const caption = write ? (tx, opts) => write(o.id, tx, opts) : (tx, opts) => writeCaption(sql, o.id, tx, opts)
+        // With product photos to work from, Relay makes the picture for the draft too.
+        const picture = creative ? await tenant(sql, o.id, (tx) => creativeFor(tx, { now })) : null
         // Each draft is planned from the playbook; a festival keeps its own theme and day.
         const w = (tx, opts) => {
           const dow = new Date(opts.day + 'T12:00:00Z').getUTCDay()
           const kind = dow === 0 || dow === 6 ? 'weekend' : 'weekday'
-          return planAndWrite(tx, { ...opts, write: caption, fixed: opts.kind === 'festival' ? { theme: 'festival' } : {}, allowedSlots: DAYPARTS.map(([p]) => `${kind}-${p}`) })
+          return planAndWrite(tx, { ...opts, write: picture ? (db, x) => caption(db, { ...x, product: picture.about }) : caption, ...(picture ? { canMake: ['carousel', 'photo'] } : {}), fixed: opts.kind === 'festival' ? { theme: 'festival' } : {}, allowedSlots: DAYPARTS.map(([p]) => `${kind}-${p}`) })
         }
-        drafted += (await runCalendar(sql, o.id, { now, write: w, limits, media })).length
+        drafted += (await runCalendar(sql, o.id, { now, write: w, limits, media, picture })).length
       } catch (e) {
         log({ level: 'warn', task: 'calendar', org: o.id, error: e.message })
       }
@@ -412,16 +426,19 @@ export async function publishOne(sql, post) {
   const orgId = post.org_id
   const result = await tenant(sql, orgId, async (tx) => {
     const [ch] = await tx`select * from channels where id = ${post.channel_id}`
-    const [asset] = post.asset_id ? await tx`select id, title, kind, url, mime from assets where id = ${post.asset_id}` : []
-    return { ch, asset }
+    const cols = tx`a.id, a.title, a.kind, a.url, a.mime, a.alt_text`
+    const slides = await tx`select ${cols} from post_assets x join assets a on a.id = x.asset_id where x.post_id = ${post.id} order by x.position`
+    const files = slides.length ? slides : post.asset_id ? await tx`select ${cols} from assets a where a.id = ${post.asset_id}` : []
+    const [cover] = post.cover_asset_id ? await tx`select ${cols} from assets a where a.id = ${post.cover_asset_id}` : []
+    return { ch, files: [...files], cover }
   })
   const a = adapters[result.ch.platform]
   const checkpoint = (fields) => tenant(sql, orgId, (tx) => tx`update posts set ${tx(fields)} where id = ${post.id}`)
   try {
-    const out = await a.publish(await freshCreds(sql, result.ch), post, mediaFor(sql, result.asset), checkpoint)
+    const out = await a.publish(await freshCreds(sql, result.ch), post, mediaOf(sql, result.files, result.cover), checkpoint)
     await tenant(sql, orgId, async (tx) => {
       await tx`update posts set status = 'published', published_at = now(), external_id = ${out.externalId}, permalink = ${out.permalink},
-        error = null, locked_until = null, version = version + 1, updated_at = now() where id = ${post.id}`
+        error = null, retry_at = null, locked_until = null, version = version + 1, updated_at = now() where id = ${post.id}`
       await tx`insert into media ${tx({
         org_id: orgId,
         account_kind: 'channel',
@@ -430,7 +447,7 @@ export async function publishOne(sql, post) {
         external_id: String(out.externalId),
         permalink: out.permalink,
         caption: post.caption,
-        format: result.asset ? result.asset.kind.toUpperCase() : 'TEXT',
+        format: result.files.length > 1 ? 'CAROUSEL' : result.files[0]?.kind.toUpperCase() || 'TEXT',
         published_at: new Date(),
         post_id: post.id,
       })} on conflict do nothing`
@@ -439,10 +456,17 @@ export async function publishOne(sql, post) {
     log({ task: 'publish', post: post.id, ok: true })
   } catch (e) {
     const known = e instanceof ProviderError
-    const [cur] = await tenant(sql, orgId, (tx) => tx`select container_id from posts where id = ${post.id}`)
-    // Anything that may have reached the platform goes to review, never to an automatic retry.
-    const status = !known || e.uncertain || cur.container_id ? 'needs_review' : 'failed'
-    const message = known ? e.message : 'Publishing stopped unexpectedly. Check the platform before retrying.'
+    // Still being processed: back in the queue for another look in a minute, with the same upload.
+    if (known && e.later) {
+      await tenant(sql, orgId, (tx) => tx`update posts set status = 'scheduled', retry_at = now() + interval '1 minute', locked_until = null, updated_at = now() where id = ${post.id}`)
+      return log({ task: 'publish', post: post.id, later: true })
+    }
+    const [cur] = await tenant(sql, orgId, (tx) => tx`select container_id, sent_at from posts where id = ${post.id}`)
+    // Anything that may have reached the platform goes to review, never to an automatic retry. An adapter
+    // that records the moment it asks to publish leaves nothing in doubt before that moment.
+    const doubt = !known || e.uncertain
+    const status = (a.marksSent ? doubt && cur.sent_at : doubt || cur.container_id) ? 'needs_review' : 'failed'
+    const message = known ? e.message : status === 'failed' ? 'Publishing stopped unexpectedly. Nothing was posted, so you can try again.' : 'Publishing stopped unexpectedly. Check the platform before retrying.'
     await tenant(sql, orgId, (tx) => tx`update posts set status = ${status}, error = ${message}, locked_until = null, version = version + 1, updated_at = now() where id = ${post.id}`)
     if (e.auth) await tenant(sql, orgId, (tx) => tx`update channels set status = 'error', last_error = ${message}, error_code = ${e.reason ?? null} where id = ${post.channel_id}`)
     await audit(sql, { orgId, action: 'post.publish_failed', targetType: 'post', targetId: post.id, meta: { status, error: message } })
@@ -450,9 +474,30 @@ export async function publishOne(sql, post) {
   }
 }
 
+const PUBLISH_AT_ONCE = 5
+const MARKS_SENT = Object.entries(adapters).filter(([, a]) => a.marksSent).map(([k]) => k)
+
+/** Takes up to `limit` due posts for publishing, after settling what a crash left behind. */
+export async function claimDue(sql, limit = PUBLISH_AT_ONCE) {
+  // Left mid-publish by a crash: where the network was not asked to publish yet, carry on with the same
+  // upload; anywhere else the outcome cannot be confirmed, so a person checks.
+  await system(sql, (tx) => tx`update posts p set
+      status = (case when c.platform = any(${MARKS_SENT}) and p.sent_at is null then 'scheduled' else 'needs_review' end)::post_status,
+      error = case when c.platform = any(${MARKS_SENT}) and p.sent_at is null then null else 'Publishing was interrupted. Check the platform before retrying.' end, locked_until = null
+    from channels c where c.id = p.channel_id and p.status = 'publishing' and p.locked_until < now()`)
+  if (limit < 1) return []
+  // Materialized, so the limit is applied once: as a plain subquery Postgres may run it again per row.
+  return system(sql, (tx) => tx`with due as materialized (select p.id from posts p join orgs o on o.id = p.org_id join channels c on c.id = p.channel_id
+      where p.status = 'scheduled' and p.scheduled_at <= now() and (p.retry_at is null or p.retry_at <= now()) and not o.paused and c.status = 'active'
+      order by p.scheduled_at limit ${limit} for update of p skip locked)
+    update posts set status = 'publishing', attempts = attempts + 1, locked_until = now() + interval '12 minutes'
+    from due where posts.id = due.id returning posts.*`)
+}
+
 export function startWorker(sql) {
   let stopped = false
   const running = new Set()
+  const flying = new Set()
   const loop = (name, ms, fn) => {
     const tick = async () => {
       if (stopped || running.has(name)) return
@@ -471,16 +516,12 @@ export function startWorker(sql) {
   }
 
   const timers = [
+    // A reel can take minutes to be processed, so each post publishes on its own and the round never waits.
     loop('publish', 5000, async () => {
-      // Posts left mid-publish by a crash cannot be confirmed: send them to review.
-      await system(sql, (tx) => tx`update posts set status = 'needs_review', error = 'Publishing was interrupted. Check the platform before retrying.'
-        where status = 'publishing' and locked_until < now()`)
-      const due = await system(sql, (tx) => tx`update posts set status = 'publishing', attempts = attempts + 1, locked_until = now() + interval '10 minutes'
-        where id in (select p.id from posts p join orgs o on o.id = p.org_id join channels c on c.id = p.channel_id
-          where p.status = 'scheduled' and p.scheduled_at <= now() and not o.paused and c.status = 'active'
-          order by p.scheduled_at limit 5 for update of p skip locked)
-        returning *`)
-      await Promise.all(due.map((p) => publishOne(sql, p)))
+      for (const p of await claimDue(sql, PUBLISH_AT_ONCE - flying.size)) {
+        const run = publishOne(sql, p).catch((e) => log({ level: 'error', task: 'publish', post: p.id, error: e.message })).finally(() => flying.delete(run))
+        flying.add(run)
+      }
     }),
     loop('sync', 60_000, async () => {
       const orgs = await system(sql, (tx) => tx`update orgs set next_sync_at = now() + ${SYNC_EVERY}::interval
@@ -522,6 +563,23 @@ export function startWorker(sql) {
       for (const o of await orgsToSort(sql))
         await sortOlder(sql, o.id, { call: (opts) => complete(sql, o.id, opts) }).catch((e) => log({ level: 'warn', task: 'sort', org: o.id, error: e.message }))
     }),
+    // New photos for designs, then pictures for posts: a person is waiting, so this looks often.
+    loop('photos', 5000, () => {
+      const renderer = rendererFrom()
+      if (!renderer) return
+      const { cutout } = embedderFrom(config.ml)
+      return drain(sql, { photo: (s, j) => processPhoto(s, j, { renderer, cutout, call: aiAvailable() ? (opts) => complete(s, j.org_id, opts) : null }) }, { limit: 2 })
+    }),
+    loop('creative', 2000, async () => {
+      const renderer = rendererFrom()
+      if (!renderer || !aiAvailable()) return
+      await sweepCreatives(sql)
+      await drain(sql, { creative: (s, j) => processCreative(s, j, { renderer, call: (opts) => complete(s, j.org_id, opts) }) }, { limit: 2 })
+    }),
+    loop('library', 600_000, async () => {
+      await sweepRenders(sql)
+      if (config.renderer.url) await queueOlderPhotos(sql)
+    }),
     loop('retention', 3600_000, () => purgeExpired(sql)),
     loop('insights', 3600_000, () => runInsights(sql)),
     loop('automation', 60_000, () => runAutomation(sql)),
@@ -536,6 +594,6 @@ export function startWorker(sql) {
   return async () => {
     stopped = true
     timers.forEach(clearInterval)
-    while (running.size) await new Promise((r) => setTimeout(r, 200))
+    while (running.size || flying.size) await new Promise((r) => setTimeout(r, 200))
   }
 }

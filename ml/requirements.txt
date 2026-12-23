@@ -6,3 +6,6 @@ pillow==13.0.0
 av==19.1.0
 faster-whisper==1.2.1
 numpy==2.5.5
+# Cutouts: runs the BiRefNet lite model (the Dockerfile downloads it); scipy tidies the mask.
+onnxruntime==1.29.0
+scipy==1.18.1

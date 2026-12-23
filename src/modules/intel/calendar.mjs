@@ -1,17 +1,20 @@
 // Festival and brand-event calendar. Each day, for every festival a workspace posts for and every date
 // of its own, Relay drafts one post a week ahead (the workspace's lead time), scheduled for the morning
 // of the day. One Haiku caption (write, then review) per draft. Where it goes next:
-//  - a platform that needs an image (Instagram): saved as a draft, because a person has to add one;
+//  - a platform that needs an image (Instagram): Relay makes it from the product photos and sends it for
+//    approval; without usable photos the draft waits for a person to add one;
 //  - a date that depends on the moon being sighted, or a caption the review flagged: waits for a person;
 //  - otherwise: submitted for approval as a calendar post, which the calendar publishing policy may
 //    approve on the owner's behalf if it is automatic and the post passes the checks.
-import { tenant } from '../../db.mjs'
+import { outside, tenant } from '../../db.mjs'
 import { audit } from '../audit.mjs'
 import { bad, notFound, v } from '../../http.mjs'
 import { savePlan } from './learn.mjs'
 import { slotHour } from './playbook.mjs'
 
 const DAY = 86400_000
+export const MAKING = 'Relay is making the picture. It goes to approval when it is ready.'
+export const MOON = 'This date depends on the moon being sighted; check it before approving.'
 
 /** The instant that is `hour`:00 on `day` (YYYY-MM-DD) in the given time zone. */
 export function zonedTime(day, hour, timeZone) {
@@ -47,18 +50,18 @@ export function goalFor(item) {
 }
 
 /**
- * One workspace's daily run. write(tx, { goal, platform, limit, day, kind, timeZone, now }) →
+ * One workspace's daily run. No transaction is open while a caption is written. write(db, { goal, platform, limit, day, kind, timeZone, now }) →
  * { caption, review, plan?, predicted?, problems? }: the planned caption pipeline (learn.planAndWrite).
  * A draft whose caption misses its plan waits for a person. limits: platform → character limit;
- * media: platforms that need an image.
+ * media: platforms that need an image. picture: how to make one (creative/start.mjs), or null.
  */
-export async function runCalendar(sql, orgId, { now = new Date(), write, limits = {}, media = new Set(), max = 3 } = {}) {
+export async function runCalendar(sql, orgId, { now = new Date(), write, limits = {}, media = new Set(), max = 3, picture = null } = {}) {
   const made = []
-  await tenant(sql, orgId, async (tx) => {
+  const todo = await tenant(sql, orgId, async (tx) => {
     const [org] = await tx`select timezone, calendar_enabled, calendar_lead_days, calendar_post_hour, paused from orgs where id = ${orgId}`
-    if (!org?.calendar_enabled || org.paused) return
+    if (!org?.calendar_enabled || org.paused) return null
     const [ch] = await tx`select id, platform from channels where status = 'active' order by (platform = 'instagram') desc, created_at limit 1`
-    if (!ch) return
+    if (!ch) return null
     const today = localDay(now, org.timezone)
     const festivals = await tx`select f.key, f.year, f.name, f.day::text as day, f.moon_dependent from festivals f
       left join org_festivals o on o.festival_key = f.key
@@ -69,27 +72,41 @@ export async function runCalendar(sql, orgId, { now = new Date(), write, limits 
       ...events.map((e) => ({ kind: 'event', ref: `event:${e.id}`, name: e.title, day: e.day, note: e.note, tentative: false })),
     ]
     const drafted = new Set((await tx`select ref from calendar_drafts where ref = any(${items.map((i) => i.ref)})`).map((r) => r.ref))
-    for (const item of dueItems(items, { today, leadDays: org.calendar_lead_days, drafted }).slice(0, max)) {
-      const limit = limits[ch.platform] ?? 2200
-      const out = await write(tx, { goal: goalFor(item), platform: ch.platform, limit, day: item.day, kind: item.kind, timeZone: org.timezone, now })
-      const caption = String(out.caption || '').slice(0, limit)
-      if (!caption.trim()) continue
-      const needsImage = media.has(ch.platform)
-      const reviewed = out.review?.pass !== false
-      const grounded = !(out.problems?.length)
-      const status = needsImage || !reviewed || !grounded ? 'draft' : 'pending_approval'
-      const note = !reviewed
-        ? 'Review flagged: ' + String(out.review.reason || '').slice(0, 400)
+    return { org, ch, due: dueItems(items, { today, leadDays: org.calendar_lead_days, drafted }).slice(0, max) }
+  })
+  if (!todo) return made
+  const { org, ch } = todo
+  for (const item of todo.due) {
+    const limit = limits[ch.platform] ?? 2200
+    const out = await write(outside(sql, orgId), { goal: goalFor(item), platform: ch.platform, limit, day: item.day, kind: item.kind, timeZone: org.timezone, now })
+    const caption = String(out.caption || '').slice(0, limit)
+    if (!caption.trim()) continue
+    const needsImage = media.has(ch.platform)
+    const reviewed = out.review?.pass !== false
+    const grounded = !(out.problems?.length)
+    const draws = needsImage && picture
+    const claim = draws && picture.captionProblem(caption)
+    const status = needsImage || !reviewed || !grounded ? 'draft' : 'pending_approval'
+    const note = !reviewed
+      ? 'Review flagged: ' + String(out.review.reason || '').slice(0, 400)
+      : claim
+        ? claim
         : !grounded
           ? 'Plan check: ' + out.problems.join(' ').slice(0, 400)
-          : needsImage
-            ? 'Add an image, then submit for approval.'
-            : item.tentative
-              ? 'This date depends on the moon being sighted; check it before approving.'
-              : null
-      // The playbook's best time of day for that kind of day, once posts show one; otherwise the setting.
-      const slot = out.plan?.picks?.slot
-      const hour = slot && slot.own + slot.competitor > 0 ? slotHour(slot.value) : org.calendar_post_hour
+          : draws
+            ? MAKING
+            : needsImage
+              ? 'Add an image, then submit for approval.'
+              : item.tentative
+                ? MOON
+                : null
+    // The playbook's best time of day for that kind of day, once posts show one; otherwise the setting.
+    const slot = out.plan?.picks?.slot
+    const hour = slot && slot.own + slot.competitor > 0 ? slotHour(slot.value) : org.calendar_post_hour
+    const post = await tenant(sql, orgId, async (tx) => {
+      // Claimed first: a second server on the same day finds the date taken.
+      const [mine] = await tx`insert into calendar_drafts ${tx({ org_id: orgId, ref: item.ref })} on conflict do nothing returning ref`
+      if (!mine) return null
       const [post] = await tx`insert into posts ${tx({
         org_id: orgId,
         channel_id: ch.id,
@@ -100,10 +117,12 @@ export async function runCalendar(sql, orgId, { now = new Date(), write, limits 
         review_note: note,
       })} returning id, status`
       if (out.plan) await savePlan(tx, orgId, post.id, out)
-      await tx`insert into calendar_drafts ${tx({ org_id: orgId, ref: item.ref, post_id: post.id })}`
-      made.push({ ref: item.ref, postId: post.id, status: post.status })
-    }
-  })
+      await tx`update calendar_drafts set post_id = ${post.id} where ref = ${item.ref}`
+      if (draws) await picture.start(tx, orgId, post.id, { medium: out.plan?.medium, submit: reviewed && grounded && !claim })
+      return post
+    })
+    if (post) made.push({ ref: item.ref, postId: post.id, status: post.status })
+  }
   for (const m of made) await audit(sql, { orgId, action: 'calendar.drafted', targetType: 'post', targetId: m.postId, meta: { ref: m.ref, status: m.status } })
   return made
 }

@@ -92,7 +92,7 @@ describe('post review checks', () => {
   const brand = { facts: 'Roasted, not fried. 7g protein per pack. Gluten free.', cta: 'Order at https://moomba.in/shop' }
   const base = { limit: 2200, brand, competitors: [{ handle: 'snackrival', display_name: 'Snack Rival' }], competitorCaptions: ['Our crunchy makhana is roasted in small batches with pink salt and love for you'] }
   test('a clean caption passes every check', () => {
-    const r = C.postChecks({ ...base, caption: 'Roasted, not fried. Gluten free crunch for your chai time. Order at https://moomba.in/shop' })
+    const r = C.postChecks({ ...base, proven: ['Gluten free'], caption: 'Roasted, not fried. Gluten free crunch for your chai time. Order at https://moomba.in/shop' })
     assert.equal(r.pass, true, r.problems.join(' '))
     assert.deepEqual(r.passed, ['length', 'placeholder', 'claims', 'competitors', 'original', 'links'])
   })
@@ -101,8 +101,16 @@ describe('post review checks', () => {
     assert.equal(r.pass, false)
     assert.match(r.problems.join(' '), /boosts immunity, weight loss/)
   })
-  test('approved facts pass even with different spacing or case', () => {
-    assert.equal(C.postChecks({ ...base, caption: 'GLUTEN-FREE and tasty' }).pass, true)
+  test('a claim needs an approved proof; the free-text facts box is not one', () => {
+    const free = C.postChecks({ ...base, caption: 'GLUTEN-FREE and tasty' })
+    assert.match(free.problems.join(' '), /without an approved proof: gluten free/)
+    assert.equal(C.postChecks({ ...base, proven: ['Gluten free, lab report 12'], caption: 'GLUTEN-FREE and tasty' }).pass, true)
+    assert.match(C.postChecks({ ...base, proven: ['Prevents diabetes'], caption: 'Prevents diabetes' }).problems.join(' '), /may not use/)
+  })
+  test('the words on the picture are held to the same rules as the caption', () => {
+    assert.match(C.postChecks({ ...base, caption: 'Tea time?', picture: 'The purest crunch' }).problems.join(' '), /purest/)
+    assert.match(C.postChecks({ ...base, caption: 'Tea time?', picture: 'Better than Snack Rival' }).problems.join(' '), /Names a competitor/)
+    assert.match(C.postChecks({ ...base, caption: 'Now with 20 g protein' }).problems.join(' '), /not in the brand facts: 20g/)
   })
   test('competitor names and handles', () => {
     assert.match(C.postChecks({ ...base, caption: 'Better than @snackrival' }).problems[0], /Names a competitor/)

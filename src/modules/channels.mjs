@@ -6,9 +6,11 @@ import { AppError, bad, notFound, v } from '../http.mjs'
 import { encrypt, decrypt, sign, signedOk } from '../security.mjs'
 import { adapters, catalog, checkCredentials, PLATFORMS } from '../channels/index.mjs'
 import { ProviderError, privateAddress } from '../channels/net.mjs'
-import { imageLink } from '../channels/image-link.mjs'
+import { byteRange, fileLinks } from '../channels/image-link.mjs'
 import { system, tenant } from '../db.mjs'
 import { audit } from './audit.mjs'
+import { queuePhoto } from './creative/intake.mjs'
+import { rendererFrom, RendererAway, RendererRefused } from './creative/renderer.mjs'
 
 export const providerBad = (e) => (e instanceof ProviderError ? bad(e.message) : e)
 
@@ -40,6 +42,42 @@ export async function fetchRemote(url, max = 10_000_000) {
 
 const isLocal = (h) => /^(localhost|127\.|\[::1\])/.test(h)
 
+// Public addresses for the files of one post, in order: { urls, close }.
+async function publicLinks(handles) {
+  const direct = handles.map((h) => h.direct())
+  if (direct.every(Boolean)) return { urls: direct, close() {} }
+  if (config.tunnel && handles.every((h, i) => direct[i] || TUNNEL_TYPES.includes(h.mime))) {
+    const own = handles.filter((_, i) => !direct[i])
+    let t
+    try {
+      t = await fileLinks(await Promise.all(own.map(async (h) => ({ mime: h.mime, bytes: await h.bytes() }))))
+    } catch (e) {
+      if (e instanceof ProviderError) throw e
+      // Nothing has been sent yet, so the post can simply be tried again.
+      throw new ProviderError(e.message || 'Temporary file link unavailable.')
+    }
+    return { urls: handles.map((h, i) => direct[i] || t.urls[own.indexOf(h)]), close: t.close }
+  }
+  throw new ProviderError('This platform needs a public HTTPS link. Use a JPEG or MP4, a hosted media URL, or deploy Relay on HTTPS.')
+}
+const TUNNEL_TYPES = ['image/jpeg', 'video/mp4']
+
+/** The media of a post: its first file, with `files` (all of them, in order) and `cover` beside it. */
+export function mediaOf(sql, files, cover = null) {
+  if (!files.length) return null
+  const handles = files.map((f) => mediaFor(sql, f))
+  const front = cover ? mediaFor(sql, cover) : null
+  return {
+    ...handles[0],
+    files: handles,
+    cover: front,
+    async links() {
+      const { urls, close } = await publicLinks(front ? [...handles, front] : handles)
+      return { urls: urls.slice(0, handles.length), cover: front ? urls.at(-1) : null, close }
+    },
+  }
+}
+
 // Media handle passed to adapters. link() yields a URL the platform can fetch.
 export function mediaFor(sql, asset) {
   if (!asset) return null
@@ -50,22 +88,25 @@ export function mediaFor(sql, asset) {
     const [row] = await system(sql, (tx) => tx`select bytes from assets where id = ${asset.id}`)
     return (cached = row?.bytes || (await fetchRemote(asset.url)))
   }
-  return {
+  const handle = {
     kind: asset.kind,
+    alt: asset.alt_text || '',
     mime: asset.mime || (asset.kind === 'video' ? 'video/mp4' : 'image/jpeg'),
     title: asset.title,
     bytes,
+    /** An address that needs no tunnel: the file's own, or a signed one on this server. */
+    direct() {
+      if (asset.url) return asset.url
+      if (!config.secureCookies || isLocal(config.publicUrl.host)) return null
+      const exp = Date.now() + 30 * 60_000
+      return new URL(`/media/public/${asset.id}?exp=${exp}&sig=${sign(`${asset.id}.${exp}`)}`, config.publicUrl).href
+    },
     async link() {
-      if (asset.url) return { url: asset.url, close() {} }
-      if (config.secureCookies && !isLocal(config.publicUrl.host)) {
-        const exp = Date.now() + 30 * 60_000
-        const sig = sign(`${asset.id}.${exp}`)
-        return { url: new URL(`/media/public/${asset.id}?exp=${exp}&sig=${sig}`, config.publicUrl).href, close() {} }
-      }
-      if (config.tunnel && asset.mime === 'image/jpeg') return imageLink(await bytes())
-      throw new ProviderError('This platform needs a public HTTPS link. Use a JPEG, a hosted media URL, or deploy Relay on HTTPS.')
+      const { urls, close } = await publicLinks([handle])
+      return { url: urls[0], close }
     },
   }
+  return handle
 }
 
 const channelView = (c) => ({
@@ -254,9 +295,9 @@ export function routes(app, { sql }) {
   })
 
   // Media library
-  const assetCols = (tx) => tx`id, title, kind, url, mime, size, sha256, created_at, (thumb is not null) has_thumb`
+  const assetCols = (tx) => tx`id, title, kind, url, mime, size, sha256, origin, alt_text, created_at, (thumb is not null) has_thumb`
   app.route('GET', '/api/v1/assets', { perm: 'content.view' }, (ctx) =>
-    ctx.tx((tx) => tx`select ${assetCols(tx)} from assets order by created_at desc limit 500`),
+    ctx.tx((tx) => tx`select ${assetCols(tx)} from assets where origin = 'upload' order by created_at desc limit 500`),
   )
 
   app.route('POST', '/api/v1/assets', { perm: 'content.create' }, async (ctx) => {
@@ -277,10 +318,14 @@ export function routes(app, { sql }) {
     if (!ctx.raw.length || !sniff(ctx.raw, ctx.contentType)) throw bad('The file does not match its type.')
     const title = v.str({ title: ctx.query.get('title') }, 'title', { max: 150, label: 'Title' })
     const sha = createHash('sha256').update(ctx.raw).digest('hex')
-    const [a] = await ctx.tx(
-      (tx) => tx`insert into assets ${tx({ org_id: ctx.org.id, title, kind, mime: ctx.contentType, bytes: ctx.raw, sha256: sha, size: ctx.raw.length, created_by: ctx.user.id })}
-      returning ${assetCols(tx)}`,
-    )
+    // A cover picked from a video belongs to one post, so it stays out of the library like Relay's own pictures.
+    const cover = ctx.query.get('for') === 'cover' && kind === 'image'
+    const a = await ctx.tx(async (tx) => {
+      const [a] = await tx`insert into assets ${tx({ org_id: ctx.org.id, title, kind, mime: ctx.contentType, bytes: ctx.raw, sha256: sha, size: ctx.raw.length, origin: cover ? 'render' : 'upload', created_by: ctx.user.id })}
+        returning ${assetCols(tx)}`
+      if (kind === 'image' && !cover && config.renderer.url) await queuePhoto(tx, ctx.org.id, a.id)
+      return a
+    })
     await ctx.audit('asset.uploaded', 'asset', a.id, { title, size: ctx.raw.length })
     ctx.res.statusCode = 201
     return a
@@ -294,6 +339,61 @@ export function routes(app, { sql }) {
     if (!r.count) throw notFound('Asset')
   })
 
+  // What a picture shows, for people who cannot see it. Instagram gets it with the post.
+  app.route('PUT', '/api/v1/assets/:id/alt', { perm: 'content.create' }, async (ctx) => {
+    const id = v.uuid(ctx.params.id, 'asset')
+    const alt = v.str(ctx.body, 'alt', { max: 1000, optional: true, label: 'Description' }) || ''
+    const r = await ctx.tx((tx) => tx`update assets set alt_text = ${alt} where id = ${id}`)
+    if (!r.count) throw notFound('Asset')
+    return { alt }
+  })
+
+  // A finished reel or video of up to 200 MB: sent straight to the renderer, which makes it what Instagram
+  // accepts; only that copy is kept. Comes back with stills to choose the cover from.
+  let preparing = false
+  app.route('POST', '/api/v1/assets/video', { perm: 'content.create', stream: 200_000_000, limit: ['video', 10, 60_000] }, async (ctx) => {
+    if (!['video/mp4', 'video/quicktime'].includes(ctx.contentType)) throw new AppError(415, 'unsupported_media_type', 'Upload an MP4 or MOV video.')
+    const title = v.str({ title: ctx.query.get('title') }, 'title', { max: 150, label: 'Title' })
+    const renderer = rendererFrom()
+    if (!renderer) throw new AppError(503, 'renderer_off', 'Larger videos need the picture maker, which is not running. Upload an MP4 of up to 15 MB instead.')
+    if (preparing) throw new AppError(429, 'busy', 'Another video is being prepared. Try again in a minute.')
+    preparing = true
+    let r
+    try {
+      r = await renderer.video(ctx.stream())
+    } catch (e) {
+      if (e instanceof RendererRefused) throw bad(`This video cannot be used: ${e.message}.`)
+      if (e instanceof RendererAway) throw new AppError(503, 'renderer_away', e.message + ' Try again in a minute.')
+      throw e
+    } finally {
+      preparing = false
+    }
+    const a = await ctx.tx(async (tx) => {
+      const thumb = r.covers[0]?.bytes ?? null
+      const [a] = await tx`insert into assets ${tx({ org_id: ctx.org.id, title, kind: 'video', mime: 'video/mp4', bytes: r.video, sha256: createHash('sha256').update(r.video).digest('hex'), size: r.video.length, thumb, thumb_mime: thumb ? 'image/jpeg' : null, created_by: ctx.user.id })}
+        returning ${assetCols(tx)}`
+      await tx`insert into asset_details ${tx({ asset_id: a.id, org_id: ctx.org.id, status: 'ready', width: r.width, height: r.height, seconds: r.seconds, has_sound: r.hasSound, problem: r.notes.join(' ').slice(0, 300) || null })}`
+      return a
+    })
+    await ctx.audit('asset.uploaded', 'asset', a.id, { title, size: r.video.length, seconds: r.seconds })
+    ctx.res.statusCode = 201
+    return { ...a, width: r.width, height: r.height, seconds: r.seconds, hasSound: r.hasSound, notes: r.notes, covers: r.covers.map((c) => ({ at: c.at, jpeg: c.bytes.toString('base64') })) }
+  })
+
+  // Music from the network's own library, for a reel.
+  app.route('GET', '/api/v1/channels/:id/audio', { perm: 'content.create', limit: ['audio', 30, 60_000] }, async (ctx) => {
+    const q = v.str({ q: ctx.query.get('q') }, 'q', { max: 80, label: 'Search' })
+    const [ch] = await ctx.tx((tx) => tx`select * from channels where id = ${v.uuid(ctx.params.id, 'channel')}`)
+    if (!ch) throw notFound('Channel')
+    const a = adapters[ch.platform]
+    if (!a.searchAudio) throw bad(`${a.label} has no music search here.`)
+    try {
+      return await a.searchAudio(await freshCreds(sql, ch), q)
+    } catch (e) {
+      throw providerBad(e)
+    }
+  })
+
   async function serveBytes(ctx, row, col, mimeCol) {
     if (!row?.[col]) throw notFound('File')
     const tag = `"${row.id}-${col}"`
@@ -304,8 +404,22 @@ export function routes(app, { sql }) {
       return ctx.res.end()
     }
     ctx.res.setHeader('Content-Type', row[mimeCol])
-    ctx.res.setHeader('Content-Length', row[col].length)
-    ctx.res.end(row[col])
+    ctx.res.setHeader('Accept-Ranges', 'bytes')
+    const size = row[col].length
+    // Players and networks ask for videos in parts.
+    const r = byteRange(ctx.req.headers.range, size)
+    if (r === false) {
+      ctx.res.statusCode = 416
+      ctx.res.setHeader('Content-Range', `bytes */${size}`)
+      return ctx.res.end()
+    }
+    if (r) {
+      ctx.res.statusCode = 206
+      ctx.res.setHeader('Content-Range', `bytes ${r.from}-${r.to}/${size}`)
+    }
+    const body = r ? row[col].subarray(r.from, r.to + 1) : row[col]
+    ctx.res.setHeader('Content-Length', body.length)
+    ctx.res.end(body)
   }
   app.route('GET', '/api/v1/assets/:id/file', { perm: 'content.view' }, async (ctx) => {
     const id = v.uuid(ctx.params.id, 'asset')
@@ -331,7 +445,8 @@ export function routes(app, { sql }) {
   app.route('DELETE', '/api/v1/assets/:id', { perm: 'content.create' }, async (ctx) => {
     const id = v.uuid(ctx.params.id, 'asset')
     await ctx.tx(async (tx) => {
-      const [busy] = await tx`select 1 from posts where asset_id = ${id} and status in ('draft','pending_approval','scheduled','publishing') limit 1`
+      const [busy] = await tx`select 1 from posts p where p.status in ('draft','pending_approval','scheduled','publishing')
+        and (p.asset_id = ${id} or p.cover_asset_id = ${id} or exists (select 1 from post_assets x where x.post_id = p.id and x.asset_id = ${id})) limit 1`
       if (busy) throw bad('This media is used by a post that has not been published yet.')
       const r = await tx`delete from assets where id = ${id}`
       if (!r.count) throw notFound('Asset')

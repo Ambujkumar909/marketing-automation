@@ -3,7 +3,7 @@ import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 
 export class ProviderError extends Error {
-  constructor(message, { status, uncertain = false, auth = false, reason = null } = {}) {
+  constructor(message, { status, uncertain = false, auth = false, reason = null, later = false } = {}) {
     super(message)
     this.status = status
     // uncertain: a write may have reached the platform; never retry blindly.
@@ -12,6 +12,8 @@ export class ProviderError extends Error {
     this.auth = auth
     // reason: a stable code for the UI and logs, such as 'token_expired' or 'permission_missing'.
     this.reason = reason
+    // later: nothing went wrong, the platform is still working on it; carry on in a minute.
+    this.later = later
   }
 }
 
