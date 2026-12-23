@@ -264,3 +264,16 @@ test('taking the next due post: each rule on its own keeps an autopilot post bac
   assert.deepEqual((await w.W.claimDue(w.env.sql)).map((p) => p.id), [post.id])
   assert.equal((await w.W.claimDue(w.env.sql)).length, 0)
 })
+
+test('switched off before the round has noted a post: one that went out, and one a person took over, keep their place', async () => {
+  for (const [what, set, status] of [['out', () => w.publish(), 'published'], ['taken', (a) => db`update posts set source = 'manual' where org_id = ${a.org} and scheduled_at <= now()`, 'taken']]) {
+    await w.midnight()
+    const a = await w.fresh({}, { perDay: 1, times: [9] })
+    await w.round()
+    await w.skip(8.5 * HOUR + 10_000)
+    await set(a)
+    assert.equal((await a.c.post('/api/v1/autopilot/stop')).status, 200)
+    assert.deepEqual((await a.places()).map((x) => x.status), [status], what)
+    assert.equal((await a.posts()).length, 1, what)
+  }
+})

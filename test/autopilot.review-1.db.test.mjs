@@ -57,6 +57,24 @@ test('A3 a cutout the owner rejects after the picture was made is not published'
   assert.equal(a.ig.posts.length, 0, 'published with the rejected pack')
 })
 
+test('A3b one photo withdrawn while the rest of the picture is still allowed: it is made again without it', async () => {
+  await w.midnight()
+  const a = await w.fresh({ flavours: ['Mint'] }, { perDay: 1, times: [9], carouselShare: 1 })
+  await a.run(2)
+  const [made] = await db`select p.id, c.concepts->c.chosen->'files' files from posts p join creatives c on c.post_id = p.id join autopilot_posts x on x.post_id = p.id where p.org_id = ${a.org} order by p.scheduled_at limit 1`
+  const used = [...new Set(Object.values(made.files).flat())]
+  const [scene] = await db`select asset_id id from asset_details where asset_id = any(${used}) and shot <> 'pack_front'`
+  assert.ok(used.length > 1 && scene, 'the slides use a pack and a scene')
+  await db`update asset_details set status = 'failed' where asset_id = ${scene.id}`
+  await w.skip(MIN)
+  await w.round()
+  // The post is made again without it, and goes out on time.
+  await a.run(8.5)
+  const [now] = await db`select p.status, c.concepts->c.chosen->'files' files from posts p join creatives c on c.post_id = p.id where p.id = ${made.id}`
+  assert.equal(now.status, 'published')
+  assert.ok(!Object.values(now.files).flat().includes(scene.id), 'published with the withdrawn photo')
+})
+
 test('A4 a product switched off after its picture was made is not published', async () => {
   await w.midnight()
   const a = await w.fresh({}, { perDay: 1, times: [9] })
