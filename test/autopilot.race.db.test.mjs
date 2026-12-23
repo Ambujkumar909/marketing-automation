@@ -113,6 +113,40 @@ describe('slow, and stopped halfway', () => {
     await a.run(4)
     assert.equal(a.ig.posts.length, 1)
   })
+  test('the slow worker fails while the other one is still uploading: nothing of the other one is touched', async () => {
+    await w.midnight()
+    const a = await w.fresh({}, { perDay: 1, times: [9] })
+    await w.round()
+    await w.skip(8.5 * HOUR + 10_000)
+    const gates = []
+    const arrived = [0, 1].map((i) => new Promise((r) => (gates[i] = { r })))
+    const free = gates.map((g) => new Promise((r) => (g.go = r)))
+    let n = 0
+    a.ig.fault = async (s) => {
+      if (s !== 'status' || n > 1) return null
+      const i = n++
+      gates[i].r()
+      await free[i]
+      return i ? null : [400, { error: { message: 'Bad', type: 'OAuthException', code: 100 } }]
+    }
+    const slow = w.publish()
+    await arrived[0]
+    await w.skip(13 * MIN)
+    const second = w.publish()
+    await arrived[1]
+    const row = async () => (await a.posts()).find((p) => p.scheduled_at < Date.now())
+    const others = async () => (await db`select id, status, version from posts where org_id = ${a.org} and scheduled_at > now() order by id`).map((p) => ({ ...p }))
+    const [held, rest] = [await row(), await others()]
+    assert.equal(held.status, 'publishing')
+    gates[0].go()
+    await slow
+    assert.deepEqual(await row(), held)
+    assert.deepEqual(await others(), rest)
+    gates[1].go()
+    await second
+    assert.equal((await row()).status, 'published')
+    assert.equal(a.ig.posts.length, 1)
+  })
   test('stopped while the picture is uploading: it does not go out', async () => {
     await w.midnight()
     const a = await w.fresh({}, { perDay: 1, times: [9] })
@@ -144,6 +178,11 @@ describe('slow, and stopped halfway', () => {
       else await db`update automation_policies set breaker_tripped_at = now(), breaker_reason = 'x' where org_id = ${a.org} and action = 'autopilot'`
       h.go()
       await run
+      // Put down at once, not left "publishing" until its claim runs out.
+      const [left] = await db`select status, error, locked_until from posts where org_id = ${a.org} and attempts > 0`
+      assert.equal(left.status, 'failed', what)
+      assert.match(left.error, /stopped before it was sent/)
+      assert.equal(left.locked_until, null)
       await a.run(3)
       assert.equal(a.ig.posts.length, 0, what)
     }
@@ -182,3 +221,46 @@ describe('slow, and stopped halfway', () => {
   })
 })
 
+
+test('taking the next due post: each rule on its own keeps an autopilot post back, without the later checks', async () => {
+  await w.midnight()
+  const a = await w.fresh({}, { perDay: 1, times: [9] })
+  await w.round()
+  await w.skip(8.5 * HOUR + 10_000)
+  const [post] = (await a.posts()).filter((p) => p.scheduled_at <= Date.now())
+  const other = (row) => w.ins('posts', { org_id: a.org, channel_id: a.channel.id, source: 'manual', caption: 'Another', ...row })
+  const take = async () => (await w.W.claimDue(w.env.sql)).filter((p) => p.source === 'autopilot').map((p) => p.id)
+  const ago = (min) => new Date(Date.now() - min * MIN)
+  const policy = (x) => db`update automation_policies set ${db(x)} where org_id = ${a.org} and action = 'autopilot'`
+  const [{ policy_hash: seal }] = await db`select policy_hash from automation_policies where org_id = ${a.org} and action = 'autopilot'`
+  const no = {
+    'another signature': [() => policy({ policy_hash: 'x' }), () => policy({ policy_hash: seal })],
+    'switched off': [() => policy({ mode: 'off' }), () => policy({ mode: 'auto' })],
+    'a safety stop': [() => policy({ breaker_tripped_at: new Date() }), () => policy({ breaker_tripped_at: null })],
+    paused: [() => db`update orgs set paused = true where id = ${a.org}`, () => db`update orgs set paused = false where id = ${a.org}`],
+    'the channel is off': [() => db`update channels set status = 'error' where id = ${a.channel.id}`, () => db`update channels set status = 'active' where id = ${a.channel.id}`],
+    'too late': [() => db`update posts set scheduled_at = ${ago(121)} where id = ${post.id}`, () => db`update posts set scheduled_at = ${post.scheduled_at} where id = ${post.id}`],
+    'waiting for another try': [() => db`update posts set retry_at = ${ago(-5)} where id = ${post.id}`, () => db`update posts set retry_at = null where id = ${post.id}`],
+    'another one going out': [() => other({ status: 'publishing', scheduled_at: ago(1), locked_until: ago(-10) })],
+    'another one out 59 minutes ago': [() => other({ status: 'published', scheduled_at: ago(59), published_at: ago(59) })],
+    'the day is full': [() => other({ status: 'published', source: 'autopilot', scheduled_at: ago(180), published_at: ago(180) })],
+  }
+  for (const [name, [set, undo]] of Object.entries(no)) {
+    const made = await set()
+    assert.deepEqual(await take(), [], name)
+    if (undo) await undo()
+    else await db`delete from posts where id = ${made.id}`
+  }
+  // A person's own post that is due goes first; the autopilot one waits its hour.
+  const own = await other({ status: 'scheduled', scheduled_at: ago(0.1) })
+  assert.deepEqual((await w.W.claimDue(w.env.sql)).map((p) => p.id), [own.id])
+  await db`delete from posts where id = ${own.id}`
+  // None of these is in the way.
+  await other({ status: 'published', scheduled_at: ago(61), published_at: ago(61) })
+  await other({ status: 'scheduled', scheduled_at: ago(-30) })
+  await other({ status: 'failed', scheduled_at: ago(5) })
+  await other({ status: 'published', source: 'autopilot', scheduled_at: ago(24 * 60), published_at: ago(24 * 60) })
+  await other({ status: 'draft', scheduled_at: ago(5) })
+  assert.deepEqual((await w.W.claimDue(w.env.sql)).map((p) => p.id), [post.id])
+  assert.equal((await w.W.claimDue(w.env.sql)).length, 0)
+})

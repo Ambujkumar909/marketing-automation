@@ -61,7 +61,6 @@ Still a person, always: turning it on, complaints (never answered by itself), co
 - The switch is a row in `automation_policies` (action `autopilot`). Its hash covers every signed word, photo and setting. Each planned post carries that hash, and the publisher compares it at the last moment, so a post made before a change cannot go out after it.
 - `autopilot_posts` has one row per day and place. The key is the promise of never more than the number set.
 - Publishing: every step is written only while the claim still holds the post (`attempts` is the fencing number), so a slow worker that lost its claim cannot publish or undo anything.
-
 - A task of the worker that runs for more than 30 minutes ends the process, and Docker starts it again. The database driver can wait for ever on a connection that was cut in the middle of a transaction (a restarted container, a computer that slept); before this, that would have stopped everything silently.
 
 ### Decisions worth knowing
