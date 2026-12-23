@@ -22,10 +22,12 @@ export const aiAvailable = () => Boolean(client)
  * Builds the request for one structured call. Pure, so tests and token budgets can inspect it.
  * The system prompt is split so the stable part comes first and can be cached: SYSTEM, then the
  * task's fixed instructions (and an optional `cachePrefix`, such as a schema guide or taxonomy),
- * marked with cache_control; anything per-call goes in the user message. Caching only takes effect
- * once the marked prefix reaches the model's minimum (512 tokens on Haiku 5.5 and Sonnet 5.5).
+ * and anything per-call goes in the user message. Storing the stable part costs a quarter more than sending
+ * it, and reading it back a tenth, so it is stored only when the caller says another call with the same
+ * instructions follows within minutes (`cache`). Shorter than the model's minimum (512 tokens on Haiku 5.5
+ * and Sonnet 5.5) it is never stored; today only the post analysis is longer than that.
  */
-export function buildParams({ tier = 'fast', model, instructions, cachePrefix, data, text, schema, image, images, maxTokens = 4000, thinking = 'auto' }) {
+export function buildParams({ tier = 'fast', model, instructions, cachePrefix, data, text, schema, image, images, maxTokens = 4000, thinking = 'auto', cache = false }) {
   model ||= tier === 'smart' ? config.ai.smart : config.ai.fast
   const pics = [...(image ? [image] : []), ...(images || [])]
   const content = [
@@ -36,7 +38,7 @@ export function buildParams({ tier = 'fast', model, instructions, cachePrefix, d
   const params = {
     model,
     max_tokens: maxTokens,
-    system: [{ type: 'text', text: stable, cache_control: { type: 'ephemeral' } }],
+    system: [{ type: 'text', text: stable, ...(cache ? { cache_control: { type: 'ephemeral' } } : {}) }],
     messages: [{ role: 'user', content }],
     output_config: { format: { type: 'json_schema', schema }, effort: tier === 'smart' ? 'medium' : 'low' },
   }
@@ -45,13 +47,18 @@ export function buildParams({ tier = 'fast', model, instructions, cachePrefix, d
   return params
 }
 
+// Work Relay does by itself has its own daily allowance, so reading competitors' posts can never use up
+// the requests people make (and a busy team never stops the reading).
+export const BACKGROUND_TASKS = ['intel_onepass', 'intel_purpose', 'intel_deep', 'intel_discover', 'comment_intent']
+
 // One structured call. tier 'fast' = Haiku for small tasks, 'smart' = Sonnet 5.5 for analysis.
 // With withUsage the result is { out, usage, model } so callers can account tokens.
 export async function complete(sql, orgId, opts) {
   const { task, withUsage = false } = opts
   if (!client) throw new AppError(503, 'ai_unavailable', 'AI features are turned off. Contact your administrator to turn them on.')
-  const [use] = await sys(sql, (tx) => tx`select count(*)::int n, (select ai_daily_limit from orgs where id = ${orgId}) lim
-    from ai_usage where org_id = ${orgId} and created_at > now() - interval '24 hours'`)
+  const background = BACKGROUND_TASKS.includes(task)
+  const [use] = await sys(sql, (tx) => tx`select count(*)::int n, (select ${background ? tx`ai_background_limit` : tx`ai_daily_limit`} from orgs where id = ${orgId}) lim
+    from ai_usage where org_id = ${orgId} and created_at > now() - interval '24 hours' and (task = any(${BACKGROUND_TASKS})) = ${background}`)
   if (use.n >= use.lim) throw new AppError(429, 'ai_limit', `Daily AI limit of ${use.lim} requests reached. It resets on a rolling 24-hour basis.`)
   const params = buildParams(opts)
   const model = params.model
@@ -63,6 +70,7 @@ export async function complete(sql, orgId, opts) {
       ? await client.beta.messages.create({ ...params, betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' })
       : await client.messages.create(params)
     if (res.stop_reason === 'refusal') throw new AppError(422, 'ai_declined', 'The AI declined this request. Adjust the input and try again.')
+    if (res.stop_reason === 'schema_enforcement_failed') throw new AppError(502, 'ai_incomplete', 'The AI returned an unreadable answer. Try again.')
     if (res.stop_reason === 'max_tokens') throw new AppError(502, 'ai_incomplete', 'The AI response was cut short. Try again with less data.')
     const text = res.content.find((b) => b.type === 'text')?.text
     const out = JSON.parse(text)
@@ -109,7 +117,7 @@ export async function writeCaption(sql, orgId, tx, { goal, facts, platform, limi
       instructions:
         `Write one original ${platform} post caption for the supplied media and goal. Match the brand voice, include the call to action once, stay within the character limit, and use at most four relevant hashtags. Use only approved facts. Return the caption, the creative angle you chose, and a measurable hypothesis.` +
         (plan
-          ? ' Follow the plan: open with its hook type (a question ends the first line with "?"; a number hook opens with a number; "none" opens with a plain statement), keep to its theme and medium, and learn from its example posts without copying their words.' +
+          ? ' Follow the plan: open with its hook type (a question ends the first line with "?"; a number hook opens with a number; "none" opens with a plain statement), keep to its theme and medium, and learn from its example posts without copying their words. "built" is how an example was put together, shot by shot; "ads" are competitor ads that ran for a long time, whose results nobody outside knows: borrow structure from them, never claims or wording.' +
             ' Also give the creative brief a person shoots from: the hook line (the opening line or on-screen opener), the call to action, a visual brief (scene, product shot, on-screen text, mood), and for a reel 4 to 6 beats, each with its seconds; for a photo or carousel, beats lists the frames or slides.'
           : ''),
       data: { ...base, ...extra },

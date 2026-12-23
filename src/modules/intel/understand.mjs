@@ -4,15 +4,16 @@
 import { tenant } from '../../db.mjs'
 import { captionFeatures, timing, relative } from './features.mjs'
 import { toSql } from './embed.mjs'
+import { PURPOSE_KEYS, purposeGuide } from './purpose.mjs'
 
-export const PROMPT_VERSION = 'onepass-2026-12-21'
+export const PROMPT_VERSION = 'onepass-2026-12-23'
 export const MAX_IMAGES = 2
 // Two set-ups, switchable with INTEL_ANALYSIS. "lean" (default, from the cost study): no colours or
 // language fields (nothing reads them), images at 504 px, and one Haiku retry with no Sonnet step.
 // "full": the original record, 768 px, Sonnet when Haiku fails twice or is unsure. The live study run
 // (npm run study -- --live) decides which one stays.
 export const MODES = {
-  lean: { version: 'onepass-2026-12-21-lean', imageEdge: 504, drop: ['colours', 'language'], escalate: false },
+  lean: { version: 'onepass-2026-12-23-lean', imageEdge: 504, drop: ['colours', 'language'], escalate: false },
   full: { version: PROMPT_VERSION, imageEdge: 768, drop: [], escalate: true },
 }
 export const modeOf = (name) => MODES[name] || MODES.lean
@@ -60,6 +61,8 @@ export function recordSchema(themeSlugs, mode = MODES.full) {
     festival_or_event: str,
     claims: { type: 'array', items: str },
     language: str,
+    purpose: en(PURPOSE_KEYS),
+    purpose_confidence: { type: 'number' },
     confidence: { type: 'number' },
   })
   for (const f of mode.drop) {
@@ -83,6 +86,7 @@ export function instructionsFor(taxonomy, mode = MODES.full) {
       ? 'people: how many people appear; never identify or describe anyone. setting: where it takes place.'
       : 'colours: up to 3 dominant colours as plain names. people: how many people appear; never identify or describe anyone. setting: where it takes place.',
     'festival_or_event: the festival, holiday or event named or shown, else "".',
+    `purpose: what the post is for. ${purposeGuide()} Consider whether the product is shown, whether it asks people to buy, whether a partner is tagged, and whether it looks designed or snapped. purpose_confidence: 0 to 1; go below 0.6 when two purposes fit.`,
     'claims: health, nutrition or benefit claims, copied word for word from the caption or on-screen text, at most 3; never paraphrase or infer one.',
     lean ? 'confidence: 0 to 1, how sure you are of the whole record.' : 'language: the caption language code, such as en, hi or hinglish. confidence: 0 to 1, how sure you are of the whole record.',
     'Workspace themes (slug: meaning):',
@@ -90,15 +94,20 @@ export function instructionsFor(taxonomy, mode = MODES.full) {
   ].join('\n')
 }
 
+// Only what is written is paid for, so a cap is there to stop a runaway answer, not to save. One set too low
+// does the opposite: the answer is cut off, paid for and thrown away, and Hindi text needs up to twice the
+// tokens. Sonnet also thinks inside its cap.
+export const MAX_OUTPUT = { fast: 900, smart: 2500 }
+
 const words = (s) => String(s ?? '').trim().split(/\s+/).filter(Boolean)
 const capWords = (s, n) => words(s).slice(0, n).join(' ')
 const norm = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
 const clamp01 = (x) => (Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0)
 
 /**
- * Checks a model's record in code. Returns { record, errors }: soft problems (length) are fixed,
- * hard problems (unknown theme, a claim not found word for word, malformed values) are errors,
- * which send the post to one retry and then to the larger model.
+ * Checks a model's record in code. Returns { record, errors }: what code can put right (length, a claim that
+ * is not word for word, one theme too many) is put right at no cost; what it cannot (an unknown theme, a
+ * malformed value, an empty summary) is an error, which costs one more call.
  */
 export function checkRecord(raw, { caption = '', themeSlugs = [], drop = [] } = {}) {
   const errors = []
@@ -121,20 +130,21 @@ export function checkRecord(raw, { caption = '', themeSlugs = [], drop = [] } = 
     if (!Number.isFinite(t.confidence) || t.confidence < 0 || t.confidence > 1) errors.push(`theme ${t.slug} has an invalid confidence`)
     themes.push({ slug: t.slug, confidence: clamp01(t.confidence) })
   }
-  if (themes.length > 3) errors.push('more than 3 themes')
   if (!themes.length) errors.push('no theme')
-  if (themes.some((t) => t.slug === 'other') && themes.length > 1) errors.push('"other" mixed with real themes')
+  // "other" beside a real theme adds nothing, and the surest three are kept.
+  const real = themes.filter((t) => t.slug !== 'other').sort((a, b) => b.confidence - a.confidence)
+  const chosen = real.length ? real.slice(0, 3) : themes.slice(0, 1)
   const onScreen = capWords(raw.on_screen_text, 20)
   const source = norm(caption + ' ' + onScreen)
   const claims = []
   for (const c of Array.isArray(raw.claims) ? raw.claims : []) {
     const n = norm(c)
     if (!n) continue
-    if (!source.includes(n)) errors.push(`claim not found word for word: ${JSON.stringify(String(c).slice(0, 80))}`)
-    else claims.push(String(c).trim())
+    // A reworded claim is dropped, never stored. Asking again would cost a second read of the whole post.
+    if (source.includes(n)) claims.push(String(c).trim())
   }
-  if (claims.length > 3) errors.push('more than 3 claims')
   if (!Number.isFinite(raw.confidence) || raw.confidence < 0 || raw.confidence > 1) errors.push('confidence must be between 0 and 1')
+  if (!Number.isFinite(raw.purpose_confidence) || raw.purpose_confidence < 0 || raw.purpose_confidence > 1) errors.push('purpose_confidence must be between 0 and 1')
   const summary = capWords(raw.summary, 30)
   if (!summary) errors.push('empty summary')
   const record = {
@@ -142,8 +152,8 @@ export function checkRecord(raw, { caption = '', themeSlugs = [], drop = [] } = 
     format_detail: pick(raw.format_detail, FORMAT, 'format_detail'),
     hook: capWords(raw.hook, 12),
     hook_type: pick(raw.hook_type, HOOK, 'hook_type'),
-    themes: themes.slice(0, 3),
-    other_label: themes.some((t) => t.slug === 'other') ? capWords(raw.other_label, 3).toLowerCase() : '',
+    themes: chosen,
+    other_label: chosen.some((t) => t.slug === 'other') ? capWords(raw.other_label, 3).toLowerCase() : '',
     products: [...new Set((Array.isArray(raw.products) ? raw.products : []).map((p) => String(p).trim()).filter(Boolean))].slice(0, 10),
     offer: pick(raw.offer, OFFER, 'offer'),
     offer_text: capWords(raw.offer_text, 20),
@@ -155,6 +165,8 @@ export function checkRecord(raw, { caption = '', themeSlugs = [], drop = [] } = 
     festival_or_event: capWords(raw.festival_or_event, 6),
     claims: claims.slice(0, 3),
     language: String(raw.language ?? '').trim().toLowerCase().slice(0, 12),
+    purpose: pick(raw.purpose, PURPOSE_KEYS, 'purpose'),
+    purpose_confidence: clamp01(raw.purpose_confidence),
     confidence: clamp01(raw.confidence),
   }
   for (const f of drop) delete record[f]
@@ -193,7 +205,7 @@ export async function analyse({ caption, images, taxonomy, mode = MODES.full }, 
     text: JSON.stringify({ caption: String(caption ?? '').slice(0, 2200) }),
     images,
     schema: recordSchema(themeSlugs, mode),
-    maxTokens: 400,
+    maxTokens: MAX_OUTPUT.fast,
     thinking: 'off',
     withUsage: true,
   }
@@ -206,7 +218,7 @@ export async function analyse({ caption, images, taxonomy, mode = MODES.full }, 
   const attempts = []
   const run = async (tier, problems) => {
     const text = problems ? JSON.stringify({ caption: String(caption ?? '').slice(0, 2200), previousProblems: problems.slice(0, 5) }) : base.text
-    const r = await call({ ...base, text, tier, maxTokens: tier === 'smart' ? 600 : 400 })
+    const r = await call({ ...base, text, tier, maxTokens: MAX_OUTPUT[tier] })
     add(r.usage)
     const checked = checkRecord(r.out, { caption, themeSlugs, drop: mode.drop })
     attempts.push({ model: r.model, errors: checked.errors.length })
@@ -220,13 +232,13 @@ export async function analyse({ caption, images, taxonomy, mode = MODES.full }, 
     if (good(r)) return { record: r.record, model: r.model, usage, attempts }
   }
   if (!mode.escalate) {
-    // Lean: no Sonnet. An unsure but well-formed record is kept with its low confidence; one that
-    // still fails the checks is not stored, and the job tries again later.
+    // Lean: no Sonnet. An unsure but well-formed record is kept with its low confidence; one that still
+    // fails the checks is not stored and not asked for again: five more rounds would pay for the same answer.
     if (!r.errors.length) return { record: r.record, model: r.model, usage, attempts }
-    throw new Error(`analysis failed checks after one retry: ${r.errors.slice(0, 3).join('; ')}`)
+    throw Object.assign(new Error(`analysis failed checks after one retry: ${r.errors.slice(0, 3).join('; ')}`), { final: true })
   }
   r = await run('smart', r.errors.length ? r.errors : null)
-  if (r.errors.length) throw new Error(`analysis failed checks after escalation: ${r.errors.slice(0, 3).join('; ')}`)
+  if (r.errors.length) throw Object.assign(new Error(`analysis failed checks after escalation: ${r.errors.slice(0, 3).join('; ')}`), { final: true })
   return { record: r.record, model: r.model, usage, attempts }
 }
 
@@ -247,17 +259,17 @@ export async function ensureTaxonomy(tx, orgId) {
  */
 export async function processUnderstand(sql, job, deps) {
   const ctx = await tenant(sql, job.org_id, async (tx) => {
-    const [m] = await tx`select m.id, m.account_id, m.caption, m.format, m.product_type, m.published_at, m.interactions,
+    const [m] = await tx`select m.id, m.account_id, m.caption, m.format, m.product_type, m.published_at, m.engagement,
         o.timezone, o.delete_after_analysis,
         exists (select 1 from media_understanding u where u.media_id = m.id) done
       from media m join orgs o on o.id = m.org_id where m.id = ${job.ref_id}`
     if (!m) return null
     const files = await tx`select role, position, mime, bytes from media_assets where media_id = ${m.id} and expires_at > now()
       order by (role = 'image') desc, position limit ${MAX_IMAGES}`
-    const baseline = await tx`select interactions from media where account_id = ${m.account_id} and id <> ${m.id}
-      and interactions is not null order by published_at desc limit 30`
+    const baseline = await tx`select engagement from media where account_id = ${m.account_id} and id <> ${m.id}
+      and engagement is not null order by published_at desc limit 30`
     const taxonomy = await ensureTaxonomy(tx, job.org_id)
-    return { m, files, baseline: baseline.map((b) => b.interactions), taxonomy }
+    return { m, files, baseline: baseline.map((b) => b.engagement), taxonomy }
   })
   if (!ctx) return { skipped: 'gone' }
   if (ctx.m.done) return { skipped: 'already analysed' }
@@ -270,7 +282,7 @@ export async function processUnderstand(sql, job, deps) {
   const computed = {
     caption: captionFeatures(m.caption),
     timing: timing(m.published_at, m.timezone),
-    engagement: relative(m.interactions, ctx.baseline),
+    engagement: relative(m.engagement, ctx.baseline),
     format: m.format,
     productType: m.product_type,
     images: images.length,
@@ -290,6 +302,9 @@ export async function processUnderstand(sql, job, deps) {
       computed: tx.json(computed),
       search_text: text,
       confidence: result.record.confidence,
+      purpose: result.record.purpose,
+      purpose_confidence: result.record.purpose_confidence,
+      purpose_model: result.model,
       model: result.model,
       prompt_version: mode.version,
       input_tokens: result.usage.input,
@@ -297,7 +312,8 @@ export async function processUnderstand(sql, job, deps) {
       attempts: result.attempts.length,
     })} on conflict (media_id) do update set summary = excluded.summary, fields = excluded.fields, computed = excluded.computed,
         search_text = excluded.search_text, confidence = excluded.confidence, model = excluded.model, prompt_version = excluded.prompt_version,
-        input_tokens = excluded.input_tokens, output_tokens = excluded.output_tokens, attempts = excluded.attempts, created_at = now()`
+        input_tokens = excluded.input_tokens, output_tokens = excluded.output_tokens, attempts = excluded.attempts, created_at = now(),
+        purpose = excluded.purpose, purpose_confidence = excluded.purpose_confidence, purpose_model = excluded.purpose_model`
     await tx`delete from media_categories where media_id = ${m.id} and method = 'model'`
     for (const t of result.record.themes.filter((t) => t.slug !== 'other')) {
       const [c] = await tx`select id from categories where slug = ${t.slug}`

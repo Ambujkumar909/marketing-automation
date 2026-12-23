@@ -709,7 +709,8 @@ const EVENTS = {
   'auth.signin': 'Signed in', 'auth.signin_failed': 'Failed sign-in', 'auth.signout': 'Signed out', 'auth.signup': 'Account created', 'auth.session_revoked': 'Device signed out',
   'auth.mfa_enabled': 'Two-factor turned on', 'auth.mfa_disabled': 'Two-factor turned off', 'auth.mfa_failed': 'Failed two-factor code', 'auth.reset_requested': 'Password reset requested',
   'automation.breaker_tripped': 'Automation safety stop', 'automation.policy_signed': 'Automation policy approved', 'channel.token_expiry_warned': 'Channel expiry warning', 'channel.token_refreshed': 'Channel access renewed',
-  'competitor.backfilled': 'Competitor history loaded', 'intel.retention_purged': 'Old analysis data removed', 'mail.tested': 'Test email sent', 'message.auto_dm': 'Automatic private reply sent', 'message.auto_replied': 'Automatic reply sent',
+  'competitor.backfilled': 'Competitor history loaded', 'intel.retention_purged': 'Old analysis data removed', 'intel.ad_added': 'Ad added', 'intel.ad_seen': 'Ad marked as still running', 'intel.ad_removed': 'Ad removed',
+  'intel.winner_rules_updated': 'Rules for winning posts changed', 'intel.file_added': 'File added to read', 'mail.tested': 'Test email sent', 'message.auto_dm': 'Automatic private reply sent', 'message.auto_replied': 'Automatic reply sent',
 }
 const eventName = (a) => EVENTS[a] || sentence(a.replace(/^(auth|intel)\./, '').replace(/^org\./, 'workspace.').replace(/^asset\./, 'media.').replace(/^rule\./, 'auto-reply.').replace(/^category_/, 'theme_'))
 export async function audit(view, { q, signal, nav }) {

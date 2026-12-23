@@ -13,7 +13,7 @@ process.env.APP_SECRET ||= randomBytes(32).toString('base64')
 process.env.DATABASE_URL ||= 'postgres://unused@127.0.0.1:1/unused'
 const { buildParams } = await import('../src/modules/ai.mjs')
 const U = await import('../src/modules/intel/understand.mjs')
-const { scoreOnePass, scoreAlerts, scoreIntent, simulateLearning, simulateBacktest, THRESHOLDS } = await import('../src/modules/intel/evals.mjs')
+const { scoreOnePass, scoreAlerts, scoreIntent, simulateLearning, simulateBacktest, simulateWinners, THRESHOLDS } = await import('../src/modules/intel/evals.mjs')
 const playbook = await import('../src/modules/intel/playbook.mjs')
 const { spearman } = await import('../src/modules/intel/hooks.mjs')
 const { classify, AUTO_INTENTS } = await import('../src/modules/automation/intent.mjs')
@@ -52,6 +52,17 @@ const { breakout } = await import('../src/modules/intel/alerts.mjs')
   console.log(JSON.stringify({ timeSettings: bt }, null, 1))
   if (!(bt.shift['14-day half-life, 120-day window'] > bt.shift['no decay, 90-day window'])) {
     console.error('Recency weighting no better than none after a change in taste')
+    process.exit(1)
+  }
+}
+
+// Winner filter, simulated with known idea strength. Code only, no cost.
+{
+  const { judge } = await import('../src/modules/intel/winners.mjs')
+  const w = simulateWinners({ judge, seeded: playbook.seeded })
+  console.log(JSON.stringify({ winners: w }))
+  if (w.precision < THRESHOLDS.winnerPrecision) {
+    console.error('Winner filter below threshold')
     process.exit(1)
   }
 }
@@ -125,7 +136,7 @@ const report = {
   latencyMsP95: ms[Math.min(ms.length - 1, Math.floor(ms.length * 0.95))] ?? null,
 }
 console.log(JSON.stringify(report, null, 1))
-const ok = s.fieldAccuracy >= THRESHOLDS.onepassFieldAccuracy && s.inventedClaims <= THRESHOLDS.onepassInventedClaims && s.themeMacroF1 >= THRESHOLDS.themeMacroF1
+const ok = s.fieldAccuracy >= THRESHOLDS.onepassFieldAccuracy && s.inventedClaims <= THRESHOLDS.onepassInventedClaims && s.themeMacroF1 >= THRESHOLDS.themeMacroF1 && (s.purposeAccuracy == null || s.purposeAccuracy >= THRESHOLDS.purposeAccuracy)
 if (!ok) {
   console.error('Below threshold:', JSON.stringify(THRESHOLDS))
   process.exit(1)

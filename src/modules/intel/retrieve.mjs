@@ -174,7 +174,7 @@ export async function ask(withTx, { question, filters = {}, deep = false }, deps
   const tiers = deep ? ['smart'] : ['fast', 'smart']
   let lastErrors = []
   for (const tier of tiers) {
-    const r = await deps.call({ ...base, tier, ...(lastErrors.length ? { text: JSON.stringify({ ...JSON.parse(base.text), previousProblems: lastErrors }) } : {}) })
+    const r = await deps.call({ ...base, tier, maxTokens: tier === 'smart' ? 2500 : base.maxTokens, ...(lastErrors.length ? { text: JSON.stringify({ ...JSON.parse(base.text), previousProblems: lastErrors }) } : {}) })
     usage.input += r.usage?.input_tokens || 0
     usage.output += r.usage?.output_tokens || 0
     lastErrors = checkAnswer(r.out, refs)

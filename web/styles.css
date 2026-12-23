@@ -4429,6 +4429,76 @@ canvas.orbit:active {
   }
 }
 
+/* Winners: rules, the shot list and labelling */
+.rules {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: var(--sp-3);
+}
+.shots {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.shot {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr);
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--rule);
+}
+.shot:last-child {
+  border-bottom: 0;
+}
+.shot .num {
+  padding-top: 3px;
+}
+.labelpost {
+  padding: var(--sp-4);
+  border-radius: var(--r-in);
+  background: var(--sheet-2);
+  border: 1px solid var(--rule);
+}
+.choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+.choice {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  padding: var(--sp-3) var(--sp-4);
+  min-height: 64px;
+  background: var(--sheet);
+  border: 1px solid var(--control-line);
+  border-radius: var(--r);
+  cursor: pointer;
+}
+.choice:hover {
+  background: var(--hover);
+}
+.choice[aria-pressed='true'] {
+  background: var(--accent-wash);
+  border-color: var(--accent);
+}
+.choice:disabled {
+  cursor: default;
+  color: var(--ink-3);
+}
+@media (max-width: 480px) {
+  .choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shot {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+}
+
 /* Self-learning: numbers that open their posts, week bars, the brief */
 .linkish {
   background: none;

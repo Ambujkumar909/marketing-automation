@@ -4,6 +4,7 @@
 import { h, icon, get, post, put, del, fmt, btn, mod, table, empty, drawer, state, can, toast, fail, busy, field, input, textarea, tip, onSubmit, copy } from './ui.js'
 import { rotate, project, layout, churn, nearest } from './orbit.js'
 import { suggestModule, trendsModule, playbookModule } from './learn.js'
+import { winnersModule, adsModule } from './winners.js'
 
 const KIND = {
   breakout: ['trend', 'Breakout post', 'good'],
@@ -12,7 +13,7 @@ const KIND = {
 }
 
 export async function intel(view, { signal, nav }) {
-  const [alerts, map, gaps, cats, cal, trends, playbook, learning] = await Promise.all([
+  const [alerts, map, gaps, cats, cal, trends, playbook, learning, winners, ads, labels, competitors] = await Promise.all([
     get('/intel/alerts', { signal }),
     get('/intel/map?days=30', { signal }),
     get('/intel/gaps', { signal }),
@@ -21,6 +22,10 @@ export async function intel(view, { signal, nav }) {
     get('/intel/trends', { signal }),
     get('/intel/playbook', { signal }),
     get('/intel/learning', { signal }),
+    get('/intel/winners', { signal }),
+    get('/intel/ads', { signal }),
+    get('/intel/labels', { signal }),
+    get('/competitors', { signal }),
   ])
   const reload = () => nav('/intel?keep=1')
   view.classList.add('intel')
@@ -28,6 +33,8 @@ export async function intel(view, { signal, nav }) {
     h('div', { class: 'pagehead' }, h('div', null, h('h1', null, 'Intelligence'), h('p', { class: 'sub' }, 'What tracked competitors are doing, worked out from every post Relay has analysed.'))),
     h('div', { class: 'sheet grid2' }, suggestModule(), askModule()),
     h('div', { class: 'sheet' }, movesModule(alerts, reload)),
+    h('div', { class: 'sheet' }, winnersModule(winners, labels, reload)),
+    h('div', { class: 'sheet' }, adsModule(ads, winners.clipReader, competitors, reload)),
     h('div', { class: 'sheet' }, trendsModule(trends)),
     h('div', { class: 'sheet' }, mapModule(map, signal)),
     h('div', { class: 'sheet grid2 trio' }, gapsModule(gaps), themesModule(cats, reload), hookModule(), calendarModule(cal, reload)),

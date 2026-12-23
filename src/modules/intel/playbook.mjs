@@ -29,8 +29,11 @@ export function slotOf(hour, weekday) {
 export const slotHour = (slot) => DAYPARTS.find(([p]) => slot.endsWith('-' + p))?.[3] ?? 9
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+// Making a formatter costs far more than using it, and this runs once per post.
+const formatters = new Map()
 export function localParts(date, timeZone) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', hour: 'numeric', weekday: 'long' }).formatToParts(date).map((x) => [x.type, x.value]))
+  if (!formatters.has(timeZone)) formatters.set(timeZone, new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', hour: 'numeric', weekday: 'long' }))
+  const p = Object.fromEntries(formatters.get(timeZone).formatToParts(date).map((x) => [x.type, x.value]))
   return { hour: Number(p.hour) % 24, weekday: WEEKDAYS.includes(p.weekday) ? p.weekday : 'Monday' }
 }
 
@@ -45,10 +48,16 @@ export const TEXT_HOOKS = ['question', 'number', 'none']
  */
 export function withRatios(posts, rules = PLAY) {
   const by = new Map()
-  for (const p of posts) if (Number.isFinite(p.interactions)) by.set(p.accountId, [...(by.get(p.accountId) || []), p.interactions])
+  // group: creator posts are compared with the account's other creator posts, not with its own content.
+  const key = (p) => p.group ?? p.accountId
+  for (const p of posts)
+    if (Number.isFinite(p.interactions)) {
+      if (!by.has(key(p))) by.set(key(p), [])
+      by.get(key(p)).push(p.interactions)
+    }
+  const usual = new Map([...by].map(([k, xs]) => [k, xs.length >= rules.minBaseline ? median(xs) : null]))
   return posts.map((p) => {
-    const xs = by.get(p.accountId) || []
-    const m = xs.length >= rules.minBaseline ? median(xs) : null
+    const m = usual.get(key(p)) ?? null
     return { ...p, ratio: m > 0 && Number.isFinite(p.interactions) ? p.interactions / m : null }
   })
 }
@@ -95,9 +104,12 @@ export function buildPlaybook(posts, rules = PLAY) {
       const precision = 1 / priorVar + o.n / sigma ** 2
       const mean = (priorMean / priorVar + (o.n ? (o.n * o.mean) / sigma ** 2 : 0)) / precision
       const sd = Math.sqrt(1 / precision)
-      // Examples: the strongest recent posts (ratio × recency), so the writer learns from what works now.
-      const evidence = v.posts.sort((a, b) => b.ratio * recencyWeight(b.ageDays, rules) - a.ratio * recencyWeight(a.ageDays, rules)).slice(0, rules.examples).map((p) => p.id)
-      return { value, mean: +mean.toFixed(4), sd: +sd.toFixed(4), lift: +Math.exp(mean).toFixed(2), own: o.count, competitor: c.count, ownLift: o.n ? +Math.exp(o.mean).toFixed(2) : null, competitorLift: c.n ? +Math.exp(c.mean).toFixed(2) : null, evidence }
+      // Evidence: the strongest recent posts (ratio × recency) behind the number. Examples: the winners among
+      // them, the only posts a caption may learn from (winners.mjs), so a weak post never becomes a model.
+      const strongest = v.posts.sort((a, b) => b.ratio * recencyWeight(b.ageDays, rules) - a.ratio * recencyWeight(a.ageDays, rules))
+      const evidence = strongest.slice(0, rules.examples).map((p) => p.id)
+      const examples = strongest.filter((p) => p.winner).slice(0, rules.examples).map((p) => p.id)
+      return { value, mean: +mean.toFixed(4), sd: +sd.toFixed(4), lift: +Math.exp(mean).toFixed(2), own: o.count, competitor: c.count, ownLift: o.n ? +Math.exp(o.mean).toFixed(2) : null, competitorLift: c.n ? +Math.exp(c.mean).toFixed(2) : null, evidence, examples }
     }).sort((a, b) => b.mean - a.mean || b.own + b.competitor - (a.own + a.competitor))
   }
   return out

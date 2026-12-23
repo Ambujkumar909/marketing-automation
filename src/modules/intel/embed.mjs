@@ -66,6 +66,11 @@ const hash = {
   },
 }
 
+// The caption's words help the speech model spell product names. Letters and digits only, about 25 words.
+const hintFrom = (s) => String(s ?? '').normalize('NFC').replace(/https?:\S+/g, ' ').replace(/[^\p{L}\p{M}\p{N}%' ]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 150)
+
+export class VideoRefused extends Error {}
+
 function sidecar(baseUrl, timeoutMs = 60_000) {
   const call = async (path, body, type) => {
     const res = await fetch(new URL(path, baseUrl), { method: 'POST', body, headers: { 'Content-Type': type }, signal: AbortSignal.timeout(timeoutMs) })
@@ -88,9 +93,23 @@ function sidecar(baseUrl, timeoutMs = 60_000) {
       return { mime: file.mime, bytes: file.bytes }
     }
   }
+  // Frames (more of them at the start, where the hook is) and speech as text from one clip.
+  // Returns { duration, frames: [{ at, mime, bytes }], transcript: [{ at, to, text }], speech } or throws
+  // VideoRefused when the file itself cannot be read; any other error is worth another try.
+  const video = async ({ mime, bytes, hint }) => {
+    const res = await fetch(new URL('/video?hint=' + encodeURIComponent(hintFrom(hint)), baseUrl), { method: 'POST', body: bytes, headers: { 'Content-Type': mime }, signal: AbortSignal.timeout(480_000) })
+    if (res.status === 400) throw new VideoRefused(String((await res.json().catch(() => null))?.error || 'the video could not be read').slice(0, 150))
+    if (!res.ok) throw new Error(`video service returned ${res.status}`)
+    const d = await res.json()
+    const frames = (Array.isArray(d.frames) ? d.frames : []).slice(0, 12).map((f) => ({ at: Number(f.at), mime: 'image/jpeg', bytes: Buffer.from(String(f.jpeg || ''), 'base64') }))
+    if (!frames.length || frames.some((f) => !(f.at >= 0) || f.bytes[0] !== 0xff || f.bytes[1] !== 0xd8)) throw new Error('video service returned malformed frames')
+    const transcript = (Array.isArray(d.transcript) ? d.transcript : []).slice(0, 80).map((s) => ({ at: +Number(s.at).toFixed(1), to: +Number(s.to).toFixed(1), text: String(s.text || '').trim().slice(0, 300) })).filter((s) => s.text && s.at >= 0)
+    return { duration: +Number(d.duration || 0).toFixed(1), frames, transcript, speech: ['yes', 'none', 'unavailable'].includes(d.speech) ? d.speech : 'unavailable' }
+  }
   return {
     name: 'sidecar',
     resize,
+    video,
     text: (text, { kind = 'passage' } = {}) =>
       call('/embed/text', JSON.stringify({ text: String(text).slice(0, 8000), kind: kind === 'query' ? 'query' : 'passage' }), 'application/json'),
   }

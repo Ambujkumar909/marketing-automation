@@ -30,6 +30,8 @@ function stubRecord(text) {
     format_detail: lc.includes('protein') ? 'reel' : 'static',
     hook: caption.split(/\s+/).slice(0, 5).join(' '),
     hook_type: 'none',
+    purpose: 'brand_content',
+    purpose_confidence: 0.9,
     themes: themes.map((slug) => ({ slug, confidence: 0.9 })),
     other_label: '',
     products: lc.includes('protein') ? ['protein makhana'] : [],

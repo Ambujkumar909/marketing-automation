@@ -332,7 +332,7 @@ export function createApp({ authenticate, sql }) {
       if (!(err instanceof AppError)) {
         console.error(JSON.stringify({ level: 'error', requestId, error: e?.message, stack: e?.stack?.split('\n')[1]?.trim() }))
         // Database unreachable or restarting: temporary, so say so and let clients retry.
-        err = ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'CONNECT_TIMEOUT', 'CONNECTION_CLOSED', 'CONNECTION_ENDED', '57P01', '57P03'].includes(e?.code)
+        err = ['ECONNREFUSED', 'ECONNRESET', 'ENOTFOUND', 'EAI_AGAIN', 'EHOSTUNREACH', 'ETIMEDOUT', 'CONNECT_TIMEOUT', 'CONNECTION_CLOSED', 'CONNECTION_ENDED', '57P01', '57P03'].includes(e?.code)
           ? new AppError(503, 'unavailable', 'The service is briefly unavailable. Try again in a moment.')
           : new AppError(500, 'internal', 'Something went wrong on our side. Reference ' + requestId.slice(0, 8) + '.')
       }

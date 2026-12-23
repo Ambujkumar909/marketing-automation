@@ -17,6 +17,8 @@ const caption = 'This Diwali, gift something healthy. Our makhana hamper has 4 f
 const rec = (over = {}) => ({
   summary: 'Diwali hamper of four makhana flavours on a festive table.',
   format_detail: 'product-close-up', hook: 'This Diwali, gift something healthy', hook_type: 'none',
+  purpose: 'brand_content',
+  purpose_confidence: 0.9,
   themes: [{ slug: 'festival', confidence: 0.9 }], other_label: '', products: ['makhana hamper'], offer: 'none', offer_text: '',
   cta: 'link-in-bio', on_screen_text: '', people: 'none', setting: 'studio', festival_or_event: 'Diwali', claims: ['High in protein'], confidence: 0.9,
   ...over,

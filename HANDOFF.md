@@ -1,11 +1,21 @@
 # Handoff: Relay v2
 
-State as of 22 December 2026. Read `README.md` first for how to run, configure and back up Relay; this file covers where things stand and what is left.
+State as of 23 December 2026. Read `README.md` first for how to run, configure and back up Relay; this file covers where things stand and what is left.
 
 ## Where things stand
 
 - **Built:** the v2 rewrite is complete: Postgres multi-tenant backend, every UI page (overview, posts, campaigns, planner, analytics, competitors, AI briefs, inbox, leads, media, channels, team, audit log, settings, auth screens), Docker packaging and docs.
-- **Tests:** `npm test` passes 480 of 480 against a local Postgres (setup in `README.md` → Tests), and GitHub Actions runs them on every pull request.
+- **Tests:** `npm test` passes 582 of 582 against a local Postgres (setup in `README.md` → Tests), plus 27 for the ML service, and GitHub Actions runs them on every pull request.
+- **Winning posts (23 Dec 2026, branch `claude/competitor-winners-twam24`):** posts are sorted by purpose, code picks the winners, only winners are read in full (every slide, or frames and speech) and ads can be added by hand. A person can correct the kind of any winner, and check how often the sorting is right on posts picked at random. Design: section 5a of `docs/design/ai-competitor-intelligence.md`. Migration 012 runs by itself on start.
+- **Bugs fixed in that round, each with a test:**
+  - Relay's own reading and people's requests shared 40 AI requests a day. Every post past the limit failed five quick tries and was given up on for good. The two now have separate allowances (400 and 40), a spent allowance only delays a post, and posts lost this way go back in the queue.
+  - Accounts that hide their like counts looked like flops, because only comments were counted.
+  - A post's engagement was compared with its account's usual once, often hours after posting, and never again.
+  - Weak posts and giveaways could be examples for new captions.
+  - Carousel slides 3 and 4 were downloaded and never looked at.
+  - The file limit was counted on the app's clock and checked on the database's, so a clock that ran ahead kept files too long.
+  - With the database container gone, answers were 500 instead of 503.
+  - The playbook page took over a second with 4,000 posts; it now takes about half.
 - **December test round:** every route was checked for every role and across two workspaces. Bugs found and fixed, each with a test: Verify integrity failing once any event had several detail fields, lockout re-locking after one typo, an unconfirmed reply losing its "attempted" flag (risk of a double reply), references to another workspace's media or campaign being accepted, private-network Mastodon hosts, sign-up failing when email is down, the database role getting an empty password on Linux when the secret file is unreadable, lead updates wiping omitted fields, and smaller validation gaps.
 - **Go-live test round (22 Dec 2026):** `npm test` 480 of 480, three full runs in a row with no flakes; evals, ML service tests and shell checks as in CI. Load: 600 requests/s at 50 concurrent users, 0 errors in 20,000 requests, memory flat at about 215 MB; one request alone takes 1–17 ms (dashboard 35 ms with 2,000 posts). Security probe, 65 of 65: headers, Host and Origin checks, path traversal, cross-workspace access, 650 hostile inputs, rate limits. Chaos: with the database stopped `/health` is 503 within 15 ms and the app recovers without a restart. The new Compose stack was built on a separate project and checked: non-root, read-only, no secrets in env, database with no route out, backup and restore test pass. Fixed, each with a test: jobs never ran when the app clock was ahead of the database clock; "New Year" was read as an offer hook, so New Year festival drafts were held; a planned post's result was credited to the planned time instead of the real one; a NUL character caused a 500; API responses had no `Cache-Control`; an oversize body left the connection half-read; a database outage showed as a 500; `localhost` was refused when `PUBLIC_URL` used 127.0.0.1; the study runner broke on Windows paths.
 - **Running locally:** Docker Compose project `relay` on http://127.0.0.1:4180 (http://localhost:4180 works too): db, app and backup all healthy.
@@ -42,6 +52,9 @@ Still open:
 
 - **Fill in email:** set `SMTP_URL` and `MAIL_FROM` in `.env.relay`, restart, then send a test email from Settings.
 - **Turn on HTTPS:** needs a domain pointed at the machine (README → Serve over HTTPS).
+- **Turn on clip reading:** `docker compose --profile ml up -d --build`, then `ML_URL=http://ml:8090` in `.env.relay` (README → Reading clips). Until then winning reels fall back to their cover.
+- **Check the sorting (optional):** Intelligence → Winning posts → Check the sorting. Useful from the first few answers; there is no number to reach.
+- **Not verified live:** the winner reads and sorting were tested with stand-ins for Claude and Meta; frames and speech were tested on real clips. `npm run eval -- --live` scores the real sorting on 22 captions.
 - **Not verified against live Meta:** everything above was tested against recorded Graph responses only. After reconnecting Instagram, use Test on the channel once and check the Token column shows a date.
 
 ### Cutover from v1 (needs the owner's explicit go-ahead)
@@ -60,11 +73,11 @@ Still open:
 
 ### Design and QA follow-ups
 
+- Look at the new Intelligence sections in a real browser at phone, tablet and desktop width: they were tested without one.
 - Test on real phones at 360–390 px. Automated checks ran at 500 px (Chrome's minimum window width): all 18 routes, no horizontal overflow, phone layout active.
 - The 21st `check` review was skipped (it needs every UI file pasted in). The Impeccable detector ran and flagged two items, both intentional:
   - Hatched "awaiting approval" bars: a non-colour status cue.
   - The logo mark drawn with box-shadows.
-- Optional: generate `DESIGN.md` with the Impeccable documenter so the design system (tokens, the media-plan flowchart language, chart palette) is written down.
 
 ## Things to know before changing code
 
