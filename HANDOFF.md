@@ -62,9 +62,11 @@ Still a person, always: turning it on, complaints (never answered by itself), co
 - `autopilot_posts` has one row per day and place. The key is the promise of never more than the number set.
 - Publishing: every step is written only while the claim still holds the post (`attempts` is the fencing number), so a slow worker that lost its claim cannot publish or undo anything.
 
+- A task of the worker that runs for more than 30 minutes ends the process, and Docker starts it again. The database driver can wait for ever on a connection that was cut in the middle of a transaction (a restarted container, a computer that slept); before this, that would have stopped everything silently.
+
 ### Decisions worth knowing
 
-- **Lines, not a model.** The claims check caught 16 of 45 unseen risky lines when the creator was built, and 4 of 50 new ones here. A check that misses that many cannot stand alone, so nothing is written while it runs. The price is variety: 56 openings in each language, and moments return after some weeks. More lines are the cheapest improvement: add them to `lines.mjs`, then the owner signs again.
+- **Lines, not a model.** The claims check caught 16 of 45 unseen risky lines when the creator was built, and 3 of 50 new ones here (`npm run eval` prints both). A check that misses that many cannot stand alone, so nothing is written while it runs. The price is variety: 56 openings in each language, and moments return after some weeks. More lines are the cheapest improvement: add them to `lines.mjs`, then the owner signs again.
 - **"Superfood" on the pack.** The Moomba pack art itself says "India's Ancient Superfood". Autopilot does not write it, but the pack in the picture shows it.
 - **It does not read the news.** It would post a cheerful line on a day of national mourning. Stop now is the only answer to that.
 
