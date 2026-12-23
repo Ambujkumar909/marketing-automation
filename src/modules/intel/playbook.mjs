@@ -29,8 +29,11 @@ export function slotOf(hour, weekday) {
 export const slotHour = (slot) => DAYPARTS.find(([p]) => slot.endsWith('-' + p))?.[3] ?? 9
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+// Making a formatter costs far more than using it, and this runs once per post.
+const formatters = new Map()
 export function localParts(date, timeZone) {
-  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', hour: 'numeric', weekday: 'long' }).formatToParts(date).map((x) => [x.type, x.value]))
+  if (!formatters.has(timeZone)) formatters.set(timeZone, new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', hour: 'numeric', weekday: 'long' }))
+  const p = Object.fromEntries(formatters.get(timeZone).formatToParts(date).map((x) => [x.type, x.value]))
   return { hour: Number(p.hour) % 24, weekday: WEEKDAYS.includes(p.weekday) ? p.weekday : 'Monday' }
 }
 
@@ -47,10 +50,14 @@ export function withRatios(posts, rules = PLAY) {
   const by = new Map()
   // group: creator posts are compared with the account's other creator posts, not with its own content.
   const key = (p) => p.group ?? p.accountId
-  for (const p of posts) if (Number.isFinite(p.interactions)) by.set(key(p), [...(by.get(key(p)) || []), p.interactions])
+  for (const p of posts)
+    if (Number.isFinite(p.interactions)) {
+      if (!by.has(key(p))) by.set(key(p), [])
+      by.get(key(p)).push(p.interactions)
+    }
+  const usual = new Map([...by].map(([k, xs]) => [k, xs.length >= rules.minBaseline ? median(xs) : null]))
   return posts.map((p) => {
-    const xs = by.get(key(p)) || []
-    const m = xs.length >= rules.minBaseline ? median(xs) : null
+    const m = usual.get(key(p)) ?? null
     return { ...p, ratio: m > 0 && Number.isFinite(p.interactions) ? p.interactions / m : null }
   })
 }

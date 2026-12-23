@@ -25,6 +25,8 @@ const add = [
   ['ALLOWED_HOSTS', 'localhost:4180'],
   ['SIGNUP', 'open'],
   ['ANTHROPIC_API_KEY', v1 || ''],
+  // Only for comparing TypeSafe's Jev with Haiku at sorting posts (README, "Sorting posts: Haiku or Jev").
+  ['TYPESAFE_API_KEY', ''],
   ['AI_MODEL_FAST', 'claude-haiku-5-5'],
   ['AI_MODEL_SMART', 'claude-sonnet-5-5'],
   // Email: for example smtps://user:password@smtp.example.com:465 and Relay <relay@example.com>.

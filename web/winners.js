@@ -17,7 +17,7 @@ const CLIP_MB = 50
 
 const readMark = (r) => {
   const [tone, ic, text] =
-    r.status === 'queued' ? ['info', 'refresh', 'Being read'] : r.status === 'failed' ? ['bad', 'alert', 'Could not be read'] : r.status === 'needs_file' ? ['warn', 'upload', 'Needs a file'] : r.certainty === 'full' ? ['good', 'check', 'Read in full'] : r.certainty === 'partial' ? ['info', 'check', 'Partly read'] : ['', 'clock', 'Waiting']
+    r.status === 'queued' ? (state.session.ai ? ['info', 'refresh', 'Being read'] : ['', 'clock', 'Waiting']) : r.status === 'failed' ? ['bad', 'alert', 'Could not be read'] : r.status === 'needs_file' ? ['warn', 'upload', 'Needs a file'] : r.certainty === 'full' ? ['good', 'check', 'Read in full'] : r.certainty === 'partial' ? ['info', 'check', 'Partly read'] : ['', 'clock', 'Waiting']
   return h('span', { class: 'st ' + tone }, icon(ic), text)
 }
 const outside = (href, text) => href && h('a', { class: 'btn sm ghost', href, target: '_blank', rel: 'noopener noreferrer' }, icon('external'), text)
@@ -84,7 +84,7 @@ function uploadBox(r, clipReader, onDone) {
 
 const missing = (r) =>
   r.status === 'queued'
-    ? h('p', { class: 'small muted' }, 'Relay is reading this now. The shot list shows here when it is done.')
+    ? h('p', { class: 'small muted' }, state.session.ai ? 'Relay is reading this now. The shot list shows here when it is done.' : 'This waits to be read, because AI features are turned off. Contact your administrator to turn them on.')
     : r.note && h('div', { class: 'banner ' + (r.status === 'failed' ? 'bad' : 'warn') }, icon('alert', 'sm'), h('span', { class: 'small' }, r.certainty === 'cover' ? r.note + ' Until then, only the cover and caption are used, which is less certain.' : r.note))
 
 // ---------- Winners ----------

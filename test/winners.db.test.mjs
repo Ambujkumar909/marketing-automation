@@ -442,6 +442,8 @@ describe('labels and the comparison', () => {
     assert.deepEqual([r.comparison.labelled, r.jevReady], [0, false])
   })
   test('a label wins over the model at once, can be changed, and is checked', async () => {
+    // Posts come in a random order; a day-old one would still be settling.
+    posts.sort((x, y) => (x.published_at > y.published_at ? 1 : -1))
     const id = posts[0].id
     assert.equal((await a.put(`/api/v1/intel/labels/${id}`, { purpose: 'casual' })).status, 200)
     assert.equal((await a.put(`/api/v1/intel/labels/${id}`, { purpose: 'creator' })).status, 200)

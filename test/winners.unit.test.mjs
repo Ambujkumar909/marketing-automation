@@ -143,6 +143,11 @@ describe('token budgets', async () => {
   })
 })
 
+test('posting times are read in each workspace’s own zone, also when zones take turns', async () => {
+  const PB = await import('../src/modules/intel/playbook.mjs')
+  assert.deepEqual([PB.localParts(new Date('2026-12-23T20:00:00Z'), 'Asia/Kolkata'), PB.localParts(new Date('2026-12-23T20:00:00Z'), 'UTC')], [{ hour: 1, weekday: 'Thursday' }, { hour: 20, weekday: 'Wednesday' }])
+})
+
 describe('purposes', () => {
   test('giveaways are recognised from the notes or the words', () => {
     for (const c of ['GIVEAWAY time!', 'give away alert', 'Tag 3 friends to win', '2 lucky winners', 'Contest Alert'])

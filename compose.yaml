@@ -97,7 +97,10 @@ services:
   # on another server; point ML_URL there over a private network. See README.
   ml:
     profiles: ["ml"]
-    build: ./ml
+    build:
+      context: ./ml
+      args:
+        WHISPER_MODEL: ${WHISPER_MODEL:-small}
     image: relay-ml:1
     restart: unless-stopped
     networks: [internal]

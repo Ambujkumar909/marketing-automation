@@ -35,7 +35,8 @@ On a Linux host, run setup with `sudo` (or run the two `chown` commands it print
 | `ANTHROPIC_API_KEY` | copied from `.env` | Enables AI drafts, replies, post explanations and briefs. Without it those buttons explain that AI is not configured. |
 | `INTEL_ANALYSIS` | `lean` | How each post is analysed: `lean` (504 px image, one Haiku retry; the cost study's pick) or `full` (768 px, all fields, Sonnet on a second failure). Already-analysed posts are not redone when this changes. |
 | `AI_MODEL_FAST` / `AI_MODEL_SMART` | `claude-haiku-5-5` / `claude-sonnet-5-5` | Short tasks (captions, replies) use the fast model, analysis and briefs the smart one. |
-| `ML_URL` | unset | Address of the local ML service (`ml/`), for example `http://ml:8090`. Turns on text embeddings for hybrid search and image shrinking before analysis. Without it, search uses full text alone. |
+| `ML_URL` | unset | Address of the local ML service (`ml/`), for example `http://ml:8090`. Turns on text embeddings for hybrid search, image shrinking before analysis, and reading winning clips (frames and speech). Without it, search uses full text alone and clips fall back to their cover. |
+| `TYPESAFE_API_KEY` | empty | Only for comparing TypeSafe's Jev with Haiku at sorting posts, see below. |
 | `SMTP_URL`, `MAIL_FROM` | empty | For example `smtps://user:password@smtp.example.com:465` and `Relay <relay@example.com>`. Without SMTP, invitation and reset links are shown in the app and new accounts are verified automatically. The app checks the SMTP login at startup and logs the result; Settings → Workspace → Email sends you a test message. |
 | `TRUST_PROXY` | unset | `1` when a reverse proxy (the Caddy service) sits in front, so rate limits and the audit log use the visitor's address. `setup.mjs --domain` sets it. |
 
@@ -116,6 +117,30 @@ docker compose up -d --build
 ```
 
 If the app stops at start with "The pgvector extension is missing", run `docker compose exec db psql -U postgres -d relay -c 'create extension vector'` and start it again. Keep the old `relay_pgdata` volume until Relay has run cleanly for a while; to go back, restore the earlier compose file.
+
+### Reading clips and searching by meaning (the ML service)
+
+```sh
+docker compose --profile ml up -d --build   # first build downloads about 2 GB
+# add ML_URL=http://ml:8090 to .env.relay, then:
+docker compose up -d app
+```
+
+It runs on the processor, needs up to 3 GB of memory and has no route to the internet. Text embeddings, image shrinking and clip reading happen here; nothing is stored. Speech in a 30-second clip takes a few seconds on 4 cores. `WHISPER_MODEL=base` (set before the build) is faster and less exact; `off` reads frames only.
+
+### Winning posts and ads
+
+Intelligence → Winning posts lists the competitor posts worth copying, each with its shot list. When Instagram keeps a video back, open the post and upload a screen recording or screenshots. Rules for a winner holds the numbers. Ads worth a look takes ads you copy from Meta's Ad Library by hand.
+
+### Sorting posts: Haiku or Jev
+
+Haiku sorts posts by default. To see whether Jev does it at least as well:
+
+1. Label 100 posts: Intelligence → Winning posts → Check the sorting.
+2. Put your TypeSafe key in `.env.relay` as `TYPESAFE_API_KEY`, then `docker compose up -d app`.
+3. Run `docker compose exec app node scripts/compare-classifiers.mjs`. It costs about $0.001 for 100 posts.
+
+If Jev is at least as accurate, a button to use it appears where you labelled. The labels also show how far Haiku's own sorting can be trusted.
 
 ## Security
 
