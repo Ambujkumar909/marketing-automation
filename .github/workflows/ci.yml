@@ -49,6 +49,6 @@ jobs:
         with:
           python-version: '3.12'
       - name: ML service tests (stand-in model, no download)
-        run: pip install pillow==13.0.0 av==19.1.0 && cd ml && python -m unittest -v
+        run: pip install pillow==13.0.0 av==19.1.0 numpy==2.5.5 && cd ml && python -m unittest -v
       - name: Check shell scripts
         run: sh -n deploy/backup/backup.sh && sh -n deploy/initdb/01-relay.sh

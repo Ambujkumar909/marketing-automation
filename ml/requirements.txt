@@ -5,3 +5,4 @@ pillow==13.0.0
 # Clip reading: PyAV decodes frames (it carries its own FFmpeg libraries), faster-whisper writes speech down.
 av==19.1.0
 faster-whisper==1.2.1
+numpy==2.5.5
