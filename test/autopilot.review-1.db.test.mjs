@@ -110,6 +110,7 @@ test('A6 nothing goes out after stop: comments still in the batch', async () => 
 
 test('A7 a line struck while its post is uploading does not go out', async () => {
   await w.midnight()
+  if (dayOf(Date.now()) === '2027-01-26') await w.midnight() // Republic Day is a greeting, with no opening line to strike
   const a = await w.fresh({}, { perDay: 1, times: [9] })
   await w.round()
   await w.skip(8.5 * HOUR + 10_000)
