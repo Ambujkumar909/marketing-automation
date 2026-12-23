@@ -11,7 +11,6 @@ const HOUR = 3600_000
 const DAY = 24 * HOUR
 export const RULES = {
   leadMs: 30 * 60_000, // time to draw, check and look before a post is due
-  aheadMs: 40 * HOUR, // plan up to the end of tomorrow
   gapMs: 3 * HOUR, // between two automatic posts
   graceMs: 2 * HOUR, // a post later than this is dropped, never sent in a burst
   tries: 3, // different pictures for one place before it is left empty
@@ -39,7 +38,7 @@ export function freePlaces({ now, timeZone, perDay, times = [], taken = [], arms
   for (const day of [today, addDays(today, 1)]) {
     const dow = new Date(day + 'T12:00:00Z').getUTCDay()
     const kind = dow === 0 || dow === 6 ? 'weekend' : 'weekday'
-    const ok = (at) => at - now >= RULES.leadMs && at - now <= RULES.aheadMs && busy.every((b) => Math.abs(b - at) >= RULES.gapMs)
+    const ok = (at) => at - now >= RULES.leadMs && busy.every((b) => Math.abs(b - at) >= RULES.gapMs)
     for (let n = 1; n <= perDay; n++) {
       if (have.has(`${day}:${n}`)) continue
       let at

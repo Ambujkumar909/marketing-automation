@@ -166,8 +166,6 @@ describe('stopping and changing', () => {
     // Signing again, with other settings, makes the queue anew and loses no day.
     await a.on({ perDay: 1, times: [20] })
     await w.round()
-    await w.skip(5 * HOUR) // tomorrow evening is planned once it is less than 40 hours away
-    await w.round()
     assert.deepEqual((await a.places()).map((x) => [x.day, kolkata(x.scheduled_at)]), [[dayOf(Date.now()), '20:00'], [dayOf(Date.now() + DAY), '20:00']])
   })
   test('a post that is already out counts for its day after signing again', async () => {

@@ -13,12 +13,17 @@ export const HOUR = 60 * MIN
 export const DAY = 24 * HOUR
 const realFetch = globalThis.fetch
 
-export async function world({ start = '2027-01-11T02:00:00Z', timeZone = 'Asia/Kolkata', language = 'english', flavours = ['Mint', 'Peri-Peri', 'Chocolate'], replies = true, clock = true } = {}) {
+export async function world({ start = '2027-01-11T02:00:00Z', timeZone = 'Asia/Kolkata', language = 'english', flavours = ['Mint', 'Peri-Peri', 'Chocolate'], replies = true, clock = true, old = null } = {}) {
   const ai = await aiMock()
   const rr = await rendererMock()
   Object.assign(process.env, { TEST_AI_KEY: 'sk-mock', ANTHROPIC_BASE_URL: ai.url, RENDERER_URL: rr.url })
   if (clock) mock.timers.enable({ apis: ['Date'], now: new Date(start) })
-  const env = await boot({ clock })
+  const env = await boot({ clock, old }).catch((e) => {
+    mock.timers.reset()
+    ai.close()
+    rr.close()
+    throw e
+  })
   if (clock) await env.setClock(new Date(start))
   const graph = graphMock().install()
   // Instagram fetches files from Relay's public address; here that is the test server.
