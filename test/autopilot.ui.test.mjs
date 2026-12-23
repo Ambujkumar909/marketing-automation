@@ -28,7 +28,7 @@ const answer = async (yes) => {
   await wait(() => doc.querySelectorAll('dialog').length, 'the question')
   const d = doc.querySelectorAll('dialog').at(-1)
   const text = d.textContent
-  assert.match(text, /I have read the lines/)
+  assert.match(text, /I have looked at the photos and lines/)
   if (yes) assert.ok(find(d, 'button', yes))
   d.returnValue = yes ? 'ok' : ''
   d.close()
@@ -67,7 +67,7 @@ describe('Autopilot page', () => {
     f.elements.perDay.value = '2'
     f.elements.mix.value = '70'
     const sent = f.fire('submit')
-    assert.match(await answer(null), /up to 2 posts a day on your Instagram with nobody looking first/)
+    assert.match(await answer(null), /up to 2 posts a day on @snack with nobody looking first/)
     await sent
     assert.equal((await db`select 1 from autopilot`).length, 0)
     const again = f.fire('submit')

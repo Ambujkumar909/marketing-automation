@@ -71,7 +71,7 @@ export async function boot({ clock = false, old = null } = {}) {
     setClock: (t) => superDb`update public.test_clock set t = ${t}`,
     async close() {
       server.close()
-      await sql.end()
+      await sql.end({ timeout: 5 }) // a connection a test has cut may never answer again
       await superDb.end()
       await admin.unsafe(`drop database ${name} with (force)`)
       await admin.end()

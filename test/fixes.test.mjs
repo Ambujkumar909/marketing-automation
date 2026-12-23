@@ -400,3 +400,21 @@ test("a migration that updates existing rows reaches every workspace's rows", as
   const [row] = await env.superDb`select sync_failures from competitors where id = ${k.id}`
   assert.equal(row.sync_failures, 7, 'forced row-level security must not hide rows from migrations')
 })
+
+test('a task that never ends, as after the database was cut off mid-transaction, restarts the process', async () => {
+  const { startWorker } = await import('../src/worker.mjs')
+  const stuck = []
+  let release
+  const held = new Promise((r) => (release = r))
+  const stop = startWorker({ begin: () => held }, { stuckAfter: 100, checkEvery: 20, onStuck: (name) => stuck.push(name) })
+  await new Promise((r) => setTimeout(r, 1300))
+  release([])
+  await stop()
+  assert.ok(stuck.includes('publish') && stuck.length, String(stuck.slice(0, 3)))
+  // One that is only slow is left alone.
+  const none = []
+  const end = startWorker({ begin: () => new Promise((r) => setTimeout(() => r([]), 60)) }, { stuckAfter: 5000, checkEvery: 20, onStuck: (name) => none.push(name) })
+  await new Promise((r) => setTimeout(r, 1300))
+  await end()
+  assert.deepEqual(none, [])
+})

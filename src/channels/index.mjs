@@ -237,7 +237,7 @@ const ig = {
   async lookUp(c, post, since) {
     const r = await ig.graph(c, `${c.id}/media?fields=id,caption,permalink,timestamp&limit=10`)
     if (!Array.isArray(r.data)) throw new ProviderError('Instagram did not list the posts.')
-    const same = (r.data || []).filter((m) => (m.caption || '').trim() === post.caption.trim() && +new Date(m.timestamp) >= since - 60_000)
+    const same = (r.data || []).filter((m) => (m.caption || '').trim() === post.caption.trim() && +new Date(m.timestamp) >= since - 15 * 60_000) // this computer's clock may be some minutes off
     return same.length === 1 ? { externalId: same[0].id, permalink: same[0].permalink || null } : null
   },
   // Tracks from Instagram's own library, for a reel's sound. Which ones an account may use is Instagram's say.

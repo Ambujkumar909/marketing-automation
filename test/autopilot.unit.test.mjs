@@ -326,7 +326,7 @@ describe('what and when', () => {
     assert.deepEqual(places('2027-01-05T08:30:00Z'), ['2027-01-05', '2027-01-06'])
     assert.deepEqual(places('2027-01-05T08:30:01Z'), ['2027-01-06'])
     assert.deepEqual(places('2027-01-04T17:00:00Z'), ['2027-01-05'], 'today and tomorrow, no further')
-    const near = (h) => places('2027-01-05T00:00:00Z', { taken: [{ day: '2027-01-05', n: 2, at: new Date(`2027-01-05T${h}:00Z`) }] })
+    const near = (h) => places('2027-01-05T00:00:00Z', { perDay: 2, taken: [{ day: '2027-01-05', n: 2, at: new Date(`2027-01-05T${h}:00Z`) }] })
     assert.deepEqual(near('06:00'), ['2027-01-05', '2027-01-06'])
     assert.deepEqual(near('06:01'), ['2027-01-06'])
     assert.deepEqual(near('11:59'), ['2027-01-06'])
@@ -453,15 +453,15 @@ describe('stopping and starting again', () => {
   test('what may start again by itself, and when a person has to look', () => {
     const at = (h) => new Date(+now - h * HOUR).toISOString()
     assert.equal(resumeAt('errors', [], now) - now, 6 * HOUR)
-    assert.equal(resumeAt('errors', [{ kind: 'errors', at: at(20) }, { kind: 'errors', at: at(40) }], now) - now, 6 * HOUR)
-    assert.equal(resumeAt('errors', [1, 2, 3].map((d) => ({ kind: 'errors', at: at(24 * d) })), now), null)
+    assert.equal(resumeAt('errors', [{ kind: 'errors', at: at(20) }], now) - now, 6 * HOUR)
+    assert.equal(resumeAt('errors', [1, 2].map((d) => ({ kind: 'errors', at: at(24 * d) })), now), null)
+    assert.equal(resumeAt('errors', [1, 7].map((d) => ({ kind: 'errors', at: at(24 * d) })), now) - now, 6 * HOUR, 'exactly a week ago no longer counts')
     assert.equal(resumeAt('errors', [8, 9, 10].map((d) => ({ kind: 'errors', at: at(24 * d) })), now) - now, 6 * HOUR)
     assert.equal(resumeAt('weak', [], now) - now, 72 * HOUR)
     assert.equal(resumeAt('blocked', [], now) - now, 48 * HOUR)
     assert.equal(resumeAt('blocked', [{ kind: 'blocked', at: at(24 * 5) }, { kind: 'blocked', at: at(24 * 9) }], now), null)
     assert.equal(resumeAt('complaints', [], now), null)
-    // The third stop in a week, not the second or the fourth, and only stops of the same kind.
-    assert.equal(resumeAt('errors', [1, 2].map((d) => ({ kind: 'errors', at: at(24 * d) })), now) - now, 6 * HOUR)
+    // Only stops of the same kind count.
     assert.equal(resumeAt('errors', [1, 2, 3].map((d) => ({ kind: 'weak', at: at(24 * d) })), now) - now, 6 * HOUR)
     assert.equal(resumeAt('blocked', [{ kind: 'blocked', at: at(24 * 5) }], now) - now, 48 * HOUR)
     assert.equal(resumeAt('weak', [1, 5, 9, 13, 17].map((d) => ({ kind: 'weak', at: at(24 * d) })), now) - now, 72 * HOUR)

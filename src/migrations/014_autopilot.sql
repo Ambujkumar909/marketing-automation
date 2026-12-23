@@ -26,6 +26,8 @@ create table autopilot (
   trips jsonb not null default '[]',
   -- Why nothing is being planned right now, in words for the page.
   idle text,
+  -- When the owner was told that nothing has gone out for a while; empty again after the next post.
+  quiet_at timestamptz,
   updated_at timestamptz not null default now()
 );
 
@@ -36,6 +38,8 @@ create table autopilot_posts (
   day date not null,
   n smallint not null check (n between 1 and 4),
   post_id uuid references posts on delete set null,
+  -- Kept without a link, to tell a deleted channel from a deleted post.
+  channel_id uuid not null,
   policy_hash text not null,
   status text not null default 'making' check (status in ('making','scheduled','published','dropped','taken')),
   scheduled_at timestamptz not null,

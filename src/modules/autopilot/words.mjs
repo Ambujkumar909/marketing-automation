@@ -3,9 +3,9 @@
 // There is no list of forbidden words to get past, because there is no way to say anything that is not on
 // the list of allowed ones.
 import { createHash } from 'node:crypto'
-import { claimProblems, brandHosts, hostOf, LINKS, PLACEHOLDER } from '../automation/checks.mjs'
+import { claimProblems, brandHosts, hostOf, postChecks, strayAmounts, LINKS, PLACEHOLDER } from '../automation/checks.mjs'
 import { flavourWords } from '../creative/words.mjs'
-import { label } from '../creative/pick.mjs'
+import { label, usable } from '../creative/pick.mjs'
 import { TEMPLATES } from '../creative/templates.mjs'
 import { LINES, MOMENTS } from './lines.mjs'
 
@@ -15,10 +15,18 @@ const tag = (s) => {
   return t && !/^\p{N}+$/u.test(t) ? '#' + t : ''
 }
 
-/** What the owner signs: the lines in their language and every name a post may hold. */
-export function snapshot({ brand = {}, products = [] }) {
+/** Photos autopilot may use: ready ones of these products or of none. A festival setting fits no ordinary day, so it stays out. */
+export const photosFor = (assets, products) =>
+  assets.filter((a) => usable(a) && a.shot !== 'festival' && (a.productId ? products.some((p) => p.id === a.productId) : !a.shot.startsWith('pack')))
+    .map((a) => ({ id: a.id, shot: a.shot, productId: a.productId ?? null })).sort((a, b) => a.id.localeCompare(b.id))
+
+/**
+ * What the owner signs: the account, the lines in their language, every name a post may hold, and every
+ * picture that may be on it. Someone who may only upload, or only change the logo, changes nothing here.
+ */
+export function snapshot({ brand = {}, products = [], assets = [], account = null }) {
   const language = LINES[brand.language] ? brand.language : 'english'
-  return { language, brand: tidy(brand.name), company: tidy(brand.company_line), cta: tidy(brand.cta), products: products.map((p) => ({ id: p.id, name: tidy(p.name), flavour: tidy(p.flavour) })), lines: LINES[language] }
+  return { account: account && { handle: account.handle, externalId: account.external_id ?? null }, logo: brand.logo_asset_id ?? null, photos: photosFor(assets, products), language, brand: tidy(brand.name), company: tidy(brand.company_line), cta: tidy(brand.cta), products: products.map((p) => ({ id: p.id, name: tidy(p.name), flavour: tidy(p.flavour) })), lines: LINES[language] }
 }
 const canon = (x) => (Array.isArray(x) ? x.map(canon) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().map((k) => [k, canon(x[k])])) : x)
 export const signedHash = (signed) => createHash('sha256').update(JSON.stringify(canon(signed))).digest('hex').slice(0, 16)
@@ -35,6 +43,9 @@ export function signProblems(signed) {
     const c = claimProblems(text)
     const words = [...c.never, ...c.unproven]
     if (words.length) out.push(`${what} says "${words.slice(0, 3).join('", "')}". On autopilot nobody checks a claim, so leave it out.`)
+    // A pack size may be part of a name. A price, a percentage or a nutrition amount changes or needs proof.
+    const amounts = strayAmounts(text, '').filter((x) => !/^[\d.]+(g|kg|ml)$/.test(x))
+    if (amounts.length) out.push(`${what} says "${amounts.slice(0, 3).join('", "')}". Autopilot would repeat a price or an amount for months, so leave it out.`)
     if (PLACEHOLDER.test(text)) out.push(`${what} still has placeholder text.`)
   }
   look('The brand name', signed.brand)
@@ -45,8 +56,36 @@ export function signProblems(signed) {
   for (const u of [signed.brand, signed.company, ...signed.products.map(label)].join('\n').match(LINKS) || []) out.push(`A name holds a web address (${u}).`)
   const own = brandHosts({ cta: signed.cta })
   if ([...(signed.cta.match(LINKS) || [])].some((u) => !own.has(hostOf(u.replace(/[.,;!?]+$/, ''))))) out.push('The call to action holds an address Relay cannot read.')
+  if (!out.length) {
+    // One real post for each product, through the same checks as every post: what can be signed can go out.
+    const lines = allowed(signed)
+    for (const p of signed.products) {
+      const moment = Object.keys(lines.moments).find((m) => suits(m, p))
+      const m = lines.moments[moment]
+      const r = { product: p.id, moment, opener: m.openers[0], body: m.bodies[0], ask: lines.asks[0], hook: m.hooks[0], line: m.lines[0], taste: lines.flavours[flavourKey(p.flavour, lines.flavours)][0], when: m.when[0], cta: lines.ctas[0] }
+      const k = postChecks({ caption: compose(signed, r).caption, limit: 2200, brand: signedFacts(signed) })
+      if (!k.pass) out.push(`A post about ${label(p)} would not pass the checks. ${k.problems.join(' ')}`)
+    }
+  }
   return [...new Set(out)]
 }
+
+/** The workspace as the pictures are drawn from it, cut down to what was signed: names, photos and what they show, logo. */
+export function signedStudio(s, signed) {
+  return {
+    ...s,
+    brand: { ...s.brand, company_line: signed.company, logo_asset_id: signed.logo },
+    products: s.products.flatMap((p) => { const x = signed.products.find((y) => y.id === p.id); return x && p.active !== false ? [{ ...p, name: x.name, flavour: x.flavour }] : [] }),
+    assets: s.assets.flatMap((a) => { const x = signed.photos.find((y) => y.id === a.id); return x && usable(a) ? [{ ...a, shot: x.shot, productId: x.productId }] : [] }),
+  }
+}
+/** The account that was signed for, among the workspace's Instagram channels. Never another one. */
+export const signedChannel = (signed, channels) => {
+  const a = signed?.account
+  return (a && channels.filter((c) => (a.externalId && c.external_id ? a.externalId === c.external_id : a.handle === c.handle)).sort((x, y) => (y.status === 'active') - (x.status === 'active'))[0]) || null
+}
+/** The owner's own words, which the older checks take as known: a pack size in a product's name is no stray claim. */
+export const signedFacts = (signed) => ({ cta: signed.cta, facts: [signed.brand, signed.company, signed.cta, ...signed.products.map(label)].join('\n') })
 
 /** The lines still allowed: the signed ones without those struck out. */
 export function allowed(signed, off = []) {

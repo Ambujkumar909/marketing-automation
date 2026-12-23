@@ -17,7 +17,7 @@ import { loadTrends } from '../intel/trends.mjs'
 import { DIMS, seeded } from '../intel/playbook.mjs'
 import { localDay } from '../intel/calendar.mjs'
 import { MOMENTS } from './lines.mjs'
-import { allowed, compose, refusal, slotsFor } from './words.mjs'
+import { allowed, compose, refusal, signedChannel, signedFacts, signedStudio, slotsFor } from './words.mjs'
 import { RULES, TRIP_TEXT, addDays, freePlaces, resumeAt, themeArms, verdict, writeRecipe } from './plan.mjs'
 
 const MIN = 60_000
@@ -67,22 +67,67 @@ export async function clearQueue(tx, orgId, reason, now = new Date()) {
 async function idleReason(tx, s, { ai, renderer }) {
   if (s.paused) return 'The workspace is paused.'
   if (s.policy.breaker_tripped_at) return s.policy.breaker_reason
-  const [ch] = await tx`select status, last_error from channels where platform = 'instagram' and status <> 'disconnected' order by (status = 'active') desc, created_at limit 1`
-  if (!ch) return 'Connect your Instagram account under Channels.'
-  if (ch.status !== 'active') return `Instagram needs reconnecting. ${ch.last_error || ''}`.trim()
+  if (!s.channel) return `The Instagram account you turned this on for${s.signed.account ? ` (@${s.signed.account.handle})` : ''} is not connected. Connect it under Channels, or turn autopilot on again for another one.`
+  if (s.channel.status !== 'active') return `Instagram needs reconnecting. ${s.channel.last_error || ''}`.trim()
   if (!ai) return 'AI features are turned off on this server, so finished pictures cannot be checked.'
   if (!renderer) return 'The picture maker is not running on this server.'
   return null
 }
 
+/** The signed account's channel as it is now, or null. */
+export const accountOf = async (tx, signed) => signedChannel(signed, await tx`select id, handle, external_id, status, last_error from channels where platform = 'instagram' and status <> 'disconnected' order by created_at`)
+
+/**
+ * Why a post that is made may not go out as things are now, or null. Asked when its picture is ready, every
+ * round while it waits, and once more just before it is sent, so a photo, a product or a festival that was
+ * withdrawn since takes its post with it. s: { signed, off_lines }; row: its place, with the recipe.
+ */
+export async function unfit(tx, s, row, post, limit, now = new Date()) {
+  const [c] = await tx`select status, concepts, chosen, product_id from creatives where post_id = ${post.id}`
+  if (c?.status !== 'ready') return 'The picture is not finished.'
+  const concept = c.concepts[c.chosen]
+  const no = refusal({ signed: s.signed, off: s.off_lines, recipe: row.recipe, caption: post.caption, concept, productId: c.product_id })
+  if (no) return no
+  // Read once a round, however many posts wait.
+  const live = (s.live ??= signedStudio(await studio(tx, { now }), s.signed))
+  if (!live.products.some((p) => p.id === c.product_id)) return 'The product is switched off.'
+  if (Object.values(concept.files).flat().some((id) => !live.assets.some((a) => a.id === id))) return 'A photo in it may not be used any more.'
+  if (row.recipe.festival) {
+    const [f] = await tx`select coalesce(o.enabled, f.default_on) on_ from festivals f left join org_festivals o on o.festival_key = f.key where f.key = ${row.recipe.festival} order by f.year desc limit 1`
+    if (!f?.on_) return 'The festival is switched off.'
+  }
+  // The older checks as a second pair of eyes. They cannot be the only one: they miss hints.
+  const captions = (s.rivals ??= (await tx`select caption from media where account_kind = 'competitor' and published_at > ${new Date(now - 90 * DAY)} and length(caption) > 40`).map((x) => x.caption))
+  const files = await tx`select a.id, a.alt_text from assets a left join post_assets x on x.asset_id = a.id and x.post_id = ${post.id} where a.id = ${post.asset_id} or x.post_id is not null`
+  if (!files.length) return 'The picture is missing.'
+  const k = postChecks({ caption: post.caption, picture: [...Object.values(concept.slots), ...files.map((x) => x.alt_text)].join('\n'), limit, brand: signedFacts(s.signed), competitorCaptions: captions })
+  return k.pass ? null : k.problems.join(' ')
+}
+/** For the publisher: the same question about a post it has claimed, with the signature as it is now. */
+export async function lastWord(tx, post, limit, now) {
+  const s = await loadState(tx)
+  const [row] = await tx`select recipe, policy_hash from autopilot_posts where post_id = ${post.id}`
+  if (!s?.signed || !row || row.policy_hash !== s.policy.policy_hash) return 'It was made before the last change of the switch.'
+  if ((await accountOf(tx, s.signed))?.id !== post.channel_id) return 'It is not for the account this was turned on for.'
+  return unfit(tx, s, row, post, limit, now)
+}
+
 const recipes = (tx) => tx`select recipe, policy_hash from autopilot_posts where status <> 'dropped' or kind in ('unconfirmed') order by scheduled_at desc limit 200`
 
-/** Words and up to three designs for one place, or a reason why there are none. */
-function design({ signed, off, studioData, playbook, arms, history, results, captions, at, timeZone, festival, carousel, plain, normal, skipProduct = null, now }) {
+/**
+ * Words and up to three designs for one place, or a reason why there are none. When every caption that fits was
+ * used in the last 60 days, one from more than three weeks ago may come back. A greeting that cannot be drawn
+ * becomes an ordinary post.
+ */
+function design(o) {
+  let d = attempt(o)
+  if (d.reason && o.festival) d = attempt({ ...o, festival: null })
+  if (d.reason && o.recent) d = attempt({ ...o, festival: null, captions: o.recent })
+  return d
+}
+function attempt({ signed, off, studioData, playbook, arms, history, results, captions, at, timeZone, festival, carousel, plain, normal, skipProduct = null, now }) {
   const lines = allowed(signed, off)
-  // The names as signed, the photos and colours as they are now.
-  const live = studioData.products.filter((p) => p.active !== false)
-  let products = signed.products.flatMap((x) => { const p = live.find((y) => y.id === x.id); return p ? [{ ...p, name: x.name, flavour: x.flavour }] : [] })
+  let products = studioData.products
   if (skipProduct && products.length > 1) products = products.filter((p) => p.id !== skipProduct)
   let why = 'No product you signed for has a usable photo yet.'
   // The product shown longest ago first; the next one when this one has nothing to draw.
@@ -148,6 +193,7 @@ export async function runAutopilot(sql, orgId, { now = new Date(), seed = null, 
       return { off: true, cleared }
     }
     const hash = s.policy.policy_hash
+    s.channel = await accountOf(tx, s.signed)
     const r = { planned: 0, scheduled: 0, published: 0, dropped: 0, retried: 0, tripped: null }
     const normal = seeded(seed ?? Math.floor(+now / 1000) ^ parseInt(orgId.slice(0, 8), 16))
 
@@ -183,11 +229,13 @@ export async function runAutopilot(sql, orgId, { now = new Date(), seed = null, 
       const wide = gaps.themes.filter((g) => g.enough && g.gap > 1).map((g) => g.slug)
       const lines = allowed(s.signed, s.off_lines)
       const themes = [...new Set(Object.keys(lines.moments).map((m) => MOMENTS[m].theme))]
-      const captions = new Set((await tx`select caption from posts where coalesce(published_at, scheduled_at, created_at) > ${new Date(now - 60 * DAY)}`).map((x) => x.caption))
+      const past = await tx`select caption, coalesce(published_at, scheduled_at, created_at) > ${new Date(now - 21 * DAY)} recent from posts where coalesce(published_at, scheduled_at, created_at) > ${new Date(now - 60 * DAY)}`
+      const captions = new Set(past.map((x) => x.caption))
+      const recent = new Set(past.filter((x) => x.recent).map((x) => x.caption))
       return (kit = {
-        signed: s.signed, off: s.off_lines, studioData: await studio(tx, { now }), playbook, rules, arms: themeArms(playbook, themes, { rising, gaps: wide }),
+        signed: s.signed, off: s.off_lines, studioData: signedStudio(await studio(tx, { now }), s.signed), playbook, rules, arms: themeArms(playbook, themes, { rising, gaps: wide }),
         labels: Object.fromEntries(cats.map((c) => [c.slug, c.label])),
-        history: (await recipes(tx)).map((x) => x.recipe), captions, timeZone: s.timezone, normal, now,
+        history: (await recipes(tx)).map((x) => x.recipe), captions, recent, timeZone: s.timezone, normal, now,
         results: await tx`select pp.plan->>'moment' moment, pp.outcome::float outcome from post_plans pp where pp.outcome is not null and pp.plan->>'moment' is not null order by pp.settled_at desc limit 200`,
       })
     }
@@ -198,7 +246,14 @@ export async function runAutopilot(sql, orgId, { now = new Date(), seed = null, 
     for (const row of rows) {
       const end = async (kind, reason) => { if (await drop(tx, orgId, row, kind, reason, now)) { r.dropped++; events.push({ action: 'autopilot.left_out', target: row.post_id, meta: { day: row.day, kind, reason: String(reason).slice(0, 200) } }) } }
       const [p] = row.post_id ? await tx`select * from posts where id = ${row.post_id} for update` : []
-      if (!p) { await end('person', 'The post was deleted.'); continue }
+      const free = () => tx`delete from autopilot_posts where day = ${row.day}::date and n = ${row.n}`
+      if (!p) {
+        // Gone with its channel before its time: nothing went out, so the place is free for the account's next channel.
+        const [ch] = await tx`select 1 from channels where id = ${row.channel_id}`
+        if (!ch && row.scheduled_at > now) await free()
+        else await end('person', 'The post was deleted.')
+        continue
+      }
       if (p.source !== 'autopilot') {
         await tx`update autopilot_posts set status = 'taken', updated_at = ${now} where day = ${row.day}::date and n = ${row.n}`
         continue
@@ -209,9 +264,21 @@ export async function runAutopilot(sql, orgId, { now = new Date(), seed = null, 
         continue
       }
       if (p.status === 'publishing' || p.status === 'needs_review') continue // the publisher, or settleUncertain
-      const late = now - row.scheduled_at > RULES.graceMs
+      if (row.policy_hash !== hash) {
+        // Was on its way out when someone signed again or struck a line, and was stopped: made anew under the new one.
+        if (await drop(tx, orgId, row, 'stopped', 'The settings changed.', now)) await free()
+        continue
+      }
+      // Two hours late, or on another day than the one it counts for.
+      const late = now - row.scheduled_at > RULES.graceMs || localDay(now, s.timezone) > localDay(row.scheduled_at, s.timezone)
+      let why = null
+      let withdrawn = false
+      if (!late && running && (p.status === 'scheduled' || (p.status === 'failed' && p.attempts < 4))) {
+        why = await unfit(tx, s, row, p, limit, now)
+        withdrawn = Boolean(why)
+      }
 
-      if (p.status === 'failed') {
+      if (!withdrawn && p.status === 'failed') {
         // Nothing reached Instagram, so the same post may be tried again, for as long as it is on time.
         const wait = 10 * MIN * 2 ** Math.max(0, p.attempts - 1)
         if (late || p.attempts >= 4 || +now + wait - row.scheduled_at > RULES.graceMs) await end('publish', p.error || 'Publishing failed.')
@@ -221,30 +288,22 @@ export async function runAutopilot(sql, orgId, { now = new Date(), seed = null, 
         }
         continue
       }
-      if (p.status === 'scheduled') {
+      if (!withdrawn && p.status === 'scheduled') {
         if (late) await (p.attempts ? end('publish', 'It could not be published within two hours of its time.') : end('late', 'It could not go out on time: Relay was off, paused or not connected.'))
         continue
       }
-      // Being made.
+      // Being made, or to be made again.
       const [c] = await tx`select * from creatives where post_id = ${p.id}`
       if (late) { await end('late', c?.error || 'The picture was not ready in time.'); continue }
       if (c?.status === 'queued' || !running) continue
-      let why
-      if (c?.status === 'ready' && row.policy_hash === hash) {
-        const concept = c.concepts[c.chosen]
-        why = refusal({ signed: s.signed, off: s.off_lines, recipe: row.recipe, caption: p.caption, concept, productId: c.product_id })
-        if (!why) {
-          // The older checks as a second pair of eyes. They cannot be the only one: they miss hints.
-          const captions = (await tx`select caption from media where account_kind = 'competitor' and published_at > ${new Date(now - 90 * DAY)} and length(caption) > 40`).map((x) => x.caption)
-          const alts = await tx`select alt_text from assets where id = ${p.asset_id} or id in (select asset_id from post_assets where post_id = ${p.id})`
-          const k = postChecks({ caption: p.caption, picture: [...Object.values(concept.slots), ...alts.map((x) => x.alt_text)].join('\n'), limit, brand: { cta: s.signed.cta }, competitorCaptions: captions })
-          why = !k.pass ? k.problems.join(' ') : !alts.length ? 'The picture is missing.' : null
-        }
+      if (withdrawn) await tx`update posts set status = 'draft', container_id = null, container_at = null, error = null, retry_at = null where id = ${p.id}`
+      else if (c?.status === 'ready') {
+        why = await unfit(tx, s, row, p, limit, now)
         if (!why) {
           await tx`update posts set status = 'scheduled', review_note = null, version = version + 1, updated_at = ${now} where id = ${p.id}`
           await tx`update autopilot_posts set status = 'scheduled', updated_at = ${now} where day = ${row.day}::date and n = ${row.n}`
           await logRun(tx, orgId, p.id, 'done', 'signed lines', hash, now)
-          events.push({ action: 'autopilot.scheduled', target: p.id, meta: { policy: hash, day: row.day, product: label(s.signed.products.find((x) => x.id === row.recipe.product)), template: concept.template } })
+          events.push({ action: 'autopilot.scheduled', target: p.id, meta: { policy: hash, day: row.day, product: label(s.signed.products.find((x) => x.id === row.recipe.product)), template: c.concepts[c.chosen].template } })
           r.scheduled++
           continue
         }
@@ -257,10 +316,14 @@ export async function runAutopilot(sql, orgId, { now = new Date(), seed = null, 
         }
         continue
       } else why = c?.status === 'held' ? c.problems.join(' ') : c?.error || 'The picture was not made.'
-      const tries = row.tries + 1
+      // Something the owner withdrew is no failed try.
+      const tries = withdrawn ? 0 : row.tries + 1
       if (tries >= RULES.tries) { await end('picture', why); continue }
       const k = await tools()
-      const d = design({ ...k, at: row.scheduled_at, festival: row.recipe.festival, carousel: false, plain: tries === RULES.tries - 1, skipProduct: row.recipe.product })
+      // Its own caption may be used again: it never went out. The last try is an ordinary post in the plainest words.
+      const plain = tries === RULES.tries - 1
+      const without = (set) => new Set([...set].filter((x) => x !== p.caption))
+      const d = design({ ...k, captions: without(k.captions), recent: without(k.recent), at: row.scheduled_at, festival: plain || /festival/.test(why) ? null : row.recipe.festival, carousel: false, plain, skipProduct: row.recipe.product })
       if (d.reason) { await end('picture', `${why} ${d.reason}`); continue }
       await tx`update posts set caption = ${d.caption}, updated_at = ${now}, version = version + 1 where id = ${p.id}`
       await savePlan(tx, orgId, p.id, planOf(d, { at: row.scheduled_at, day: row.day, playbookRules: k.rules, labels: k.labels }))
@@ -309,22 +372,33 @@ export async function runAutopilot(sql, orgId, { now = new Date(), seed = null, 
         const d = design({ ...k, at: f.at, festival: fest?.key, carousel: Math.abs(normal() * 1000) % 100 < s.carousel_share })
         if (d.reason) { idle = d.reason; continue }
         // The place is taken first: a second server, or a second round, finds it gone.
-        const [place] = await tx`insert into autopilot_posts ${tx({ org_id: orgId, day: f.day, n: f.n, policy_hash: hash, scheduled_at: f.at, recipe: tx.json(d.recipe) })}
-          on conflict (org_id, day, n) do update set policy_hash = excluded.policy_hash, scheduled_at = excluded.scheduled_at, recipe = excluded.recipe, status = 'making', kind = null, reason = null, tries = 0, post_id = null, created_at = ${now}, updated_at = ${now}
+        const [place] = await tx`insert into autopilot_posts ${tx({ org_id: orgId, day: f.day, n: f.n, channel_id: s.channel.id, policy_hash: hash, scheduled_at: f.at, recipe: tx.json(d.recipe) })}
+          on conflict (org_id, day, n) do update set channel_id = excluded.channel_id, policy_hash = excluded.policy_hash, scheduled_at = excluded.scheduled_at, recipe = excluded.recipe, status = 'making', kind = null, reason = null, tries = 0, post_id = null, created_at = ${now}, updated_at = ${now}
             where autopilot_posts.kind = 'late' returning n`
         if (!place) continue
-        const [ch] = await tx`select id from channels where platform = 'instagram' and status = 'active' order by created_at limit 1`
-        const [p] = await tx`insert into posts ${tx({ org_id: orgId, channel_id: ch.id, caption: d.caption, status: 'draft', source: 'autopilot', scheduled_at: f.at, review_note: 'Autopilot is making this post.' })} returning id`
+        const [p] = await tx`insert into posts ${tx({ org_id: orgId, channel_id: s.channel.id, caption: d.caption, status: 'draft', source: 'autopilot', scheduled_at: f.at, review_note: 'Autopilot is making this post.' })} returning id`
         await tx`update autopilot_posts set post_id = ${p.id} where day = ${f.day}::date and n = ${f.n}`
         if (fest) await tx`insert into calendar_drafts ${tx({ org_id: orgId, ref: fest.ref, post_id: p.id })} on conflict (org_id, ref) do update set post_id = excluded.post_id`
         await savePlan(tx, orgId, p.id, planOf(d, { at: f.at, day: f.day, playbookRules: k.rules, labels: k.labels }))
         await start(tx, orgId, p.id, d)
         k.history.unshift(d.recipe)
         k.captions.add(d.caption)
+        k.recent.add(d.caption)
         // The next product's turn, also within this round.
         const shown = k.studioData.products.find((x) => x.id === d.product.id)
         if (shown) shown.lastUsed = now
         r.planned++
+      }
+    }
+    // Nobody is looking, so when nothing has gone out for two and a half days, the owner hears it once.
+    if (!s.paused && !s.policy.breaker_tripped_at) {
+      const [{ last }] = await tx`select max(p.published_at) last from posts p join autopilot_posts a on a.post_id = p.id where p.status = 'published'`
+      const from = Math.max(+(last || 0), +(s.policy.signed_at || 0), +(s.resumed_at || 0))
+      if (last && s.quiet_at && last > s.quiet_at) await tx`update autopilot set quiet_at = null`
+      else if (!s.quiet_at && now - from > 60 * 3600_000) {
+        const [d] = await tx`select reason from autopilot_posts where status = 'dropped' order by updated_at desc limit 1`
+        await tx`update autopilot set quiet_at = ${now}`
+        r.quiet = { kind: 'quiet', reason: idle || d?.reason || 'The posts could not be made in time.' }
       }
     }
     if (idle !== s.idle) await tx`update autopilot set idle = ${idle}, updated_at = ${now}`
@@ -332,6 +406,7 @@ export async function runAutopilot(sql, orgId, { now = new Date(), seed = null, 
   })
   for (const e of events) await audit(sql, { orgId, action: e.action, targetType: e.target ? 'post' : 'automation', targetId: e.target ?? null, meta: e.meta })
   if (out.tripped) await notify?.(out.tripped)
+  if (out.quiet) await notify?.(out.quiet)
   return out
 }
 
@@ -348,7 +423,7 @@ async function festivalFor(tx, day, s, k) {
     if (!lines[f.key]) continue
     const ref = `festival:${f.key}:${f.year}`
     const [d] = await tx`select p.status from calendar_drafts c left join posts p on p.id = c.post_id where c.ref = ${ref}`
-    if (d && ['pending_approval', 'scheduled', 'publishing', 'published', 'needs_review'].includes(d.status)) continue
+    if (d && ['scheduled', 'publishing', 'published', 'needs_review'].includes(d.status)) continue
     const [own] = await tx`select 1 from autopilot_posts where recipe->>'festival' = ${f.key} and day > ${addDays(day, -30)}::date and status <> 'dropped' limit 1`
     if (!own) return { key: f.key, ref }
   }

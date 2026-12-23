@@ -36,21 +36,25 @@ export async function sendPrivateReply(sql, orgId, m, text) {
  */
 export async function processMessages(sql, orgId, { now = new Date(), deps = {}, limit = 100 } = {}) {
   const result = { read: 0, model: 0, replied: 0, held: 0, dms: 0, errors: 0 }
-  const [org] = await tenant(sql, orgId, (tx) => tx`select paused, timezone from orgs where id = ${orgId}`)
-  const reply = await tenant(sql, orgId, (tx) => loadPolicy(tx, 'comment_reply'))
-  const dm = await tenant(sql, orgId, (tx) => loadPolicy(tx, 'dm_intent'))
+  let [org] = await tenant(sql, orgId, (tx) => tx`select paused, timezone from orgs where id = ${orgId}`)
+  let reply = await tenant(sql, orgId, (tx) => loadPolicy(tx, 'comment_reply'))
   // Comments that came while the computer was off are still answered the next day when nobody reads the
   // inbox, but never ones from before the owner signed.
   const [unattended] = await tenant(sql, orgId, (tx) => tx`select 1 from automation_policies where action = 'autopilot' and mode = 'auto'`)
   const fresh24 = (m) => unattended && reply.signed_at && m.received_at >= reply.signed_at && now - m.received_at < DAY
-  const fresh = await tenant(sql, orgId, (tx) => tx`select * from messages where intent is null order by received_at limit ${limit}`)
+  // With autopilot on, only comments that came after the signing: also the ones just before it are older than the yes.
+  const early = (m) => unattended && reply.signed_at && m.received_at < reply.signed_at
+  const fresh = await tenant(sql, orgId, (tx) => tx`select m.*, c.handle own from messages m left join channels c on c.id = m.channel_id where m.intent is null order by m.received_at limit ${limit}`)
   for (const m0 of fresh) {
     const young = now - m0.received_at < HOUR
-    const answerable = young || fresh24(m0)
-    let c = classify(m0.body)
+    const answerable = (young && !early(m0)) || fresh24(m0)
+    // The account's own comments are read by nobody and answered by nobody.
+    const own = m0.kind === 'comment' && m0.own && String(m0.sender_name).toLowerCase() === m0.own.toLowerCase()
+    let c = own ? { intent: 'other', sure: true } : classify(m0.body)
     let source = 'rule'
     let usable = c.sure && AUTO_INTENTS.includes(c.intent)
-    if (!c.sure && m0.kind === 'comment' && answerable && reply.mode === 'auto' && deps.call) {
+    // With autopilot on, the model also reads when replies are off: three complaints have to stop it.
+    if (!c.sure && m0.kind === 'comment' && (answerable || unattended) && now - m0.received_at < DAY && (reply.mode === 'auto' || unattended) && deps.call) {
       try {
         const r = await deps.call({ task: 'comment_intent', tier: 'fast', instructions: INTENT_INSTRUCTIONS, text: String(m0.body).slice(0, 600), schema: intentSchema, maxTokens: 60, thinking: 'off' })
         const a = acceptModel(r.out ?? r)
@@ -68,8 +72,12 @@ export async function processMessages(sql, orgId, { now = new Date(), deps = {},
     const act = await tenant(sql, orgId, async (tx) => {
       // One at a time per workspace, so two servers cannot both use the last of the day's cap.
       await tx`select pg_advisory_xact_lock(hashtext(${'replies:' + orgId}))`
+      // Read again for each one, so a stop or a pause halfway through a batch holds for the rest of it.
+      ;[org] = await tx`select paused, timezone from orgs where id = ${orgId}`
+      reply = await loadPolicy(tx, 'comment_reply')
+      const dm = await loadPolicy(tx, 'dm_intent')
       const [m] = await tx`update messages set intent = ${c.intent}, intent_source = ${source}, intent_at = ${now} where id = ${m0.id} and intent is null returning *`
-      const out = { m, reply: null, dm: null }
+      const out = { m, reply: null, dm: null, dmPolicy: dm }
       if (!m || m.kind !== 'comment' || !answerable || !usable || m.reply || m.reply_attempted) return out
       // One automatic reply per person per day, whatever they write.
       const [recent] = await tx`select 1 from messages where kind = 'comment' and sender_name = ${m.sender_name} and channel_id = ${m.channel_id}
@@ -117,7 +125,7 @@ export async function processMessages(sql, orgId, { now = new Date(), deps = {},
         await sendPrivateReply(sql, orgId, act.m, act.dm.text)
         await tenant(sql, orgId, (tx) => captureLead(tx, orgId, act.m))
         result.dms++
-        await audit(sql, { orgId, action: 'message.auto_dm', targetType: 'message', targetId: act.m.id, meta: { intent: c.intent, policy: dm.policy_hash } })
+        await audit(sql, { orgId, action: 'message.auto_dm', targetType: 'message', targetId: act.m.id, meta: { intent: c.intent, policy: act.dmPolicy.policy_hash } })
       } catch (e) {
         await failed(act.dm.run, e)
         result.errors++

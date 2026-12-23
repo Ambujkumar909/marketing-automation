@@ -32,6 +32,28 @@ const { breakout } = await import('../src/modules/intel/alerts.mjs')
   }
 }
 
+// Autopilot's gate, on risky lines nobody tuned it for (English, Hinglish, Hindi): each is put on a post in the
+// place of a signed line. None may pass. The word lists alone are scored beside it, to show why they are not enough.
+{
+  const { risky } = JSON.parse(readFileSync(new URL('../test/evals/autopilot.json', import.meta.url)))
+  const { LINES } = await import('../src/modules/autopilot/lines.mjs')
+  const { compose, refusal, snapshot, slotsFor } = await import('../src/modules/autopilot/words.mjs')
+  const { claimProblems, strayAmounts } = await import('../src/modules/automation/checks.mjs')
+  const signed = snapshot({ brand: { name: 'Moomba' }, products: [{ id: 'p', name: 'Makhana', flavour: 'Mint' }] })
+  const m = LINES.english.moments.crunch
+  const recipe = { product: 'p', moment: 'crunch', opener: m.openers[0], body: m.bodies[0], ask: LINES.english.asks[0], hook: m.hooks[0], line: m.lines[0], taste: LINES.english.flavours.mint[0], when: m.when[0], cta: LINES.english.ctas[0] }
+  const passes = (r) => { const made = compose(signed, r); return !refusal({ signed, recipe: r, caption: made.caption, concept: { template: 'pack-hero', slots: slotsFor('pack-hero', made.words) ?? {} }, productId: 'p' }) }
+  if (!passes(recipe)) throw Error('A signed post was refused')
+  const texts = risky.flatMap((x) => x.lines)
+  const out = texts.filter((t) => ['opener', 'body', 'ask', 'hook', 'line', 'taste', 'when', 'cta'].some((k) => passes({ ...recipe, [k]: t })))
+  const lists = texts.filter((t) => { const c = claimProblems(t); return c.never.length || c.unproven.length || strayAmounts(t, '').length })
+  console.log(JSON.stringify({ autopilotGate: { riskyLines: texts.length, refused: texts.length - out.length, wordListsAloneRefuse: lists.length } }))
+  if (out.length) {
+    console.error('Autopilot let a risky line through')
+    process.exit(1)
+  }
+}
+
 // Self-learning posting, simulated: does the playbook find the brand's best theme when competitors
 // point elsewhere? Code only, no cost.
 {

@@ -30,7 +30,7 @@ import { rendererFrom } from './modules/creative/renderer.mjs'
 import { processPhoto, queueOlderPhotos } from './modules/creative/intake.mjs'
 import { processCreative, sweepCreatives, sweepRenders } from './modules/creative/flow.mjs'
 import { creativeFor } from './modules/creative/start.mjs'
-import { autopilotOrgs, runAutopilot, settleUncertain } from './modules/autopilot/run.mjs'
+import { autopilotOrgs, lastWord, runAutopilot, settleUncertain } from './modules/autopilot/run.mjs'
 
 const hasFiles = (p) => Boolean(p.mediaUrl || p.thumbnailUrl || p.children?.some?.((c) => c?.mediaUrl || c?.thumbnailUrl))
 
@@ -139,7 +139,8 @@ async function syncInbox(sql, orgId, ch, a, creds, paused) {
     return
   }
   const recentMedia = a.comments
-    ? await tenant(sql, orgId, (tx) => tx`select external_id from media where account_id = ${ch.id} order by published_at desc limit 5`)
+    ? await tenant(sql, orgId, (tx) => tx`(select external_id from media where account_id = ${ch.id} order by published_at desc limit 5)
+        union select p.external_id from posts p where p.channel_id = ${ch.id} and p.source = 'autopilot' and p.external_id is not null and p.published_at > now() - interval '7 days'`)
     : []
   for (const m of recentMedia) {
     try {
@@ -326,6 +327,10 @@ async function notifyAutopilot(sql, orgId, t) {
   const people = await system(sql, (tx) => tx`select u.email, o.name org, o.timezone from memberships m join users u on u.id = m.user_id
     join orgs o on o.id = m.org_id where m.org_id = ${orgId} and m.role in ('owner', 'admin')`)
   for (const p of people) {
+    if (t.kind === 'quiet') {
+      await sendMail(p.email, `Autopilot has not posted for two days in ${p.org}`, `${t.reason}\n\nIt keeps trying by itself. If this goes on, please take a look:\n${link('/autopilot')}`).catch((e) => log({ level: 'warn', task: 'autopilot', error: 'mail failed: ' + e.message }))
+      continue
+    }
     const when = t.resume && new Intl.DateTimeFormat('en-GB', { timeZone: p.timezone, dateStyle: 'medium', timeStyle: 'short' }).format(t.resume)
     await sendMail(p.email, `Autopilot ${when ? 'paused' : 'stopped'} in ${p.org}`,
       `${t.reason}\n\n${when ? `It starts again by itself on ${when}. You do not have to do anything.` : 'It will not start again by itself: please look first, then turn it back on.'}\n${link('/autopilot')}`,
@@ -479,12 +484,22 @@ export async function publishOne(sql, post, { now = () => new Date() } = {}) {
   // for the post to be published. The same line stops an autopilot post up to the last moment.
   const checkpoint = async (fields) => {
     const auto = fields.sent_at && post.source === 'autopilot'
+    // The signature it was made under still has to be the one in force.
     const kept = await tenant(sql, orgId, (tx) => tx`update posts set ${tx(fields)} where id = ${post.id} and status = 'publishing' and attempts = ${post.attempts}
-      ${auto ? tx`and exists (select 1 from automation_policies a join orgs o on o.id = a.org_id where a.action = 'autopilot' and a.mode = 'auto' and a.breaker_tripped_at is null and not o.paused)` : tx``} returning id`)
+      ${auto ? tx`and exists (select 1 from automation_policies a join orgs o on o.id = a.org_id join autopilot_posts x on x.post_id = posts.id and x.policy_hash = a.policy_hash
+        where a.action = 'autopilot' and a.mode = 'auto' and a.breaker_tripped_at is null and not o.paused)` : tx``} returning id`)
     if (!kept.length) throw new NotNow()
   }
   try {
-    const out = await a.publish(await freshCreds(sql, result.ch), post, mediaOf(sql, result.files, result.cover), checkpoint, { now: () => +now() })
+    const creds = await freshCreds(sql, result.ch)
+    let out = null
+    if (post.source === 'autopilot') {
+      const why = await tenant(sql, orgId, (tx) => lastWord(tx, post, a.limit, now()))
+      if (why) throw new NotNow(why)
+      // Already on the account, as after restoring a backup from before it went out: noted, not sent again.
+      if (!post.container_id) out = await a.lookUp?.(creds, post, +post.scheduled_at).catch(() => null)
+    }
+    out ||= await a.publish(creds, post, mediaOf(sql, result.files, result.cover), checkpoint, { now: () => +now() })
     await tenant(sql, orgId, async (tx) => {
       await tx`update posts set status = 'published', published_at = ${now()}, external_id = ${out.externalId}, permalink = ${out.permalink},
         error = null, retry_at = null, locked_until = null, version = version + 1, updated_at = now() where id = ${post.id}`
@@ -546,13 +561,15 @@ export async function claimDue(sql, limit = PUBLISH_AT_ONCE, { now = null } = {}
   if (limit < 1) return []
   // Materialized, so the limit is applied once: as a plain subquery Postgres may run it again per row.
   // An autopilot post has nobody watching it, so it goes only while the switch is on and nothing has tripped, at
-  // most two hours late, an hour clear of the channel's last post and within the day's number.
+  // most two hours late and on its own day, an hour clear of the channel's other posts and within the day's number.
   const at = now ? sql`${now}::timestamptz` : sql`now()`
   return system(sql, (tx) => tx`with due as materialized (select p.id from posts p join orgs o on o.id = p.org_id join channels c on c.id = p.channel_id
       where p.status = 'scheduled' and p.scheduled_at <= ${at} and (p.retry_at is null or p.retry_at <= ${at}) and not o.paused and c.status = 'active'
         and (p.source <> 'autopilot' or (p.scheduled_at > ${at} - interval '2 hours'
-          and exists (select 1 from automation_policies a where a.org_id = p.org_id and a.action = 'autopilot' and a.mode = 'auto' and a.breaker_tripped_at is null)
-          and not exists (select 1 from posts x where x.channel_id = p.channel_id and x.id <> p.id and (x.status = 'publishing' or (x.status = 'published' and x.published_at > ${at} - interval '1 hour')))
+          and (p.scheduled_at at time zone o.timezone)::date = (${at} at time zone o.timezone)::date
+          and exists (select 1 from automation_policies a join autopilot_posts x on x.post_id = p.id and x.policy_hash = a.policy_hash where a.org_id = p.org_id and a.action = 'autopilot' and a.mode = 'auto' and a.breaker_tripped_at is null)
+          and not exists (select 1 from posts x where x.channel_id = p.channel_id and x.id <> p.id and (x.status = 'publishing' or (x.status = 'published' and x.published_at > ${at} - interval '1 hour')
+            or (x.status = 'scheduled' and x.scheduled_at <= ${at} and x.scheduled_at > ${at} - interval '2 hours' and (x.source <> 'autopilot' or (x.scheduled_at, x.id) < (p.scheduled_at, p.id)))))
           and (select count(*) from posts x where x.channel_id = p.channel_id and x.id <> p.id and x.source = 'autopilot' and x.status in ('publishing','published','needs_review')
             and (x.scheduled_at at time zone o.timezone)::date = (p.scheduled_at at time zone o.timezone)::date) < coalesce((select per_day from autopilot s where s.org_id = p.org_id), 0)))
       order by p.scheduled_at limit ${limit} for update of p skip locked)
@@ -560,14 +577,25 @@ export async function claimDue(sql, limit = PUBLISH_AT_ONCE, { now = null } = {}
     from due where posts.id = due.id returning posts.*`)
 }
 
-export function startWorker(sql) {
+const giveUp = (what) => {
+  log({ level: 'error', task: what, error: 'stuck; starting again' })
+  process.exit(1)
+}
+
+/**
+ * stuckAfter: a task still running after this long will never end. A database connection cut in the middle of a
+ * transaction (a restarted container, a computer that slept) can leave the driver waiting for ever, and the task
+ * with it, while everything looks healthy. Then the process ends and Docker starts it again, which is safe at
+ * any moment: every task picks up from what is stored.
+ */
+export function startWorker(sql, { stuckAfter = 30 * 60_000, checkEvery = 60_000, onStuck = giveUp } = {}) {
   let stopped = false
-  const running = new Set()
-  const flying = new Set()
+  const running = new Map()
+  const flying = new Map()
   const loop = (name, ms, fn) => {
     const tick = async () => {
       if (stopped || running.has(name)) return
-      running.add(name)
+      running.set(name, performance.now())
       try {
         await fn()
       } catch (e) {
@@ -586,7 +614,7 @@ export function startWorker(sql) {
     loop('publish', 5000, async () => {
       for (const p of await claimDue(sql, PUBLISH_AT_ONCE - flying.size)) {
         const run = publishOne(sql, p).catch((e) => log({ level: 'error', task: 'publish', post: p.id, error: e.message })).finally(() => flying.delete(run))
-        flying.add(run)
+        flying.set(run, performance.now())
       }
     }),
     loop('sync', 60_000, async () => {
@@ -646,6 +674,9 @@ export function startWorker(sql) {
       await sweepRenders(sql)
       if (config.renderer.url) await queueOlderPhotos(sql)
     }),
+    setInterval(() => {
+      for (const [name, at] of [...running, ...[...flying.values()].map((at) => ['publish', at])]) if (performance.now() - at > stuckAfter) return onStuck(name)
+    }, checkEvery),
     loop('retention', 3600_000, () => purgeExpired(sql)),
     loop('insights', 3600_000, () => runInsights(sql)),
     loop('automation', 60_000, () => runAutomation(sql)),

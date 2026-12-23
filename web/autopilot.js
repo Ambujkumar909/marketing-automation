@@ -23,6 +23,7 @@ export async function autopilot(view, { signal, nav }) {
     h('div', { class: 'sheet' }, needs(d)),
     h('div', { class: 'sheet' }, settings(d, { edit, blocked, reload })),
     h('div', { class: 'sheet' }, places(d)),
+    h('div', { class: 'sheet' }, photos(d)),
     h('div', { class: 'sheet' }, lines(d, { edit, reload })),
   )
 }
@@ -32,7 +33,7 @@ function status(d, blocked) {
   if (!d.on) return blocked.length ? bar('warn', 'alert', `Off. ${blocked.length} thing${blocked.length === 1 ? '' : 's'} to do before it can start.`) : bar('info', 'info', 'Off. Everything it needs is here, so you can turn it on.')
   if (d.stop) return bar('warn', 'stop', d.stop.reason, ' ', d.stop.resumes ? `It starts again by itself ${fmt.dateTime(d.stop.resumes)}.` : 'Please look at your last posts and Instagram first, then turn it on again below.')
   if (d.idle) return bar('warn', 'alert', `On, but waiting. ${d.idle}`)
-  if (d.changed) return bar('warn', 'alert', 'On. Your brand or products changed since you turned it on. It keeps using the old names until you save the settings below again.')
+  if (d.changed) return bar('warn', 'alert', 'On. Your names, photos, logo or products changed since you turned it on. It keeps to what you approved then, until you save the settings below again.')
   return bar('good', 'check', `On since ${fmt.dateTime(d.signedAt)}${d.signedBy ? `, turned on by ${d.signedBy}` : ''}.`)
 }
 
@@ -80,9 +81,9 @@ function settings(d, { edit, blocked, reload }) {
         const body = { confirm: true, perDay: n, carouselShare: Number(v.mix), times: v.when === 'fixed' ? clocks.slice(0, n).map((c) => Number(c.value)) : [], replies: Boolean(replies.checked), products: products.filter((x) => x.checked).map((x) => x.value) }
         const ok = await confirmBox({
           title: d.on ? 'Save these settings?' : 'Turn on autopilot?',
-          text: `Relay will publish up to ${n} post${n === 1 ? '' : 's'} a day on your Instagram with nobody looking first${body.replies ? ', and answer simple comments with your replies' : ''}. It uses only your approved photos and the lines on this page. You can stop it here at any time.${d.on ? ' Posts already planned are made again.' : ''}`,
+          text: `Relay will publish up to ${n} post${n === 1 ? '' : 's'} a day on @${d.account} with nobody looking first${body.replies ? ', and answer simple comments with your replies' : ''}. It uses only the photos and lines on this page. You can stop it here at any time.${d.on ? ' Posts already planned are made again.' : ''}`,
           ok: d.on ? 'Save' : 'Turn on',
-          check: 'I have read the lines on this page and approve them.',
+          check: 'I have looked at the photos and lines on this page and approve them.',
         })
         if (!ok) return
         await put('/autopilot', body)
@@ -102,6 +103,16 @@ function places(d) {
       { label: 'State', cell: mark },
       { label: '', cell: (r) => (r.permalink ? h('a', { href: r.permalink, target: '_blank', rel: 'noreferrer' }, 'Open') : r.postId ? h('a', { href: '/posts?post=' + r.postId }, 'See it') : null) },
     ], d.posts, { empty: h('div', { class: 'mb' }, empty('Nothing planned yet', 'Once autopilot is on, posts for today and tomorrow show here.')) }),
+  })
+}
+
+function photos(d) {
+  const card = (id, name, sub) => h('div', { class: 'mcard' }, h('div', { class: 'ph' }, h('img', { src: `/api/v1/assets/${id}/thumb`, alt: name, loading: 'lazy', decoding: 'async' })), h('div', { class: 'mt col' }, h('span', { class: 'clip small' }, name), sub && h('span', { class: 'tiny faint' }, sub)))
+  return mod('Every photo it may use', {
+    meta: `${d.photos.length} photo${d.photos.length === 1 ? '' : 's'}${d.logo ? ' and your logo' : ''}`,
+    body: d.photos.length
+      ? h('div', { class: 'stack' }, h('p', { class: 'small muted' }, 'To leave one out, remove it under Creator, Photos. New ones are used after you save the settings again.'), h('div', { class: 'mgrid' }, d.logo && card(d.logo, 'Logo'), d.photos.map((p) => card(p.id, p.shows, p.product))))
+      : h('p', { class: 'small muted' }, 'No approved photos yet.'),
   })
 }
 

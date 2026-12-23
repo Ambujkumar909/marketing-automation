@@ -343,7 +343,11 @@ export function routes(app, { sql }) {
   app.route('PUT', '/api/v1/assets/:id/alt', { perm: 'content.create' }, async (ctx) => {
     const id = v.uuid(ctx.params.id, 'asset')
     const alt = v.str(ctx.body, 'alt', { max: 1000, optional: true, label: 'Description' }) || ''
-    const r = await ctx.tx((tx) => tx`update assets set alt_text = ${alt} where id = ${id}`)
+    const r = await ctx.tx(async (tx) => {
+      const [auto] = await tx`select 1 from posts p where p.source = 'autopilot' and p.status <> 'published' and (p.asset_id = ${id} or exists (select 1 from post_assets x where x.post_id = p.id and x.asset_id = ${id})) limit 1`
+      if (auto) throw bad('This picture belongs to an autopilot post, which nobody reads before it goes out. Change the post first; then it is yours.')
+      return tx`update assets set alt_text = ${alt} where id = ${id}`
+    })
     if (!r.count) throw notFound('Asset')
     return { alt }
   })
@@ -459,7 +463,7 @@ export function routes(app, { sql }) {
   app.route('DELETE', '/api/v1/assets/:id', { perm: 'content.create' }, async (ctx) => {
     const id = v.uuid(ctx.params.id, 'asset')
     await ctx.tx(async (tx) => {
-      const [busy] = await tx`select 1 from posts p where p.status in ('draft','pending_approval','scheduled','publishing')
+      const [busy] = await tx`select 1 from posts p where p.status in ('draft','pending_approval','scheduled','publishing','failed','needs_review')
         and (p.asset_id = ${id} or exists (select 1 from post_assets x where x.post_id = p.id and x.asset_id = ${id})) limit 1`
       if (busy) throw bad('This media is used by a post that has not been published yet.')
       const r = await tx`delete from assets where id = ${id}`

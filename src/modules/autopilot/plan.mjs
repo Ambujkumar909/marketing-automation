@@ -39,7 +39,8 @@ export function freePlaces({ now, timeZone, perDay, times = [], taken = [], arms
     const dow = new Date(day + 'T12:00:00Z').getUTCDay()
     const kind = dow === 0 || dow === 6 ? 'weekend' : 'weekday'
     const ok = (at) => at - now >= RULES.leadMs && busy.every((b) => Math.abs(b - at) >= RULES.gapMs)
-    for (let n = 1; n <= perDay; n++) {
+    let left = perDay - taken.filter((t) => t.day === day).length // also when the number was lowered since
+    for (let n = 1; n <= perDay && left > 0; n++) {
       if (have.has(`${day}:${n}`)) continue
       let at
       if (times.length) {
@@ -53,6 +54,7 @@ export function freePlaces({ now, timeZone, perDay, times = [], taken = [], arms
           at = free[0].at
           busy.push(+at)
           out.push({ day, n, at })
+          left--
           continue
         }
         const pool = free.map((x) => arms.find((a) => a.value === `${kind}-${x.p}`) || { value: `${kind}-${x.p}`, mean: 0, sd: PLAY.sigma })
@@ -61,6 +63,7 @@ export function freePlaces({ now, timeZone, perDay, times = [], taken = [], arms
       }
       busy.push(+at)
       out.push({ day, n, at })
+      left--
     }
   }
   return out
@@ -129,7 +132,7 @@ export function writeRecipe({ lines, product, at, timeZone, playbook, arms, hist
 }
 
 export const TRIP = {
-  errors: { hours: 6, manualAfter: 3, within: 7 },
+  errors: { hours: 6, manualAfter: 2, within: 7 }, // the third in a week waits for a person
   weak: { hours: 72, manualAfter: Infinity, within: 30 },
   blocked: { hours: 48, manualAfter: 2, within: 30 },
   complaints: { hours: null },

@@ -1,11 +1,12 @@
 # Handoff: Relay v2
 
-State as of 23 December 2026. Read `README.md` first for how to run, configure and back up Relay; this file covers where things stand and what is left.
+State as of 24 December 2026. Read `README.md` first for how to run, configure and back up Relay; this file covers where things stand and what is left.
 
 ## Where things stand
 
 - **Built:** the v2 rewrite is complete: Postgres multi-tenant backend, every UI page (overview, posts, campaigns, planner, analytics, competitors, AI briefs, inbox, leads, media, channels, team, audit log, settings, auth screens), Docker packaging and docs.
 - **Tests:** `npm test` passes 713 of 713 against a local Postgres (setup in `README.md` → Tests), plus 25 for the picture maker and 40 for the ML service, and GitHub Actions runs them on every pull request.
+- **Autopilot (24 Dec 2026, branch `claude/relay-autopilot-fl8mks`, stacked on the creator, not merged):** plans, makes, checks and publishes with nobody in between, under one switch that is off. What it does and needs: `README.md` → Autopilot. Details, limits and the go-live steps: the section below. Migration 014 runs by itself on start.
 - **Creator (23 Dec 2026, branch `claude/post-reel-creator-n6091b`, not merged):** "Suggest a post" now ends in a finished image or carousel waiting in Approvals, made from the brand's own photos. Setup and limits: `README.md` → Making pictures and carousels. Migration 013 runs by itself on start; an update from the previous version was tested with data in place.
   - **How it works:** code picks up to three designs from the approved photos, one Haiku call writes the words for all of them, code checks the words (length, language, claims, spelling, competitors, prices), the renderer draws and measures the result (text fits, contrast, pack size), and one small Haiku call takes a last look. Anything doubtful is shown on the post and is never approved by itself. "Try another" uses an idea already written, so it costs only the last look.
   - **Publishing fixed on the way:** carousels up to 10 files, reel covers, alt text, the AI label and Instagram music are sent; the temporary link serves video; a slow Instagram upload is picked up again instead of failing after 90 seconds; a crash at any step never posts twice; an edit after a failed attempt no longer reuses the old upload.
@@ -30,6 +31,63 @@ State as of 23 December 2026. Read `README.md` first for how to run, configure a
 - **Workspace:** one account (the owner) exists. v1 data has been imported into its workspace: brand voice, the @moomba.231 Instagram channel, 4 competitors, follower history, 101 posts with metric history and 9 library images.
 - **v1 is still live:** Compose project `relay-studio` on port 4173, volume `relay-studio_workspace`, code in `legacy-v1/`. It has not been stopped or changed.
 - **Not in git:** secrets and private files: `.env`, `.env.relay`, `deploy/secrets/`, `Owner-Setup.txt`, `library/`, `backups/`, `post-ready/`, SQLite files. A fresh clone needs `node scripts/setup.mjs`, which regenerates `.env.relay` and the database passwords.
+
+## Autopilot
+
+### Where a person was needed, and what happens now
+
+| Step | Before | With autopilot on |
+| --- | --- | --- |
+| What to post | Press Suggest a post | Planner: competitors' results, moved by the brand's own, rising themes and gaps. Themes: taste, ways to eat it, taking some along, festivals. Never health, protein or offers |
+| When | Pick a time | The time of day that does best, or fixed hours |
+| Festivals | Approve a draft | Greeted from signed lines on the day; moon dates the day after the announced one |
+| Caption | Read and approve | Signed lines only |
+| Photo and design | Choose, or try another | Signed photos, turn by turn |
+| Checking the picture | Approve each one | Measured, last look, made again up to twice, then left out |
+| Last look not possible | "Check it yourself" | Waits until it is possible; no look, no post |
+| Scheduling | Approve | The signature |
+| Failed publish | Press retry | Up to 4 tries within 2 hours, then left out |
+| "Check the platform" | Look on Instagram | Relay looks on the account: found is recorded, not found after 30 minutes is left out. Never sent again |
+| Safety stop | Turn back on | Starts again after 6, 72 or 48 hours by kind |
+| Comments | Sign a second policy | Same switch; the owner's templates |
+| Learning | None | Results of its own posts move the next choices |
+| Instagram access | New token every 60 days | One system user token without an end date |
+
+Still a person, always: turning it on, complaints (never answered by itself), comments without a template, private messages unless switched on, new products and photos, repeated blocks, 2028 festival dates, and keeping the computer on.
+
+### How it works
+
+- `src/modules/autopilot/lines.mjs` the lines; `words.mjs` the signed copy, putting posts together and the gate; `plan.mjs` what and when, and the stops; `run.mjs` the round every 30 seconds; `routes.mjs` the switch. Page: `web/autopilot.js`.
+- The switch is a row in `automation_policies` (action `autopilot`). Its hash covers every signed word, photo and setting. Each planned post carries that hash, and the publisher compares it at the last moment, so a post made before a change cannot go out after it.
+- `autopilot_posts` has one row per day and place. The key is the promise of never more than the number set.
+- Publishing: every step is written only while the claim still holds the post (`attempts` is the fencing number), so a slow worker that lost its claim cannot publish or undo anything.
+
+### Decisions worth knowing
+
+- **Lines, not a model.** The claims check caught 16 of 45 unseen risky lines when the creator was built, and 4 of 50 new ones here. A check that misses that many cannot stand alone, so nothing is written while it runs. The price is variety: 56 openings in each language, and moments return after some weeks. More lines are the cheapest improvement: add them to `lines.mjs`, then the owner signs again.
+- **"Superfood" on the pack.** The Moomba pack art itself says "India's Ancient Superfood". Autopilot does not write it, but the pack in the picture shows it.
+- **It does not read the news.** It would post a cheerful line on a day of national mourning. Stop now is the only answer to that.
+
+### What was tested, and what only the real account can show
+
+Tested against stand-ins that keep their own record of what went out: the process killed at every step of planning, publishing and replying; four workers at once; uploads that outlive their claim; stop, pause and new settings in the middle of an upload; the database cut off; daylight saving, midnight, moved time zones and wrong clocks; random orders of everything; weeks of running with Instagram, Claude, the picture maker and the computer failing; updating a database from versions 012 and 013; and small deliberate errors in the code, to see that the tests notice.
+
+Not shown yet, because nothing was sent to Instagram or Claude:
+
+- Real publishing, real error answers, and whether Instagram returns a caption exactly as sent (finding a post in doubt depends on it).
+- What the real last look accepts and refuses.
+- The real pack photos. Hindi close-ups sat just under the contrast limit with a noisy test photo: those are refused and another design is used.
+- The never-ending token, in practice.
+- How the page looks in a real browser.
+
+### Going live in stages
+
+1. Connect Instagram with the system user token, press Test, and see "Instagram access has no end date" on the Autopilot page.
+2. Read the lines and look at the photos on the page. Turn it on with 1 post a day, just before the first planned time.
+3. Watch the first three posts: picture, caption, tags, link in the closing line. Comment "price?" from another account and see the answer.
+4. Turn the computer off during a planned time once, and see that the post is left out and the next one goes out.
+5. Press Stop now once, and see that nothing goes out.
+6. After a week without a surprise, leave it alone. Raise the number after looking at the results.
 
 ## Blocking: Instagram is disconnected
 

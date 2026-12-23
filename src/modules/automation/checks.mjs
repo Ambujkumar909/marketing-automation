@@ -5,7 +5,7 @@
 
 const L = '\\p{L}\\p{M}\\p{N}'
 // A phrase ending in * also matches longer words: "digest*" finds digestion and digestive.
-const phrases = (list) => new RegExp(`(?<![${L}])(?:${[...list].sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+').replace(/'/g, "['\u2019]").replace(/\\\*$/, '[\\p{L}\\p{M}]*')).join('|')})(?![${L}])`, 'giu')
+const phrases = (list) => new RegExp(`(?<![${L}])(?:${[...list].sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '[\\s\\u2010-\\u2015-]+').replace(/'/g, "['\u2019]").replace(/\\\*$/, '[\\p{L}\\p{M}]*')).join('|')})(?![${L}])`, 'giu')
 
 // Never allowed, whatever the proof: a food may not claim to treat, cure or prevent anything.
 export const NEVER = phrases([

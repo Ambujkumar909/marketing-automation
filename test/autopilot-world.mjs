@@ -69,7 +69,7 @@ export async function world({ start = '2027-01-11T02:00:00Z', timeZone = 'Asia/K
       made.push(p)
     }
     for (let i = 0; i < scenes; i++) await photo('Scene ' + i, { shot: ['use', 'bowl', 'occasion'][i % 3] })
-    const channel = await ins('channels', { org_id: org, platform: 'instagram', handle: name, credentials: encrypt({ id: igId, token: 'x', version: 'v24.0' }) })
+    const channel = await ins('channels', { org_id: org, platform: 'instagram', handle: name, external_id: igId, credentials: encrypt({ id: igId, token: 'x', version: 'v24.0' }) })
     if (replies) for (const intent of ['price', 'where_to_buy', 'thanks']) await c.put(`/api/v1/automation/templates/comment/${intent}`, { body: `Thank you! (${intent})`, enabled: true })
     return { c, org, channel, products: made, ig: instagramMock(graph, { id: igId, username: name }), on: (o = {}) => c.put('/api/v1/autopilot', { confirm: true, perDay: 1, replies: true, ...o }) }
   }

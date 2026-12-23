@@ -15,6 +15,7 @@ import { label, shortlist } from './pick.mjs'
 import { altText, slotProblems } from './words.mjs'
 import { lookRequest, readWords, wordsRequest } from './concept.mjs'
 import { RendererAway, RendererRefused } from './renderer.mjs'
+import { signedStudio } from '../autopilot/words.mjs'
 
 const DAY = 86400_000
 export const OPEN = ['draft', 'pending_approval', 'failed'] // posts whose picture may still change
@@ -166,12 +167,11 @@ export async function processCreative(sql, job, { renderer, call, now = new Date
   try {
     if (!OPEN.includes(post.status)) throw new Stop('The post was approved before its new picture was ready, so nothing was changed.')
     if (!renderer) throw new RendererAway('The picture maker is not running.')
-    const s = await read((tx) => studio(tx, { now }))
+    let s = await read((tx) => studio(tx, { now }))
     if (auto) {
-      // Nobody reads this one first, so every name on it comes from the signed copy, and no model writes.
+      // Nobody reads this one first, so every name and photo on it comes from the signed copy, and no model writes.
       if (!work.signed) throw new Stop('Autopilot is not signed.')
-      s.brand.company_line = work.signed.company
-      s.products = s.products.flatMap((p) => { const x = work.signed.products.find((y) => y.id === p.id); return x ? [{ ...p, name: x.name, flavour: x.flavour }] : [] })
+      s = signedStudio(s, work.signed)
       if (c.chosen >= c.concepts.length || !s.products.some((p) => p.id === c.product_id)) throw new Stop('There is no signed design left to draw.')
     }
     let { concepts, chosen, notes } = c
