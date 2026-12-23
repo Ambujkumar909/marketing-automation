@@ -277,3 +277,28 @@ test('switched off before the round has noted a post: one that went out, and one
     assert.equal((await a.posts()).length, 1, what)
   }
 })
+
+test('three weak posts in a row, the newest ones: it rests three days and starts again by itself', async () => {
+  await w.midnight()
+  const a = await w.fresh({}, { perDay: 1, times: [9] })
+  await a.run(4 * 24, { step: 60 })
+  const out = (await a.posts()).filter((p) => p.status === 'published')
+  assert.equal(out.length, 4)
+  const mark = (list) => Promise.all(list.map((outcome, i) => db`update post_plans set outcome = ${outcome}, settled_at = now() where post_id = ${out[i].id}`))
+  await mark([0.3, 0.3, 0.3, 1])
+  await w.skip(MIN)
+  await w.round()
+  assert.equal((await a.policy()).breaker_tripped_at, null, 'the last one did well')
+  await mark([1, 0.3, 0.3, 0.3])
+  await w.skip(MIN)
+  await w.round()
+  const p = await a.policy()
+  assert.equal(p.trip_kind, 'weak')
+  assert.equal(Math.round((p.resume_at - Date.now()) / HOUR), 72)
+  const n = a.ig.posts.length
+  await a.run(70, { step: 60 })
+  assert.equal(a.ig.posts.length, n)
+  await a.run(48, { step: 60 })
+  assert.ok(a.ig.posts.length > n)
+  assert.equal((await a.policy()).breaker_tripped_at, null, 'the old results do not stop it again')
+})
