@@ -92,7 +92,7 @@ services:
     pids_limit: 100
     logging: *logs
 
-  # Optional local ML service (text embeddings, image shrinking), CPU only. Start it with
+  # Optional local ML service (text embeddings, image shrinking, clip frames and speech), CPU only. Start it with
   # docker compose --profile ml up -d, then set ML_URL=http://ml:8090 in .env.relay. It can also run
   # on another server; point ML_URL there over a private network. See README.
   ml:
@@ -105,7 +105,7 @@ services:
     tmpfs: ["/tmp:size=64m"]
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
-    mem_limit: 2g
+    mem_limit: 3g
     pids_limit: 200
     logging: *logs
 

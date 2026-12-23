@@ -90,12 +90,12 @@ export async function hookLab(tx, { caption }, embedder, rules = HOOK_RULES) {
   const hook = opening(caption, rules.chars)
   const type = hookType(caption)
   const rows = await tx`select m.id, m.account_kind, coalesce(k.handle, c.handle) handle, u.fields->>'hook' hook, u.fields->>'hook_type' hook_type,
-      (u.computed->'engagement'->>'ratio')::float ratio, e.vec::text v, e.model emb_model
+      case when u.verdict is null then (u.computed->'engagement'->>'ratio')::float else u.ratio::float end ratio, e.vec::text v, e.model emb_model
     from media_understanding u join media m on m.id = u.media_id
     left join media_embeddings e on e.media_id = m.id and e.space = 'hook'
     left join competitors k on m.account_kind = 'competitor' and k.id = m.account_id
     left join channels c on m.account_kind = 'channel' and c.id = m.account_id
-    where m.published_at > now() - interval '365 days'
+    where m.published_at > now() - interval '365 days' and u.verdict is distinct from 'casual'
     order by m.published_at desc limit ${rules.maxBacktest}`
   const records = rows.map((r) => ({ ...r, hookType: r.hook_type, vec: r.v ? r.v.slice(1, -1).split(',').map(Number) : null }))
   const out = { hook, hookType: type, typeStats: typeStats(records), neighbours: [], prediction: null, quality: null }

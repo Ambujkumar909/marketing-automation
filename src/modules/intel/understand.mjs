@@ -4,15 +4,16 @@
 import { tenant } from '../../db.mjs'
 import { captionFeatures, timing, relative } from './features.mjs'
 import { toSql } from './embed.mjs'
+import { PURPOSE_KEYS, purposeGuide, ClassifierError } from './purpose.mjs'
 
-export const PROMPT_VERSION = 'onepass-2026-12-21'
+export const PROMPT_VERSION = 'onepass-2026-12-23'
 export const MAX_IMAGES = 2
 // Two set-ups, switchable with INTEL_ANALYSIS. "lean" (default, from the cost study): no colours or
 // language fields (nothing reads them), images at 504 px, and one Haiku retry with no Sonnet step.
 // "full": the original record, 768 px, Sonnet when Haiku fails twice or is unsure. The live study run
 // (npm run study -- --live) decides which one stays.
 export const MODES = {
-  lean: { version: 'onepass-2026-12-21-lean', imageEdge: 504, drop: ['colours', 'language'], escalate: false },
+  lean: { version: 'onepass-2026-12-23-lean', imageEdge: 504, drop: ['colours', 'language'], escalate: false },
   full: { version: PROMPT_VERSION, imageEdge: 768, drop: [], escalate: true },
 }
 export const modeOf = (name) => MODES[name] || MODES.lean
@@ -60,6 +61,8 @@ export function recordSchema(themeSlugs, mode = MODES.full) {
     festival_or_event: str,
     claims: { type: 'array', items: str },
     language: str,
+    purpose: en(PURPOSE_KEYS),
+    purpose_confidence: { type: 'number' },
     confidence: { type: 'number' },
   })
   for (const f of mode.drop) {
@@ -83,6 +86,7 @@ export function instructionsFor(taxonomy, mode = MODES.full) {
       ? 'people: how many people appear; never identify or describe anyone. setting: where it takes place.'
       : 'colours: up to 3 dominant colours as plain names. people: how many people appear; never identify or describe anyone. setting: where it takes place.',
     'festival_or_event: the festival, holiday or event named or shown, else "".',
+    `purpose: what the post is for. ${purposeGuide()} Consider whether the product is shown, whether it asks people to buy, whether a partner is tagged, and whether it looks designed or snapped. purpose_confidence: 0 to 1; go below 0.6 when two purposes fit.`,
     'claims: health, nutrition or benefit claims, copied word for word from the caption or on-screen text, at most 3; never paraphrase or infer one.',
     lean ? 'confidence: 0 to 1, how sure you are of the whole record.' : 'language: the caption language code, such as en, hi or hinglish. confidence: 0 to 1, how sure you are of the whole record.',
     'Workspace themes (slug: meaning):',
@@ -135,6 +139,7 @@ export function checkRecord(raw, { caption = '', themeSlugs = [], drop = [] } = 
   }
   if (claims.length > 3) errors.push('more than 3 claims')
   if (!Number.isFinite(raw.confidence) || raw.confidence < 0 || raw.confidence > 1) errors.push('confidence must be between 0 and 1')
+  if (!Number.isFinite(raw.purpose_confidence) || raw.purpose_confidence < 0 || raw.purpose_confidence > 1) errors.push('purpose_confidence must be between 0 and 1')
   const summary = capWords(raw.summary, 30)
   if (!summary) errors.push('empty summary')
   const record = {
@@ -155,6 +160,8 @@ export function checkRecord(raw, { caption = '', themeSlugs = [], drop = [] } = 
     festival_or_event: capWords(raw.festival_or_event, 6),
     claims: claims.slice(0, 3),
     language: String(raw.language ?? '').trim().toLowerCase().slice(0, 12),
+    purpose: pick(raw.purpose, PURPOSE_KEYS, 'purpose'),
+    purpose_confidence: clamp01(raw.purpose_confidence),
     confidence: clamp01(raw.confidence),
   }
   for (const f of drop) delete record[f]
@@ -241,23 +248,23 @@ export async function ensureTaxonomy(tx, orgId) {
 }
 
 /**
- * Job handler. deps: { call(opts) → { out, usage, model }, embedder, resize?(file, maxEdge), mode? }.
+ * Job handler. deps: { call(opts) → { out, usage, model }, embedder, resize?(file, maxEdge), mode?, classifier? }.
  * Reads the post and its retained files, analyses once, stores the record, categories and
  * embedding, then deletes the raw files when the workspace says so.
  */
 export async function processUnderstand(sql, job, deps) {
   const ctx = await tenant(sql, job.org_id, async (tx) => {
-    const [m] = await tx`select m.id, m.account_id, m.caption, m.format, m.product_type, m.published_at, m.interactions,
-        o.timezone, o.delete_after_analysis,
+    const [m] = await tx`select m.id, m.account_id, m.caption, m.format, m.product_type, m.published_at, m.engagement,
+        o.timezone, o.delete_after_analysis, o.purpose_classifier,
         exists (select 1 from media_understanding u where u.media_id = m.id) done
       from media m join orgs o on o.id = m.org_id where m.id = ${job.ref_id}`
     if (!m) return null
     const files = await tx`select role, position, mime, bytes from media_assets where media_id = ${m.id} and expires_at > now()
       order by (role = 'image') desc, position limit ${MAX_IMAGES}`
-    const baseline = await tx`select interactions from media where account_id = ${m.account_id} and id <> ${m.id}
-      and interactions is not null order by published_at desc limit 30`
+    const baseline = await tx`select engagement from media where account_id = ${m.account_id} and id <> ${m.id}
+      and engagement is not null order by published_at desc limit 30`
     const taxonomy = await ensureTaxonomy(tx, job.org_id)
-    return { m, files, baseline: baseline.map((b) => b.interactions), taxonomy }
+    return { m, files, baseline: baseline.map((b) => b.engagement), taxonomy }
   })
   if (!ctx) return { skipped: 'gone' }
   if (ctx.m.done) return { skipped: 'already analysed' }
@@ -270,12 +277,19 @@ export async function processUnderstand(sql, job, deps) {
   const computed = {
     caption: captionFeatures(m.caption),
     timing: timing(m.published_at, m.timezone),
-    engagement: relative(m.interactions, ctx.baseline),
+    engagement: relative(m.engagement, ctx.baseline),
     format: m.format,
     productType: m.product_type,
     images: images.length,
   }
   const result = await analyse({ caption: m.caption, images, taxonomy, mode }, deps.call)
+  // Haiku's purpose, unless this workspace has switched to Jev; if Jev cannot answer, Haiku's stands.
+  let purpose = { purpose: result.record.purpose, confidence: result.record.purpose_confidence, model: result.model }
+  if (m.purpose_classifier === 'jev' && deps.classifier)
+    purpose = await deps.classifier.purpose({ caption: m.caption, format: m.format, fields: result.record }).catch((e) => {
+      if (!(e instanceof ClassifierError)) throw e
+      return purpose
+    })
   const text = searchText(result.record, computed, taxonomy)
   const emb = deps.embedder ? await deps.embedder.text(text, { kind: 'passage' }).catch(() => null) : null
   // The opening gets its own small embedding for the hook lab (local model, no tokens).
@@ -290,6 +304,9 @@ export async function processUnderstand(sql, job, deps) {
       computed: tx.json(computed),
       search_text: text,
       confidence: result.record.confidence,
+      purpose: purpose.purpose,
+      purpose_confidence: purpose.confidence,
+      purpose_model: purpose.model,
       model: result.model,
       prompt_version: mode.version,
       input_tokens: result.usage.input,
@@ -297,7 +314,8 @@ export async function processUnderstand(sql, job, deps) {
       attempts: result.attempts.length,
     })} on conflict (media_id) do update set summary = excluded.summary, fields = excluded.fields, computed = excluded.computed,
         search_text = excluded.search_text, confidence = excluded.confidence, model = excluded.model, prompt_version = excluded.prompt_version,
-        input_tokens = excluded.input_tokens, output_tokens = excluded.output_tokens, attempts = excluded.attempts, created_at = now()`
+        input_tokens = excluded.input_tokens, output_tokens = excluded.output_tokens, attempts = excluded.attempts, created_at = now(),
+        purpose = excluded.purpose, purpose_confidence = excluded.purpose_confidence, purpose_model = excluded.purpose_model`
     await tx`delete from media_categories where media_id = ${m.id} and method = 'model'`
     for (const t of result.record.themes.filter((t) => t.slug !== 'other')) {
       const [c] = await tx`select id from categories where slug = ${t.slug}`

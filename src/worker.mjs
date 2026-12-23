@@ -20,6 +20,9 @@ import { runCalendar } from './modules/intel/calendar.mjs'
 import { planAndWrite, settleOutcomes } from './modules/intel/learn.mjs'
 import { DAYPARTS } from './modules/intel/playbook.mjs'
 import { backfill } from './modules/intel/backfill.mjs'
+import { scanWinners } from './modules/intel/winners.mjs'
+import { processDeep, queueReads } from './modules/intel/deep.mjs'
+import { sortOlder, orgsToSort, jev } from './modules/intel/purpose.mjs'
 import { writeCaption } from './modules/ai.mjs'
 import { complete } from './modules/ai.mjs'
 import { config } from './config.mjs'
@@ -211,7 +214,11 @@ async function syncCompetitors(sql, orgId) {
 export async function runInsights(sql, { now = new Date(), call = (orgId, opts) => complete(sql, orgId, opts), ai = aiAvailable(), write } = {}) {
   const orgs = await system(sql, (tx) => tx`select distinct org_id id from competitors`)
   let alerts = 0
-  for (const o of orgs) alerts += (await scanAlerts(sql, o.id, { now })).length
+  let reads = 0
+  for (const o of orgs) {
+    alerts += (await scanAlerts(sql, o.id, { now })).length
+    reads += await pickWinners(sql, o.id, { now })
+  }
   let discovered = 0
   if (ai) {
     const due = await system(sql, (tx) => tx`update orgs set categories_checked_at = ${now}
@@ -251,7 +258,7 @@ export async function runInsights(sql, { now = new Date(), call = (orgId, opts) 
   let settled = 0
   const planned = await system(sql, (tx) => tx`select distinct org_id id from post_plans where outcome is null`)
   for (const o of planned) settled += await settleOutcomes(sql, o.id, { now })
-  return { alerts, discovered, drafted, settled }
+  return { alerts, reads, discovered, drafted, settled }
 }
 
 /**
@@ -285,6 +292,48 @@ async function notifyBreaker(sql, orgId, t) {
     await sendMail(p.email, `${ACTION_NAMES[t.action]} stopped in ${p.org}`,
       `Relay's safety switch moved ${ACTION_NAMES[t.action].toLowerCase()} back to review. ${t.reason}\n\nNothing more goes out automatically until an owner or admin turns it back on:\n${link('/settings?tab=automation')}`,
     ).catch((e) => log({ level: 'warn', task: 'automation', error: 'mail failed: ' + e.message }))
+}
+
+/**
+ * New file links for one competitor post. The networks sign them for a few days only, and each sync renews
+ * just the newest page, so an older winner's link may have run out. Pages back until the post turns up,
+ * renewing the links of every known post on the way (the next read may need one). No numbers change here.
+ */
+export async function refreshLinks(sql, orgId, mediaId, { maxPages = 12 } = {}) {
+  const [m] = await tenant(sql, orgId, (tx) => tx`select m.external_id, k.id, k.platform, k.handle from media m
+    join competitors k on k.id = m.account_id where m.id = ${mediaId} and m.account_kind = 'competitor'`)
+  if (!m) return false
+  const a = adapters[m.platform]
+  let creds = {}
+  if (!a.publicCompetitors) {
+    const [ch] = await tenant(sql, orgId, (tx) => tx`select * from channels where platform = ${m.platform} and status = 'active' order by created_at limit 1`)
+    if (!ch) return false
+    creds = await freshCreds(sql, ch)
+  }
+  let after
+  for (let page = 0; page < maxPages; page++) {
+    let p
+    try {
+      p = await a.profile(creds, m.handle, after ? { after } : {})
+    } catch (e) {
+      if (e instanceof ProviderError) return false
+      throw e
+    }
+    await tenant(sql, orgId, async (tx) => {
+      for (const x of p.posts)
+        await tx`update media set media_url = ${x.mediaUrl || null}, thumbnail_url = ${x.thumbnailUrl || null}, children = ${tx.json(Array.isArray(x.children) ? x.children : [])}
+          where account_id = ${m.id} and platform = ${m.platform} and external_id = ${String(x.externalId)}`
+    })
+    if (p.posts.some((x) => String(x.externalId) === m.external_id)) return true
+    if (!a.pagedCompetitors || !p.next) return false
+    after = p.next
+  }
+  return false
+}
+
+/** Judges one workspace's posts and queues a deeper read for each new winner. */
+export async function pickWinners(sql, orgId, { now = new Date(), reader = Boolean(embedderFrom(config.ml).video) } = {}) {
+  return queueReads(sql, orgId, await scanWinners(sql, orgId, { now }), { now, reader })
 }
 
 /** Syncs every channel and due competitor; returns what could not be updated. */
@@ -458,8 +507,20 @@ export function startWorker(sql) {
       // Analysis waits in the queue until an API key is configured, instead of failing.
       if (aiAvailable())
         handlers.understand = (s, j) =>
-          processUnderstand(s, j, { call: (opts) => complete(s, j.org_id, opts), embedder, resize: embedder.resize, mode: modeOf(config.intel.analysis) })
+          processUnderstand(s, j, { call: (opts) => complete(s, j.org_id, opts), embedder, resize: embedder.resize, mode: modeOf(config.intel.analysis), classifier: jev(config.jev) })
       return drain(sql, handlers)
+    }),
+    // Deeper reads of winners and picked ads, one at a time: a clip can take a minute of the server's processor.
+    loop('deep', 10_000, () => {
+      if (!aiAvailable()) return
+      const { resize, video } = embedderFrom(config.ml)
+      return drain(sql, { deep: (s, j) => processDeep(s, j, { call: (opts) => complete(s, j.org_id, opts), resize, video, refresh: (id) => refreshLinks(s, j.org_id, id) }) }, { limit: 1 })
+    }),
+    // Posts analysed before Relay sorted by purpose: twenty to a call, from their stored notes.
+    loop('sort', 60_000, async () => {
+      if (!aiAvailable()) return
+      for (const o of await orgsToSort(sql))
+        await sortOlder(sql, o.id, { call: (opts) => complete(sql, o.id, opts) }).catch((e) => log({ level: 'warn', task: 'sort', org: o.id, error: e.message }))
     }),
     loop('retention', 3600_000, () => purgeExpired(sql)),
     loop('insights', 3600_000, () => runInsights(sql)),

@@ -6,6 +6,12 @@ import { system } from './db.mjs'
 
 export const MAX_ATTEMPTS = 5
 export const LEASE = '5 minutes'
+// A deeper read downloads a clip, writes down its speech and calls the model, so it may hold its claim longer.
+export const LONG_LEASE = '15 minutes'
+// Not the job's fault, so no attempt is used up: the AI allowance for today is spent, or the service is busy
+// or switched off. Minutes to wait before asking again. Without this, every post past the daily limit was
+// given up on for good after five quick tries.
+export const WAIT_FOR = { ai_limit: 30, ai_busy: 2, ai_unavailable: 15 }
 
 // Backoff after the nth failed attempt: 1, 2, 4, 8 minutes.
 export const backoffMinutes = (attempts) => Math.min(60, 2 ** Math.max(0, attempts - 1))
@@ -31,7 +37,7 @@ export async function claim(sql, kinds, limit = 5) {
     await tx`update jobs set status = case when attempts >= ${MAX_ATTEMPTS} then 'dead' else 'pending' end,
         last_error = coalesce(last_error, 'Lease expired before the job finished.'), locked_until = null, updated_at = now()
       where status = 'running' and locked_until < now()`
-    return tx`update jobs set status = 'running', attempts = attempts + 1, locked_until = now() + ${LEASE}::interval, updated_at = now()
+    return tx`update jobs set status = 'running', attempts = attempts + 1, locked_until = now() + (case when kind = 'deep' then ${LONG_LEASE} else ${LEASE} end)::interval, updated_at = now()
       where id in (select id from jobs where status = 'pending' and run_after <= now() and kind = any(${kinds})
         order by run_after, id limit ${limit} for update skip locked)
       returning *`
@@ -45,6 +51,11 @@ export function finish(sql, job) {
 
 export function fail(sql, job, error) {
   const message = String(error?.message || error || 'failed').slice(0, 500)
+  const wait = WAIT_FOR[error?.code]
+  if (wait)
+    return system(sql, (tx) => tx`update jobs set status = 'pending', attempts = greatest(0, attempts - 1), locked_until = null, last_error = ${message},
+        run_after = now() + ${wait} * interval '1 minute', updated_at = now()
+      where id = ${job.id} and status = 'running'`)
   const dead = job.attempts >= MAX_ATTEMPTS
   return system(sql, (tx) => tx`update jobs set status = ${dead ? 'dead' : 'pending'}, locked_until = null, last_error = ${message},
       run_after = now() + ${backoffMinutes(job.attempts) + ' minutes'}::interval, updated_at = now()

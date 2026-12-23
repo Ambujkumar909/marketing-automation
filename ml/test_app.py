@@ -21,11 +21,18 @@ class FakeModel:
         return [0.0] * 383 + [1.0]
 
 
+class FakeSpeech:
+    name = "fake-whisper"
+
+    def write_down(self, data):
+        return [{"at": 0.5, "to": 1.5, "text": "Crunch time"}]
+
+
 class ServiceTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.model = FakeModel()
-        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), app.make_handler(cls.model))
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), app.make_handler(cls.model, FakeSpeech()))
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.base = f"http://127.0.0.1:{cls.server.server_address[1]}"
 
@@ -43,7 +50,7 @@ class ServiceTest(unittest.TestCase):
 
     def test_health(self):
         with urllib.request.urlopen(self.base + "/health") as r:
-            self.assertEqual(json.loads(r.read()), {"ok": True, "model": "fake-e5"})
+            self.assertEqual(json.loads(r.read()), {"ok": True, "model": "fake-e5", "speech": "fake-whisper"})
 
     def test_embed_passage_and_query(self):
         s, b, _ = self.post("/embed/text", json.dumps({"text": "Diwali gifting", "kind": "query"}).encode())
@@ -90,6 +97,110 @@ class ServiceTest(unittest.TestCase):
 
     def test_unknown_paths(self):
         self.assertEqual(self.post("/nope", b"x")[0], 404)
+
+
+def clip(seconds=10.0, fps=10, size=(180, 320), colours=8, sound=False, rotate=0, container="mp4"):
+    """A small clip whose colour changes `colours` times, made with PyAV so no file is needed."""
+    import av
+    import numpy as np
+
+    buf = io.BytesIO()
+    with av.open(buf, "w", format=container) as c:
+        v = c.add_stream("libx264" if container != "webm" else "libvpx", rate=fps)
+        v.width, v.height, v.pix_fmt = size[0], size[1], "yuv420p"
+        a = c.add_stream("aac", rate=16000) if sound else None
+        n = int(seconds * fps)
+        for i in range(n):
+            step = int(i / n * colours)
+            pic = np.zeros((size[1], size[0], 3), dtype=np.uint8)
+            pic[:] = [(step * 90) % 256, (step * 50 + 40) % 256, 255 - (step * 30) % 256]
+            for p in v.encode(av.VideoFrame.from_ndarray(pic, format="rgb24")):
+                c.mux(p)
+        for p in v.encode():
+            c.mux(p)
+        if a:
+            tone = av.AudioFrame.from_ndarray(np.zeros((1, 16000), dtype=np.float32), format="fltp", layout="mono")
+            tone.rate = 16000
+            for p in a.encode(tone):
+                c.mux(p)
+            for p in a.encode():
+                c.mux(p)
+    return buf.getvalue()
+
+
+class ClipTest(ServiceTest):
+    def read(self, data):
+        s, b, _ = self.post("/video", data, "video/mp4")
+        return s, json.loads(b)
+
+    def test_frame_times_favour_the_opening(self):
+        for d in (0.5, 1, 3, 6, 6.3, 7, 15, 30, 90, 300):
+            t = app.frame_times(d)
+            self.assertEqual(t[0], 0)
+            self.assertEqual(t, sorted(set(t)), d)
+            self.assertLessEqual(len(t), app.FRAMES)
+            self.assertLess(t[-1], d)
+        self.assertEqual(app.frame_times(30)[:4], [0, 1, 2, 3])
+        self.assertAlmostEqual(app.frame_times(30)[-1], 29.75)
+
+    def test_clip_gives_frames_and_words(self):
+        s, r = self.read(clip(sound=True))
+        self.assertEqual(s, 200)
+        self.assertAlmostEqual(r["duration"], 10, delta=0.3)
+        self.assertGreaterEqual(len(r["frames"]), 5)
+        self.assertEqual(r["speech"], "yes")
+        self.assertEqual(r["transcript"][0]["text"], "Crunch time")
+        from PIL import Image
+
+        import base64
+        img = Image.open(io.BytesIO(base64.b64decode(r["frames"][0]["jpeg"])))
+        self.assertEqual(img.size, (180, 320))
+
+    def test_a_silent_clip_has_no_speech(self):
+        _, r = self.read(clip(seconds=3))
+        self.assertEqual((r["speech"], r["transcript"]), ("none", []))
+
+    def test_a_still_clip_is_one_frame(self):
+        _, r = self.read(clip(colours=1))
+        self.assertEqual(len(r["frames"]), 1)
+
+    def test_big_clips_are_shrunk_and_webm_works(self):
+        import base64
+
+        from PIL import Image
+
+        _, r = self.read(clip(seconds=2, size=(1080, 1920), colours=2))
+        self.assertEqual(max(Image.open(io.BytesIO(base64.b64decode(r["frames"][0]["jpeg"]))).size), app.FRAME_EDGE)
+        s, r = self.read(clip(seconds=2, container="webm"))
+        self.assertEqual(s, 200)
+
+    def test_bad_clips_are_refused_not_crashed_on(self):
+        good = clip(seconds=4)
+        for bad in (b"not a video", b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 200, good[: len(good) // 3], b"\x1a\x45\xdf\xa3" + b"\xff" * 100):
+            s, r = self.read(bad)
+            self.assertEqual(s, 400, bad[:20])
+            self.assertIn("error", r)
+        s, _ = self.read(clip(seconds=1))
+        self.assertEqual(s, 200, "still answering after bad input")
+
+    def test_long_clips_are_refused(self):
+        old, app.MAX_SECONDS = app.MAX_SECONDS, 2
+        try:
+            s, r = self.read(clip(seconds=4, size=(64, 64)))
+            self.assertEqual((s, r["error"]), (400, "the clip is longer than 5 minutes"))
+        finally:
+            app.MAX_SECONDS = old
+
+    def test_speech_failure_keeps_the_frames(self):
+        class Broken:
+            name = "broken"
+
+            def write_down(self, data):
+                raise RuntimeError("boom")
+
+        r = app.read_clip(clip(seconds=2, sound=True), Broken())
+        self.assertEqual((r["speech"], bool(r["frames"])), ("unavailable", True))
+        self.assertEqual(app.read_clip(clip(seconds=2, sound=True), None)["speech"], "unavailable")
 
 
 if __name__ == "__main__":

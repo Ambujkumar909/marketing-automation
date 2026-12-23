@@ -46,6 +46,8 @@ const goodRecord = (over = {}) => ({
   products: ['makhana hamper', 'makhana hamper', ' '],
   offer: 'none',
   offer_text: '',
+  purpose: 'brand_content',
+  purpose_confidence: 0.9,
   cta: 'link-in-bio',
   on_screen_text: 'Diwali Hamper 4 flavours',
   colours: ['Gold', 'red'],

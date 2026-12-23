@@ -7,13 +7,15 @@ import { audit } from '../audit.mjs'
 import { fetchImage as defaultFetch, FetchRefused } from './fetch.mjs'
 import { enqueue } from '../../jobs.mjs'
 
-const MAX_FILES = 4
+// The first read looks at two slides (MAX_IMAGES in understand.mjs), so only two are fetched. A winner's
+// deeper read fetches every slide itself.
+const MAX_FILES = 2
 const VIDEO = new Set(['VIDEO', 'REELS', 'REEL', 'GIFV'])
 
 /**
  * Which files to fetch for one post, in order. Pure: depends only on the media row.
  * Photos give their image; videos and reels give only their cover (the video itself is not
- * kept, and Instagram often withholds it anyway); carousels give up to four slides.
+ * kept, and Instagram often withholds it anyway); carousels give their first two slides.
  */
 export function capturePlan(m) {
   const plan = []
@@ -21,7 +23,8 @@ export function capturePlan(m) {
   const isVideo = VIDEO.has(format) || VIDEO.has(String(m.product_type || '').toUpperCase())
   if (format === 'CAROUSEL' || format === 'CAROUSEL_ALBUM') {
     const kids = Array.isArray(m.children) ? m.children : []
-    kids.slice(0, MAX_FILES).forEach((c, i) => {
+    kids.forEach((c, i) => {
+      if (plan.length >= MAX_FILES) return
       const kidVideo = VIDEO.has(String(c?.mediaType || '').toUpperCase())
       const url = kidVideo ? c?.thumbnailUrl : c?.mediaUrl
       if (url) plan.push({ role: kidVideo ? 'thumb' : 'image', position: i, url })
@@ -101,6 +104,7 @@ export async function purgeExpired(sql, { batch = 500, now = null } = {}) {
     }
     if (rows.length < batch) break
   }
+  await system(sql, (tx) => tx`delete from deep_files where expires_at <= coalesce(${now}::timestamptz, now())`)
   for (const [orgId, c] of counts)
     await audit(sql, { orgId, action: 'intel.retention_purged', targetType: 'org', targetId: orgId, meta: { deleted: c } })
   return counts
