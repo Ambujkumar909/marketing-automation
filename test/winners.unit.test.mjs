@@ -320,14 +320,15 @@ describe('clips', () => {
   })
   test('the reader client: good answers pass, a refused clip and a broken service are told apart', async () => {
     const { createServer } = await import('node:http')
-    let reply
-    const s = createServer((req, res) => (req.resume(), res.writeHead(reply[0], { 'Content-Type': 'application/json' }), res.end(JSON.stringify(reply[1]))))
+    let reply, asked
+    const s = createServer((req, res) => (asked = req.url, req.resume(), res.writeHead(reply[0], { 'Content-Type': 'application/json' }), res.end(JSON.stringify(reply[1]))))
     await new Promise((r) => s.listen(0, '127.0.0.1', r))
     const { video } = embedderFrom({ backend: 'sidecar', url: `http://127.0.0.1:${s.address().port}` })
     const jpeg = Buffer.from([0xff, 0xd8, 0xff]).toString('base64')
     const f = { mime: 'video/mp4', bytes: Buffer.from('x') }
     reply = [200, { duration: 9.96, frames: [{ at: 0, jpeg }], transcript: [{ at: 0.04, to: 1, text: ' hi ' }, { at: 'x', to: 1, text: 'bad' }, { at: 1, to: 2, text: '' }], speech: 'yes' }]
-    const r = await video(f)
+    const r = await video({ ...f, hint: 'Roasted makhana! 😋 #snack https://x.co/a?b=1 मखाना' })
+    assert.equal(decodeURIComponent(asked), '/video?hint=Roasted makhana snack मखाना')
     assert.deepEqual([r.duration, r.frames.length, r.transcript, r.speech], [10, 1, [{ at: 0, to: 1, text: 'hi' }], 'yes'])
     reply = [400, { error: 'the clip could not be read' }]
     await assert.rejects(video(f), VideoRefused)

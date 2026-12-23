@@ -226,7 +226,7 @@ export async function processDeep(sql, job, deps) {
     const get = async () => {
       if (video) {
         if (!r.media_url) return null
-        const clip = await deps.video(await (deps.fetchVideo || fetchVideo)(r.media_url, r.platform))
+        const clip = await deps.video({ ...(await (deps.fetchVideo || fetchVideo)(r.media_url, r.platform)), hint: r.caption })
         return { kind: 'video', source: 'link', images: clip.frames, seconds: clip.frames.map((f) => f.at), duration: clip.duration, transcript: clip.transcript, speech: clip.speech, whole: true }
       }
       const plan = slidePlan(r)

@@ -351,12 +351,20 @@ describe('ads picked by hand', () => {
     Object.assign(config.ml, { backend: 'sidecar', url: `http://127.0.0.1:${s.address().port}` })
     try {
       const x = (await a.post('/api/v1/intel/ads', ad({ advertiser: 'Clip Co', startedOn: new Date(NOW - 5 * DAY).toISOString().slice(0, 10) }))).data
-      status = 400
-      assert.equal((await upload(a, x.readId, MP4)).status, 400)
-      status = 500
-      assert.equal((await upload(a, x.readId, MP4)).status, 502)
+      const row = () => one(env.superDb`select * from deep_reads where id = ${x.readId}`)
+      const settled = async (ok) => {
+        for (let i = 0; i < 100 && !(await ok()); i++) await new Promise((r) => setTimeout(r, 20))
+      }
+      for (const [code, says] of [[400, /Check that it plays/], [500, /right now/]]) {
+        status = code
+        assert.equal((await upload(a, x.readId, MP4)).status, 202)
+        await settled(async () => (await row()).status === 'needs_file')
+        assert.match((await row()).note, says)
+      }
       status = 200
       assert.equal((await upload(a, x.readId, MP4)).status, 202, 'a failed try does not block the next')
+      assert.equal((await upload(a, x.readId, MP4)).status, 409, 'not twice at once')
+      await settled(async () => (await filesOf(x.readId)).length)
       assert.deepEqual((await filesOf(x.readId)).map((f) => f.at), [0, 2, 5])
       await work(deps())
       const r = await one(env.superDb`select * from deep_reads where id = ${x.readId}`)
@@ -365,6 +373,14 @@ describe('ads picked by hand', () => {
       Object.assign(config.ml, was)
       s.close()
     }
+  })
+  test('if Relay stops while a clip is being read, the ad asks for it again', async () => {
+    const x = (await a.post('/api/v1/intel/ads', ad({ advertiser: 'Crash' }))).data
+    await env.superDb`update deep_reads set status = 'queued', note = null where id = ${x.readId}`
+    await tenant(env.sql, orgA, (tx) => jobs.enqueue(tx, orgA, 'deep', x.readId))
+    await work(deps())
+    assert.deepEqual({ ...(await one(env.superDb`select status, note from deep_reads where id = ${x.readId}`)) }, { status: 'needs_file', note: D.NOTES.waiting })
+    await a.del(`/api/v1/intel/ads/${x.id}`)
   })
   test('a withheld reel is read from an uploaded screenshot', async () => {
     const [w] = await env.superDb`select id, media_id from deep_reads where note = ${D.NOTES.withheld} limit 1`

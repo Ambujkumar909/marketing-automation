@@ -5,7 +5,7 @@ Runs on the owner's own server, on Relay's internal network only. No API tokens 
   GET  /health                 -> {"ok": true, "model": ...}
   POST /embed/text             {"text": str, "kind": "passage"|"query"} -> {"vector": [384 floats], "model": str}
   POST /resize?max=768         image bytes -> JPEG bytes, long edge at most `max` (fewer image tokens for Claude)
-  POST /video                  MP4, MOV or WebM bytes -> {"duration", "frames": [{"at", "jpeg"}], "transcript":
+  POST /video?hint=words                MP4, MOV or WebM bytes -> {"duration", "frames": [{"at", "jpeg"}], "transcript":
                                [{"at", "to", "text"}], "speech": "yes"|"none"|"unavailable"}. Nothing is kept.
 """
 import base64
@@ -25,7 +25,8 @@ MAX_SECONDS = 300
 MAX_PIXELS = 4096 * 2304
 FRAME_EDGE = 640  # large enough to read on-screen text, about 300 image tokens for an upright clip
 FRAMES = 8
-SAME = 4.0  # mean grey difference (0-255) below which two frames show the same thing
+SAME = 12  # largest grey difference (0-255) in any 24x24 cell for two frames to count as the same; a new caption is not
+RATE = 16000
 
 
 class E5:
@@ -80,7 +81,7 @@ def _upright(frame):
 def frames_of(data, edge=FRAME_EDGE):
     """(duration, [(at, jpeg)]) with near-identical neighbours dropped, so a still shot is not paid for twice."""
     import av
-    from PIL import Image, ImageChops, ImageStat
+    from PIL import Image, ImageChops
 
     try:
         with av.open(io.BytesIO(data)) as c:
@@ -110,7 +111,7 @@ def frames_of(data, edge=FRAME_EDGE):
                 img = _upright(pick).convert("RGB")
                 img.thumbnail((edge, edge))
                 small = img.convert("L").resize((24, 24), Image.BILINEAR)
-                if last_small is not None and ImageStat.Stat(ImageChops.difference(small, last_small)).mean[0] < SAME:
+                if last_small is not None and ImageChops.difference(small, last_small).getextrema()[1] < SAME:
                     continue
                 last_small = small
                 buf = io.BytesIO()
@@ -134,9 +135,12 @@ class Speech:
         self.name = name
         self.model = WhisperModel(name, device="cpu", compute_type="int8")
 
-    def write_down(self, data):
+    def write_down(self, sound, hint=""):
         # Voice detection first: without it Whisper invents words over music. Unsure segments are dropped.
-        segments, _ = self.model.transcribe(io.BytesIO(data), vad_filter=True, condition_on_previous_text=False, beam_size=5)
+        # The caption as a hint gets product names right ("makhana", not "macaroni"); fewer fallbacks keep it quick.
+        segments, _ = self.model.transcribe(
+            sound, vad_filter=True, condition_on_previous_text=False, beam_size=5, temperature=[0.0, 0.4], hotwords=hint or None
+        )
         return [
             {"at": round(s.start, 1), "to": round(s.end, 1), "text": s.text.strip()}
             for s in segments
@@ -144,30 +148,41 @@ class Speech:
         ]
 
 
-def has_sound(data):
+def sound_of(data):
+    """The clip's sound as 16 kHz mono samples, or None without a sound track.
+    Decoded here because faster-whisper 1.2.1's own loader does not work with current PyAV."""
     import av
+    import numpy as np
 
     with av.open(io.BytesIO(data)) as c:
-        return bool(c.streams.audio)
+        if not c.streams.audio:
+            return None
+        to = av.AudioResampler(format="flt", layout="mono", rate=RATE)
+        parts, n = [], 0
+        for f in c.decode(audio=0):
+            for r in to.resample(f):
+                parts.append(r.to_ndarray().reshape(-1))
+                n += parts[-1].size
+            if n > MAX_SECONDS * RATE:
+                break
+        parts += [r.to_ndarray().reshape(-1) for r in to.resample(None)]
+    return np.concatenate(parts) if parts else None
 
 
 _one_clip = threading.Lock()  # a clip can take every core for a minute; the next one waits
 
 
-def read_clip(data, speech):
+def read_clip(data, speech, hint=""):
     with _one_clip:
         seconds, frames = frames_of(data)
-        words, state = [], "none"
-        if has_sound(data):
-            if speech is None:
-                state = "unavailable"
-            else:
-                try:
-                    words = speech.write_down(data)
-                    state = "yes" if words else "none"
-                except Exception as e:  # noqa: BLE001 - frames are still worth having without the words
-                    print(json.dumps({"ml": True, "level": "error", "speech": type(e).__name__}), flush=True)
-                    state = "unavailable"
+        words, state = [], "unavailable"
+        if speech:
+            try:
+                sound = sound_of(data)
+                words = speech.write_down(sound, hint) if sound is not None else []
+                state = "yes" if words else "none"
+            except Exception as e:  # noqa: BLE001 - frames are still worth having without the words
+                print(json.dumps({"ml": True, "level": "error", "speech": type(e).__name__}), flush=True)
     return {
         "duration": round(seconds, 1),
         "frames": [{"at": t, "jpeg": base64.b64encode(b).decode()} for t, b in frames],
@@ -219,7 +234,8 @@ def make_handler(model, speech=None):
                         return self.send(400, {"error": "max must be 64 to 1568"})
                     return self.send(200, shrink(self.body(), edge), "image/jpeg")
                 if url.path == "/video":
-                    return self.send(200, read_clip(self.body(MAX_VIDEO), speech))
+                    hint = parse_qs(url.query).get("hint", [""])[0][:200]
+                    return self.send(200, read_clip(self.body(MAX_VIDEO), speech, hint))
             except (ValueError, json.JSONDecodeError) as e:
                 return self.send(400, {"error": str(e)})
             self.send(404, {"error": "not found"})

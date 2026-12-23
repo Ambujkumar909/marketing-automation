@@ -24,7 +24,9 @@ class FakeModel:
 class FakeSpeech:
     name = "fake-whisper"
 
-    def write_down(self, data):
+    def write_down(self, sound, hint=""):
+        FakeSpeech.hint = hint
+        assert sound.dtype.name == "float32" and sound.ndim == 1
         return [{"at": 0.5, "to": 1.5, "text": "Crunch time"}]
 
 
@@ -156,9 +158,38 @@ class ClipTest(ServiceTest):
         img = Image.open(io.BytesIO(base64.b64decode(r["frames"][0]["jpeg"])))
         self.assertEqual(img.size, (180, 320))
 
+    def test_the_hint_reaches_the_speech_model_cut_to_size(self):
+        self.post("/video?hint=" + "makhana%20" * 40, clip(seconds=1, sound=True), "video/mp4")
+        self.assertTrue(FakeSpeech.hint.startswith("makhana makhana") and len(FakeSpeech.hint) == 200)
+
     def test_a_silent_clip_has_no_speech(self):
         _, r = self.read(clip(seconds=3))
         self.assertEqual((r["speech"], r["transcript"]), ("none", []))
+
+    def test_sound_is_decoded_to_what_whisper_takes(self):
+        s = app.sound_of(clip(seconds=2, sound=True))
+        self.assertEqual((s.dtype.name, s.ndim), ("float32", 1))
+        self.assertAlmostEqual(s.size / app.RATE, 1, delta=0.15)  # the clip carries one second of sound
+        self.assertIsNone(app.sound_of(clip(seconds=1)))
+
+    def test_new_words_on_a_still_shot_keep_their_frame(self):
+        from PIL import Image, ImageDraw, ImageFont
+
+        import av
+
+        buf = io.BytesIO()
+        with av.open(buf, "w", format="mp4") as c:
+            v = c.add_stream("libx264", rate=5)
+            v.width, v.height, v.pix_fmt = 360, 640, "yuv420p"
+            for i in range(25):
+                pic = Image.new("RGB", (360, 640), (90, 60, 40))
+                ImageDraw.Draw(pic).text((60, 500), "7g protein" if i > 12 else "Wait for it", fill="white", font=ImageFont.load_default(size=30))
+                for p in v.encode(av.VideoFrame.from_image(pic)):
+                    c.mux(p)
+            for p in v.encode():
+                c.mux(p)
+        _, r = self.read(buf.getvalue())
+        self.assertEqual(len(r["frames"]), 2)
 
     def test_a_still_clip_is_one_frame(self):
         _, r = self.read(clip(colours=1))
@@ -195,7 +226,7 @@ class ClipTest(ServiceTest):
         class Broken:
             name = "broken"
 
-            def write_down(self, data):
+            def write_down(self, sound, hint=""):
                 raise RuntimeError("boom")
 
         r = app.read_clip(clip(seconds=2, sound=True), Broken())

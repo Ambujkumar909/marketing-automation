@@ -66,6 +66,9 @@ const hash = {
   },
 }
 
+// The caption's words help the speech model spell product names. Letters and digits only, about 25 words.
+const hintFrom = (s) => String(s ?? '').normalize('NFC').replace(/https?:\S+/g, ' ').replace(/[^\p{L}\p{M}\p{N}%' ]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 150)
+
 export class VideoRefused extends Error {}
 
 function sidecar(baseUrl, timeoutMs = 60_000) {
@@ -93,8 +96,8 @@ function sidecar(baseUrl, timeoutMs = 60_000) {
   // Frames (more of them at the start, where the hook is) and speech as text from one clip.
   // Returns { duration, frames: [{ at, mime, bytes }], transcript: [{ at, to, text }], speech } or throws
   // VideoRefused when the file itself cannot be read; any other error is worth another try.
-  const video = async ({ mime, bytes }) => {
-    const res = await fetch(new URL('/video', baseUrl), { method: 'POST', body: bytes, headers: { 'Content-Type': mime }, signal: AbortSignal.timeout(240_000) })
+  const video = async ({ mime, bytes, hint }) => {
+    const res = await fetch(new URL('/video?hint=' + encodeURIComponent(hintFrom(hint)), baseUrl), { method: 'POST', body: bytes, headers: { 'Content-Type': mime }, signal: AbortSignal.timeout(480_000) })
     if (res.status === 400) throw new VideoRefused(String((await res.json().catch(() => null))?.error || 'the video could not be read').slice(0, 150))
     if (!res.ok) throw new Error(`video service returned ${res.status}`)
     const d = await res.json()

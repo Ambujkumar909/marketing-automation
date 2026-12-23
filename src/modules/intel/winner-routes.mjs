@@ -8,6 +8,7 @@ import { DEEP } from './deep.mjs'
 import { scanWinners } from './winners.mjs'
 import { PURPOSES, PURPOSE_KEYS, loadComparison } from './purpose.mjs'
 import { enqueue } from '../../jobs.mjs'
+import { tenant } from '../../db.mjs'
 
 const settingsOf = (o) => ({
   settleDays: o.winner_settle_days,
@@ -76,38 +77,56 @@ export function routes(app, { sql }) {
       if (r.status === 'done' && r.certainty === 'full') throw conflict('This has been read in full already.')
     }
     check((await ctx.tx(open))[0])
+    const [{ words }] = await ctx.tx((tx) => tx`select coalesce(m.caption, a.body, '') words from deep_reads d left join media m on m.id = d.media_id left join picked_ads a on a.id = d.ad_id where d.id = ${id}`)
 
-    let files = [{ position, at: null, mime: image, bytes: ctx.raw }]
-    let extra = { transcript: [], speech: null, duration: null }
-    if (clip) {
-      const read = reader()
-      if (!read) throw new AppError(409, 'reader_off', 'Clips cannot be read right now. Contact your administrator, or add screenshots instead.')
-      if (clips) throw new AppError(429, 'busy', 'Another clip is being read. Try again in a minute.')
-      clips++
-      try {
-        const r = await read({ mime: clip, bytes: ctx.raw })
-        files = r.frames.map((f, i) => ({ position: i, ...f }))
-        extra = { transcript: r.transcript, speech: r.speech, duration: r.duration }
-      } catch (e) {
-        if (e instanceof VideoRefused) throw bad('This clip could not be read. Check that it plays and is under 5 minutes.')
-        throw new AppError(502, 'reader_failed', 'The clip could not be read right now. Try again shortly.')
-      } finally {
-        clips--
-      }
+    const store = async (tx, files, extra) => {
+        if (position === 0 || clip) await tx`delete from deep_files where read_id = ${id}`
+        const until = new Date(Date.now() + DEEP.fileHours * 3600_000)
+        for (const f of files)
+          await tx`insert into deep_files ${tx({ org_id: ctx.org.id, read_id: id, ...f, size: f.bytes.length, expires_at: until })}
+            on conflict (read_id, position) do update set mime = excluded.mime, at = excluded.at, bytes = excluded.bytes, size = excluded.size, expires_at = excluded.expires_at`
+        await tx`update deep_reads set transcript = ${tx.json(extra.transcript)}, speech = ${extra.speech}, duration = ${extra.duration}, updated_at = now() where id = ${id}`
     }
     const start = Boolean(clip) || ctx.query.get('last') === '1'
-    await ctx.tx(async (tx) => {
-      check((await open(tx))[0])
-      if (position === 0 || clip) await tx`delete from deep_files where read_id = ${id}`
-      const until = new Date(Date.now() + DEEP.fileHours * 3600_000)
-      for (const f of files)
-        await tx`insert into deep_files ${tx({ org_id: ctx.org.id, read_id: id, ...f, size: f.bytes.length, expires_at: until })}
-          on conflict (read_id, position) do update set mime = excluded.mime, at = excluded.at, bytes = excluded.bytes, size = excluded.size, expires_at = excluded.expires_at`
-      await tx`update deep_reads set transcript = ${tx.json(extra.transcript)}, speech = ${extra.speech}, duration = ${extra.duration}, updated_at = now() where id = ${id}`
-      if (!start) return
-      await tx`update deep_reads set status = 'queued', note = null where id = ${id}`
-      await enqueue(tx, ctx.org.id, 'deep', id, { requeue: true })
-    })
+    const read = clip && reader()
+    if (clip && !read) throw new AppError(409, 'reader_off', 'Clips cannot be read right now. Contact your administrator, or add screenshots instead.')
+    if (clip && clips) throw new AppError(429, 'busy', 'Another clip is being read. Try again in a minute.')
+    if (clip) clips++
+    try {
+      await ctx.tx(async (tx) => {
+        check((await open(tx))[0])
+        if (!clip) await store(tx, [{ position, at: null, mime: image, bytes: ctx.raw }], { transcript: [], speech: null, duration: null })
+        if (!start) return
+        await tx`update deep_reads set status = 'queued', note = null, updated_at = now() where id = ${id}`
+        // A clip's frames arrive below. Should this process stop before they do, the delayed job finds no
+        // files and asks for the clip again, so nothing stays "being read" for ever.
+        await enqueue(tx, ctx.org.id, 'deep', id, { requeue: true, delaySeconds: clip ? 900 : 0 })
+      })
+    } catch (e) {
+      if (clip) clips--
+      throw e
+    }
+    // Writing down speech can take minutes, longer than a tunnel or proxy keeps a request open, so the
+    // answer goes out now and the page follows the status.
+    if (clip) {
+      read({ mime: clip, bytes: ctx.raw, hint: words })
+        .then((r) =>
+          tenant(sql, ctx.org.id, async (tx) => {
+            if (!(await open(tx)).length) return
+            await store(tx, r.frames.map((f, i) => ({ position: i, ...f })), r)
+            await tx`update jobs set run_after = now() where kind = 'deep' and ref_id = ${id} and status = 'pending'`
+          }),
+        )
+        .catch((e) => {
+          const note = e instanceof VideoRefused ? 'This clip could not be read. Check that it plays and is under 5 minutes.' : 'The clip could not be read right now. Try again shortly.'
+          return tenant(sql, ctx.org.id, async (tx) => {
+            await tx`update deep_reads set status = 'needs_file', note = ${note}, updated_at = now() where id = ${id} and status = 'queued'`
+            await tx`delete from jobs where kind = 'deep' and ref_id = ${id} and status = 'pending'`
+          })
+        })
+        .catch(() => {})
+        .finally(() => clips--)
+    }
     if (start) await ctx.audit('intel.file_added', 'read', id, { kind: clip ? 'clip' : 'pictures' })
     ctx.res.statusCode = 202
     return { id, status: start ? 'queued' : 'waiting' }
