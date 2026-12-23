@@ -55,7 +55,7 @@ export function readWords(out, options) {
 
 export const LOOK_INSTRUCTIONS =
   'Take a last look at this finished social media picture (or the slides of one carousel, left to right) before a person approves it. Report only what a careful brand owner would want fixed: ' +
-  'words cut off, unreadable or misspelled; something covering the product; an object that looks broken or badly cut out; words that say something about the food that is not in "facts" and could be untrue; anything tasteless or insensitive. ' +
+  'words cut off, unreadable or misspelled; something covering the product; an object that looks broken or badly cut out; words that say or hint at anything about health, fitness, digestion, nutrition, ingredients, purity, being the best or a price that is not in "facts" or "approvedClaims"; anything tasteless or insensitive. ' +
   'Do not comment on taste, style or how well it might do, or on words printed on the pack itself. When all is well, return an empty list.'
 export function lookRequest({ sheet, slots, facts, proven }) {
   return {

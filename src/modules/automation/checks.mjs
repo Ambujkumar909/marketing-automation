@@ -4,22 +4,23 @@
 // limit, and no placeholder text. A post that fails stays waiting for a person, with the reasons.
 
 const L = '\\p{L}\\p{M}\\p{N}'
-const phrases = (list) => new RegExp(`(?<![${L}])(?:${[...list].sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+')).join('|')})(?![${L}])`, 'giu')
+// A phrase ending in * also matches longer words: "digest*" finds digestion and digestive.
+const phrases = (list) => new RegExp(`(?<![${L}])(?:${[...list].sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+').replace(/'/g, "['\u2019]").replace(/\\\*$/, '[\\p{L}\\p{M}]*')).join('|')})(?![${L}])`, 'giu')
 
 // Never allowed, whatever the proof: a food may not claim to treat, cure or prevent anything.
 export const NEVER = phrases([
-  'cure', 'cures', 'cured', 'prevents', 'prevent', 'heals', 'heal', 'treats disease', 'treatment', 'boosts immunity', 'boost immunity', 'immunity booster',
+  'cure', 'cures', 'cured', 'prevents', 'prevent', 'heals', 'heal', 'cancer', 'disease*', 'reduces bp', 'lowers bp', 'controls bp', 'high bp', 'lose the kilos', 'lose kilos', 'shed kilos', 'slimming', 'slim down', 'treats disease', 'treatment', 'boosts immunity', 'boost immunity', 'immunity booster',
   'immunity', 'weight loss', 'lose weight', 'burns fat', 'fat burning', 'fat burner', 'diabetes', 'diabetic', 'cholesterol', 'blood pressure',
-  'detox', 'guaranteed', 'guarantee', '100% safe', 'clinically', 'doctor recommended', 'doctors recommend', 'medicine', 'heart healthy', 'good for heart',
+  'detox', 'guaranteed', 'guarantee', '100% safe', 'clinically', 'doctor*', 'sugar level*', 'blood sugar', 'medicine', 'heart healthy', 'good for heart', 'good for your heart', 'good for the heart',
   'ilaj', 'wajan ghatane', 'vajan ghatane', 'wajan kam', 'vajan kam', 'इलाज', 'दवा', 'वजन घटाने', 'वज़न घटाने', 'वजन कम', 'वज़न कम', 'इम्यूनिटी', 'रोग प्रतिरोधक',
 ])
 // Allowed only when an approved claim with proof says so. Includes the words FSSAI restricts on food.
 export const PROVE = phrases([
   'superfood', 'superfoods', 'gluten free', 'gluten-free', 'sugar free', 'sugar-free', 'no sugar', 'zero sugar', 'no added sugar', 'high protein', 'protein rich', 'protein-rich', 'protein packed', 'protein-packed', 'protein',
-  'low calorie', 'low-calorie', 'calories', 'calorie', 'low fat', 'zero fat', 'fat free', 'rich in', 'source of', 'healthy', 'healthier', 'healthiest', 'health', 'guilt free', 'guilt-free',
-  'nutritious', 'nutrition', 'vitamin', 'vitamins', 'antioxidant', 'antioxidants', 'fibre', 'fiber', 'calcium', 'iron', 'magnesium', 'omega', 'keto',
-  'vegan', 'organic', 'natural', 'naturally', 'all natural', 'chemical free', 'preservative free', 'no preservatives', 'no palm oil', 'pure', 'purest', 'purity', 'fresh', 'freshest', 'freshness',
-  'authentic', 'genuine', 'home made', 'homemade', '100%', 'number one', 'no 1', "india's best", 'best in india', 'award winning',
+  'low calorie', 'low-calorie', 'calories', 'calorie', 'low fat', 'zero fat', 'fat free', 'rich in', 'source of', 'healthy', 'healthier', 'healthiest', 'health', 'guilt', 'guiltless',
+  'nutritious', 'nutrition', 'nutritional', 'nutrient', 'nutrients', 'wholesome', 'digest*', 'gut', 'stomach', 'tummy', 'good for you', 'immun*', 'fit', 'fitness', 'gym', 'diet', 'dieting', 'wellness', 'energy', 'energetic', 'stamina', 'strength', 'metabolism', 'low gi', 'glycemic', 'clean eating', 'clean label', 'light on', 'trans fat', 'cholesterol free', 'vitamin', 'vitamins', 'antioxidant', 'antioxidants', 'fibre', 'fiber', 'calcium', 'iron', 'magnesium', 'omega', 'keto',
+  'vegan', 'organic', 'natural', 'naturally', 'all natural', 'chemical*', 'artificial*', 'no added', 'ingredient*', 'additive*', 'adulterat*', 'maida', 'nature', "nature's", 'eco friendly', 'sustainabl*', 'ethical*', 'preservative free', 'no preservatives', 'no palm oil', 'pure', 'purest', 'purity', 'fresh', 'freshest', 'freshness',
+  'authentic', 'genuine', 'home made', 'homemade', '100%', 'number one', 'number 1', 'no 1', 'no. 1', 'no.1', '#1', "india's best", 'best in india', "world's best", 'best in the world', 'best makhana', 'the best', 'award winning',
   'sehat', 'sehatmand', 'shudh', 'shuddh', 'taaza', 'poushtik', 'सेहत', 'सेहतमंद', 'शुद्ध', 'ताज़ा', 'ताजा', 'प्राकृतिक', 'पौष्टिक', 'प्रोटीन', 'हेल्दी',
 ])
 export const PLACEHOLDER = /\[[^\]]{0,40}\]|\{\{|\}\}|\b(lorem ipsum|todo|tbd|xxx|insert (link|name|here))\b/i
@@ -79,10 +80,13 @@ export function claimProblems(text, proven = []) {
 // Amounts and prices in one spelling: "7 g", "7gm" and "7g" are one thing, and so are "Rs 99" and "₹99".
 const UNIT = { gm: 'g', gms: 'g', gram: 'g', grams: 'g', calories: 'kcal', calorie: 'kcal', cal: 'kcal', percent: '%', rs: '₹', inr: '₹', rupees: '₹' }
 const AMOUNT = /(?:(₹|(?<!\p{L})rs\.?|(?<!\p{L})inr)\s?)?(?<![\d.])(\d+(?:\.\d+)?)\s?(%|(?:percent|rupees|kg|gms|gm|grams|gram|g|mg|ml|kcal|calories|calorie|cal)(?!\p{L}))?/gu
+// "Buy 2 get 1" is a price too, and so is "B1G1".
+const DEAL = /(?<!\p{L})(?:buy\s+\S{1,5}\s+get\s+\S{1,5}|b\d\s?g\d|bogo|half\s+price)(?!\p{L})/gu
+const deals = (s) => (norm(s).match(DEAL) || [])
 const amounts = (s) =>
-  [...String(s ?? '').toLowerCase().replace(/(\d),(?=\d)/g, '$1').matchAll(AMOUNT)]
+  [...deals(s), ...[...String(s ?? '').toLowerCase().replace(/(\d),(?=\d)/g, '$1').matchAll(AMOUNT)]
     .map(([, money, n, unit]) => (money || UNIT[unit] === '₹' ? '₹' + Number(n) : unit ? Number(n) + (UNIT[unit] || unit) : null))
-    .filter(Boolean)
+    .filter(Boolean)]
 /** Prices, percentages, weights and nutrition amounts in the text that the facts do not state. */
 export function strayAmounts(text, facts, { nutritionOnly = false } = {}) {
   const known = new Set(amounts(facts))

@@ -5,7 +5,13 @@ State as of 23 December 2026. Read `README.md` first for how to run, configure a
 ## Where things stand
 
 - **Built:** the v2 rewrite is complete: Postgres multi-tenant backend, every UI page (overview, posts, campaigns, planner, analytics, competitors, AI briefs, inbox, leads, media, channels, team, audit log, settings, auth screens), Docker packaging and docs.
-- **Tests:** `npm test` passes 582 of 582 against a local Postgres (setup in `README.md` → Tests), plus 27 for the ML service, and GitHub Actions runs them on every pull request.
+- **Tests:** `npm test` passes 713 of 713 against a local Postgres (setup in `README.md` → Tests), plus 25 for the picture maker and 40 for the ML service, and GitHub Actions runs them on every pull request.
+- **Creator (23 Dec 2026, branch `claude/post-reel-creator-n6091b`, not merged):** "Suggest a post" now ends in a finished image or carousel waiting in Approvals, made from the brand's own photos. Setup and limits: `README.md` → Making pictures and carousels. Migration 013 runs by itself on start; an update from the previous version was tested with data in place.
+  - **How it works:** code picks up to three designs from the approved photos, one Haiku call writes the words for all of them, code checks the words (length, language, claims, spelling, competitors, prices), the renderer draws and measures the result (text fits, contrast, pack size), and one small Haiku call takes a last look. Anything doubtful is shown on the post and is never approved by itself. "Try another" uses an idea already written, so it costs only the last look.
+  - **Publishing fixed on the way:** carousels up to 10 files, reel covers, alt text, the AI label and Instagram music are sent; the temporary link serves video; a slow Instagram upload is picked up again instead of failing after 90 seconds; a crash at any step never posts twice; an edit after a failed attempt no longer reuses the old upload.
+  - **Also fixed:** model calls no longer hold a database transaction; two workers could take more jobs than the limit; the free-text brand facts box no longer counts as proof for a health claim.
+  - **Not verified live:** real Claude, real Instagram (carousel, cover, music, watch time) and the screens in a real browser. Everything ran against stand-ins.
+  - **Waiting on the owner:** pack PNGs with a clear background from the designer (Salt & Pepper, Chocolate and Phool Makhana most of all), the real spelling on the Salt & Pepper pack (the poster says "PAPPER"), proof for any claim, and the choice of a video service.
 - **Winning posts (23 Dec 2026, branch `claude/competitor-winners-twam24`):** posts are sorted by purpose, code picks the winners, only winners are read in full (every slide, or frames and speech) and ads can be added by hand. A person can correct the kind of any winner, and check how often the sorting is right on posts picked at random. Design: section 5a of `docs/design/ai-competitor-intelligence.md`. Migration 012 runs by itself on start.
 - **Bugs fixed in that round, each with a test:**
   - Relay's own reading and people's requests shared 40 AI requests a day. Every post past the limit failed five quick tries and was given up on for good. The two now have separate allowances (400 and 40), a spent allowance only delays a post, and posts lost this way go back in the queue.
@@ -73,7 +79,7 @@ Still open:
 
 ### Design and QA follow-ups
 
-- Look at the new Intelligence sections in a real browser at phone, tablet and desktop width: they were tested without one.
+- Look at the Creator page, the picture screen, the composer's file list and the new Intelligence sections in a real browser at phone, tablet and desktop width: they were tested without one.
 - Test on real phones at 360–390 px. Automated checks ran at 500 px (Chrome's minimum window width): all 18 routes, no horizontal overflow, phone layout active.
 - The 21st `check` review was skipped (it needs every UI file pasted in). The Impeccable detector ran and flagged two items, both intentional:
   - Hatched "awaiting approval" bars: a non-colour status cue.

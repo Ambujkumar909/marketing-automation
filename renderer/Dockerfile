@@ -1,4 +1,4 @@
-# Relay's renderer: draws posts and reels with Skia (@napi-rs/canvas) and encodes them with FFmpeg. No browser.
+# Relay's renderer: draws pictures with Skia (@napi-rs/canvas) and makes uploaded videos ready with FFmpeg. No browser.
 # Build from the repository root (docker compose does): docker build -f renderer/Dockerfile .
 FROM mwader/static-ffmpeg:8.0.1@sha256:252705ff88532fa338e7065c21792756552f8fe7c212f84bc503d3c340689594 AS ffmpeg
 

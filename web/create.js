@@ -244,7 +244,7 @@ async function look(view, { setup, signal, reload }) {
           field('Quality of the words', select({ name: 'model', value: s.model, disabled: !can('automation.manage') }, [['haiku', 'Standard, lowest cost'], ['sonnet', 'Higher, about 20 times the cost']]), { hint: 'Only the words are written by AI. Packs and photos are always your own' }),
           field('Daily limit', input({ name: 'dailyLimit', type: 'number', min: 0, max: 1000, required: true, value: s.dailyLimit, disabled: !can('automation.manage') }), { hint: 'AI steps in 24 hours. A picture takes two or three' }),
           h('label', { class: 'check' }, h('input', { type: 'checkbox', name: 'auto', checked: s.auto, disabled: !can('automation.manage') }), h('span', null, 'Schedule finished pictures from the calendar without a person')),
-          h('p', { class: 'small muted' }, 'Leave this off until you have approved about 20 pictures. It works only while Publishing from the calendar is on Automatic in Settings, and a picture with an open question always waits.'),
+          h('p', { class: 'small muted' }, 'Leave this off until you have approved about 20 pictures: the checks catch plain claims, but not every hint. It works only while Publishing from the calendar is on Automatic in Settings, and a picture with an open question always waits.'),
           can('automation.manage') && h('div', { class: 'row' }, btn('Save', { kind: 'primary', type: 'submit' }))),
         async (v, form) => {
           await put('/creative/settings', { model: v.model, auto: form.elements.auto.checked, dailyLimit: Number(v.dailyLimit) })

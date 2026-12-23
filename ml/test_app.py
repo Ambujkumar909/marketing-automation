@@ -30,11 +30,39 @@ class FakeSpeech:
         return [{"at": 0.5, "to": 1.5, "text": "Crunch time"}]
 
 
+class FakeCutter:
+    """Anything that is not the grey backdrop is the subject; `soft` makes every edge unsure."""
+
+    soft = False
+
+    def alpha(self, img):
+        import numpy as np
+
+        px = np.asarray(img, np.float32)
+        found = (np.abs(px - 128).max(axis=2) > 40).astype(np.float32)
+        return found * (0.7 if self.soft else 1.0)
+
+
+def scene(*boxes, size=(400, 500), hole=None):
+    """PNG bytes: red boxes on a grey backdrop, with an optional grey hole inside."""
+    from PIL import Image, ImageDraw
+
+    img = Image.new("RGB", size, (128, 128, 128))
+    d = ImageDraw.Draw(img)
+    for b in boxes:
+        d.rectangle(b, fill=(220, 20, 20))
+    if hole:
+        d.rectangle(hole, fill=(128, 128, 128))
+    out = io.BytesIO()
+    img.save(out, "PNG")
+    return out.getvalue()
+
+
 class ServiceTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.model = FakeModel()
-        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), app.make_handler(cls.model, FakeSpeech()))
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), app.make_handler(cls.model, FakeSpeech(), FakeCutter()))
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.base = f"http://127.0.0.1:{cls.server.server_address[1]}"
 
@@ -52,7 +80,7 @@ class ServiceTest(unittest.TestCase):
 
     def test_health(self):
         with urllib.request.urlopen(self.base + "/health") as r:
-            self.assertEqual(json.loads(r.read()), {"ok": True, "model": "fake-e5", "speech": "fake-whisper"})
+            self.assertEqual(json.loads(r.read()), {"ok": True, "model": "fake-e5", "speech": "fake-whisper", "cutout": True})
 
     def test_embed_passage_and_query(self):
         s, b, _ = self.post("/embed/text", json.dumps({"text": "Diwali gifting", "kind": "query"}).encode())
@@ -232,6 +260,61 @@ class ClipTest(ServiceTest):
         r = app.read_clip(clip(seconds=2, sound=True), Broken())
         self.assertEqual((r["speech"], bool(r["frames"])), ("unavailable", True))
         self.assertEqual(app.read_clip(clip(seconds=2, sound=True), None)["speech"], "unavailable")
+
+
+class CutoutTest(ServiceTest):
+    def cut(self, data):
+        req = urllib.request.Request(self.base + "/cutout", data=data, method="POST")
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.read(), json.loads(r.headers["X-Cutout"])
+
+    def test_the_subject_comes_back_trimmed_with_a_clear_background(self):
+        import numpy as np
+        from PIL import Image
+
+        png, facts = self.cut(scene((100, 120, 299, 379)))
+        img = Image.open(io.BytesIO(png))
+        self.assertEqual(img.mode, "RGBA")
+        self.assertAlmostEqual(img.width, 200, delta=8)
+        self.assertAlmostEqual(img.height, 260, delta=8)
+        px = np.asarray(img)
+        self.assertEqual(px[130, 100].tolist(), [220, 20, 20, 255], "the pack's own colour is untouched")
+        seen = px[px[..., 3] > 30][:, :3]
+        self.assertTrue((seen[:, 1] < 40).all(), "no grey halo on the edge")
+        self.assertEqual((facts["note"], facts["width"]), ("", img.width))
+
+    def test_a_hole_in_the_print_is_filled(self):
+        import numpy as np
+        from PIL import Image
+
+        png, _ = self.cut(scene((100, 120, 299, 379), hole=(180, 230, 220, 270)))
+        self.assertEqual(np.asarray(Image.open(io.BytesIO(png)))[130, 100, 3], 255)
+
+    def test_what_looks_wrong_is_said(self):
+        self.assertIn("touches the edge", self.cut(scene((0, 120, 200, 379)))[1]["note"])
+        self.assertIn("more than one subject", self.cut(scene((40, 100, 180, 400), (220, 100, 350, 400)))[1]["note"])
+        FakeCutter.soft = True
+        try:
+            self.assertIn("edges are unclear", self.cut(scene((100, 120, 299, 379)))[1]["note"])
+        finally:
+            FakeCutter.soft = False
+
+    def test_photos_that_cannot_be_cut_say_why(self):
+        for data, why in ((scene(), "no clear subject"), (scene((200, 200, 210, 210)), "too small"), (scene((0, 0, 400, 500)), "no clear subject|fills the whole"), (b"<svg>", "not an image")):
+            s, b, _ = self.post("/cutout", data, "image/png")
+            self.assertEqual(s, 400)
+            self.assertRegex(json.loads(b)["error"], why)
+
+    def test_without_the_model_there_is_no_cutout(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), app.make_handler(self.model))
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{server.server_address[1]}/cutout", data=scene(), method="POST")
+            with self.assertRaises(urllib.error.HTTPError) as e:
+                urllib.request.urlopen(req, timeout=5)
+            self.assertEqual(e.exception.code, 404)
+        finally:
+            server.shutdown()
 
 
 if __name__ == "__main__":
