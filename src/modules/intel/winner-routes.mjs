@@ -160,9 +160,9 @@ export function routes(app, { sql }) {
   app.route('PUT', '/api/v1/intel/classifier', { perm: 'automation.manage' }, async (ctx) => {
     const to = v.oneOf(ctx.body, 'classifier', ['haiku', 'jev'], { label: 'classifier' })
     if (to === 'jev') {
-      if (!config.jev.key) throw conflict('Jev is not set up on this server.')
+      if (!config.jev.key) throw conflict('The second sorter is not set up. Contact your administrator.')
       const c = await ctx.tx(loadComparison)
-      if (!c.jevAllowed) throw conflict(`Jev can be used once it has matched Haiku on at least ${c.needed} posts you labelled.`)
+      if (!c.jevAllowed) throw conflict(`The second sorter can be used once it has matched the built-in one on at least ${c.needed} posts you labelled.`)
     }
     await ctx.tx((tx) => tx`update orgs set purpose_classifier = ${to} where id = ${ctx.org.id}`)
     await ctx.audit('intel.classifier_changed', 'org', ctx.org.id, { to })

@@ -75,6 +75,7 @@ export function showSuggestion(r) {
       h('div', null, h('h3', null, 'Why this'), h('ul', { class: 'small' }, (p.why || []).map((w) => h('li', null, w)))),
       p.evidence?.length > 0 && h('div', null, h('h3', null, 'Posts it learned from'), h('ul', { class: 'cites small' }, p.evidence.map((e) =>
         h('li', null, h('span', { class: 'strong' }, `${e.ref} @${e.handle || '?'}`), e.ratio != null ? ` ${x(e.ratio)} usual` : '', e.hook ? ` \u201c${e.hook}\u201d` : '', ' ', ev('Open', [e.id], 'Example post'))))),
+      p.ads?.length > 0 && h('p', { class: 'small' }, h('span', { class: 'strong' }, 'Ads it looked at: '), p.ads.map((a) => `${a.advertiser}, ran ${a.days} days`).join('; '), '. Structure only; their results are not public.'),
       r.problems?.length > 0 && h('p', { class: 'small bad' }, 'Plan check: ' + r.problems.join(' ')),
       r.review && r.review.pass === false && h('p', { class: 'small bad' }, 'Review flagged: ' + r.review.reason),
       h('p', { class: 'small muted' }, `Saved as a ${r.post.status === 'draft' ? 'draft' : 'post waiting for approval'} for ${fmt.dateTime(r.post.scheduled_at)}. Add the photo or reel from the brief in Posts.`),
