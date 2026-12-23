@@ -3,6 +3,7 @@ import {
   h, icon, get, post, put, del, fmt, btn, mod, table, empty, drawer, state, can, statusMark, toast, fail, busy, field, input, textarea,
   select, group, onSubmit, formError, confirmBox, partsIn, zoned, dayKey, toLocalInput, fromLocalInput, zone, menu, statusLabel, statusIcon,
 } from './ui.js'
+import { creativeMark, makePicture, openStudio, slides } from './studio.js'
 
 let platformsCache
 const platforms = async () => (platformsCache ||= get('/platforms').then((l) => Object.fromEntries(l.map((p) => [p.id, p]))))
@@ -10,6 +11,12 @@ const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 // Most urgent first: a day in the phone picker has room for only three marks.
 const STATUSES = ['failed', 'needs_review', 'pending_approval', 'publishing', 'scheduled', 'draft', 'published']
 const SHORT = { instagram: 'IG', facebook: 'FB', threads: 'TH', mastodon: 'MA', bluesky: 'BS', linkedin: 'IN', x: 'X' }
+// A post's first file: a small copy when there is one, or the picture itself.
+const postThumb = (p) => {
+  const src = p.asset_id && (p.asset_thumb ? `/api/v1/assets/${p.asset_id}/thumb` : p.asset_kind === 'image' ? `/api/v1/assets/${p.asset_id}/file` : null)
+  return h('span', { class: 'pthumb', 'aria-hidden': 'true' }, src ? h('img', { src, alt: '', loading: 'lazy', decoding: 'async' }) : icon(p.asset_kind === 'video' ? 'play' : 'image'), p.asset_ids?.length > 1 && h('b', null, String(p.asset_ids.length)))
+}
+const making = (p) => p.creative && !['published', 'publishing', 'scheduled'].includes(p.status) && p.creative.status !== 'ready' && creativeMark(p.creative)
 const thumbUrl = (a) => (a.has_thumb ? `/api/v1/assets/${a.id}/thumb` : a.kind === 'image' ? `/api/v1/assets/${a.id}/file` : null)
 
 // ---------- Posts page ----------
@@ -166,9 +173,9 @@ async function listView(view, { signal, openPost, go, statusQ }) {
           null,
           table(
             [
-              { label: 'Post', cls: 'cap', cell: (p) => h('div', null, h('div', { class: 'clip' }, p.caption?.split('\n')[0] || 'No caption'), h('div', { class: 'tiny faint clip' }, `${fmt.platform(p.platform)} · @${p.handle}${p.created_by_name ? ' · ' + p.created_by_name : ''}`)) },
+              { label: 'Post', cls: 'cap', cell: (p) => h('div', { class: 'row' }, postThumb(p), h('div', { class: 'grow' }, h('div', { class: 'clip' }, p.caption?.split('\n')[0] || 'No caption'), h('div', { class: 'tiny faint clip' }, `${fmt.platform(p.platform)} · @${p.handle}${p.created_by_name ? ' · ' + p.created_by_name : ''}`))) },
               { label: 'When', cell: (p) => h('div', { class: 'nowrap' }, h('div', { class: 'strong' }, fmt.date(p.scheduled_at || p.published_at || p.created_at, { day: 'numeric', month: 'short' })), h('div', { class: 'tiny faint' }, p.scheduled_at || p.published_at ? fmt.time(p.scheduled_at || p.published_at) : 'No time')) },
-              { label: 'Status', cell: (p) => statusMark(p.status) },
+              { label: 'Status', cell: (p) => h('div', { class: 'stack tight' }, statusMark(p.status), making(p)) },
             ],
             list,
             { onRow: (p) => openPost(p.id), empty: h('div', { class: 'mb' }, empty(status ? 'No posts with this status' : 'No posts yet', status === 'attention' ? 'Failed and unconfirmed posts appear here so nothing silently goes missing.' : 'Create a post or generate a campaign sequence.')) },
@@ -196,11 +203,13 @@ async function approvals(view, { signal, openPost, refresh }) {
                 h(
                   'div',
                   { class: 'li' },
+                  p.asset_id && h('button', { type: 'button', class: 'plain', 'aria-label': 'Look at the picture', onclick: () => (p.creative ? openStudio(p.creative.id, { onDone: refresh }) : openPost(p.id)) }, postThumb(p)),
                   h(
                     'button',
                     { type: 'button', class: 'grow plain', onclick: () => openPost(p.id) },
                     h('div', { class: 'row' }, h('span', { class: 'strong' }, fmt.dateTime(p.scheduled_at)), h('span', { class: 'faint tiny' }, `${fmt.platform(p.platform)} · @${p.handle} · by ${p.created_by_name || 'unknown'}`)),
                     h('div', { class: 'small muted clamp2' }, p.caption || 'No caption'),
+                    p.creative?.status === 'held' && h('div', { class: 'small warn' }, p.creative.problems.join(' ')),
                   ),
                   btn('Reject', { sm: true, onclick: () => reject(p.id, refresh) }),
                   btn('Approve', { sm: true, kind: 'primary', ic: 'check', onclick: (e) => busy(e.currentTarget, () => post(`/posts/${p.id}/approve`)).then(() => (toast('Approved and scheduled.'), refresh())).catch(fail) }),
@@ -265,7 +274,12 @@ export async function postDrawer(id, { channels, plats, onDone } = {}) {
       p.error && h('div', { class: 'form-error' }, icon('stop', 'sm'), h('span', null, p.error)),
       p.status === 'needs_review' && h('div', { class: 'banner warn' }, icon('alert', 'sm'), h('span', null, 'The network did not confirm this post. Check the channel before retrying, so it is not published twice.')),
       h('div', { class: 'stack tight' }, h('span', { class: 'label' }, 'Caption'), h('div', { class: 'quote' }, p.caption || 'No caption')),
-      p.asset_id && h('div', { class: 'stack tight' }, h('span', { class: 'label' }, 'Media'), h('div', { class: 'row' }, p.asset_kind === 'image' ? h('img', { src: `/api/v1/assets/${p.asset_id}/thumb`, alt: '', width: 96, height: 96, loading: 'lazy', onerror: (e) => (e.target.src = `/api/v1/assets/${p.asset_id}/file`) }) : icon('image', 'lg'), h('span', null, p.asset_title || 'Media'))),
+      p.processing && h('div', { class: 'banner info' }, icon('refresh', 'sm'), h('span', null, 'The network is still preparing the video. Relay publishes it as soon as it is ready.')),
+      p.creative?.status === 'queued' && h('div', { class: 'banner info' }, icon('refresh', 'sm'), h('span', null, 'The picture is being made.')),
+      p.creative?.status === 'failed' && h('div', { class: 'banner warn' }, icon('alert', 'sm'), h('span', null, p.creative.error || 'The picture could not be made.')),
+      p.creative?.status === 'held' && ['draft', 'pending_approval'].includes(p.status) && h('div', { class: 'banner warn' }, icon('alert', 'sm'), h('span', null, p.creative.problems.join(' '))),
+      p.asset_id && h('div', { class: 'stack tight' }, h('span', { class: 'label' }, p.asset_ids.length > 1 ? `Carousel, ${p.asset_ids.length} files` : 'Media'), slides(p.asset_ids, { kind: p.asset_kind, alt: p.asset_title || 'Media' })),
+      (p.audio || p.ai_label) && h('p', { class: 'small muted' }, [p.audio && `Music: ${p.audio.title || 'chosen track'}.`, p.ai_label && 'Labelled as made with AI.'].filter(Boolean).join(' ')),
       p.permalink && h('a', { href: p.permalink, target: '_blank', rel: 'noopener noreferrer', class: 'btn' }, icon('external'), 'View on ' + fmt.platform(p.platform)),
     ),
   )
@@ -274,6 +288,8 @@ export async function postDrawer(id, { channels, plats, onDone } = {}) {
   const acts = []
   const editable = ['draft', 'pending_approval', 'failed'].includes(p.status) || (p.status === 'scheduled' && approver)
   if (editable && author) acts.push(btn('Edit', { ic: 'pencil', onclick: () => (dr.close(true), composer({ channels, plats, post: p, onDone })) }))
+  if (p.creative && ['draft', 'pending_approval', 'failed'].includes(p.status)) acts.push(btn('Picture', { ic: 'image', onclick: () => openStudio(p.creative.id, { onDone }).catch(fail) }))
+  else if (['draft', 'pending_approval', 'failed'].includes(p.status) && author && state.session.ai && (plats[p.platform]?.formats || []).includes('image')) acts.push(btn('Make the picture', { ic: 'wand', onclick: () => makePicture(p.id, { onDone }).catch(fail) }))
   if (['draft', 'failed'].includes(p.status) && author) acts.push(btn('Delete', { kind: 'danger', ic: 'trash', onclick: async ({ currentTarget }) => (await confirmBox({ title: 'Delete this post?', text: 'This cannot be undone.', ok: 'Delete', danger: true })) && run(() => del('/posts/' + p.id), 'Post deleted.')({ currentTarget }) }))
   if (p.status === 'draft' && !approver && author) acts.push(btn('Submit for approval', { kind: 'primary', ic: 'send', onclick: run(() => post(`/posts/${p.id}/submit`), 'Submitted for approval.') }))
   if (['draft', 'pending_approval'].includes(p.status) && approver) {
@@ -329,7 +345,8 @@ export async function composer({ channels, plats, post: existing, campaignId, on
   const approver = can('content.approve')
   const active = channels.filter((c) => c.status === 'active' || c.id === existing?.channel_id)
   const chosen = new Set(existing ? [existing.channel_id] : active.length === 1 ? [active[0].id] : [])
-  let assetId = existing?.asset_id || null
+  let files = (existing?.asset_ids || []).map((id, i) => ({ id, title: i ? `File ${i + 1}` : existing.asset_title, kind: i ? 'image' : existing.asset_kind }))
+  let audio = existing?.audio || null
   let campaigns = []
   try {
     campaigns = await get('/campaigns')
@@ -360,26 +377,72 @@ export async function composer({ channels, plats, post: existing, campaignId, on
     { class: 'chips', role: 'group', 'aria-label': 'Channels' },
     active.map((c) => {
       const cb = h('input', { type: 'checkbox', value: c.id, checked: chosen.has(c.id), disabled: !!existing })
-      cb.onchange = () => (cb.checked ? chosen.add(c.id) : chosen.delete(c.id), count(), mediaHint())
+      cb.onchange = () => (cb.checked ? chosen.add(c.id) : chosen.delete(c.id), count(), drawMedia())
       return h('label', { class: 'chip' }, cb, c.label, h('span', { class: 'faint' }, '@' + c.handle))
     }),
   )
   const hint = h('p', { class: 'tiny faint' })
   const mediaHint = () => {
     const need = [...chosen].map((id) => channels.find((c) => c.id === id)).filter((c) => plats[c?.platform]?.needsMedia)
-    hint.textContent = need.length && !assetId ? `${need.map((c) => c.label).join(', ')} need${need.length === 1 ? 's' : ''} an image or video.` : ''
+    hint.textContent = need.length && !files.length ? `${need.map((c) => c.label).join(', ')} need${need.length === 1 ? 's' : ''} an image or video.` : ''
   }
 
-  const mediaBox = h('div', { class: 'row wrap' })
-  const drawMedia = (a) => {
+  // Files go out in this order. More than one makes a carousel, where every chosen channel takes one.
+  const platformsOf = () => [...chosen].map((id) => plats[channels.find((c) => c.id === id)?.platform]).filter(Boolean)
+  const most = () => (platformsOf().length ? Math.min(...platformsOf().map((p) => p.carousel || 1)) : 1)
+  const media = () => ({ assetIds: files.map((f) => f.id), aiLabel: aiLabel.checked, audio: wantsMusic() ? audio : null })
+  const wantsMusic = () => files.length === 1 && files[0].kind === 'video' && platformsOf().some((p) => p.audio)
+  const mediaBox = h('div', { class: 'stack tight' })
+  const musicBox = h('div', { class: 'field' })
+  const aiLabel = h('input', { type: 'checkbox', checked: !!existing?.ai_label })
+  const aiLabelRow = h('label', { class: 'check' }, aiLabel, h('span', null, 'Label this post as made with AI'))
+  const move = (i, by) => {
+    ;[files[i], files[i + by]] = [files[i + by], files[i]]
+    drawMedia()
+  }
+  function drawMedia() {
+    const room = most() - files.length
     mediaBox.replaceChildren(
-      a
-        ? h('div', { class: 'row' }, a.kind === 'image' || a.asset_kind === 'image' ? h('img', { src: `/api/v1/assets/${a.id}/thumb`, alt: '', width: 64, height: 64, onerror: (e) => (e.target.src = `/api/v1/assets/${a.id}/file`) }) : icon('image', 'lg'), h('span', { class: 'strong clip' }, a.title || a.asset_title || 'Media'), btn('Remove', { sm: true, kind: 'ghost', onclick: () => ((assetId = null), drawMedia(null), mediaHint()) }))
-        : '',
-      btn(a ? 'Change media' : 'Add media', { sm: true, ic: 'image', onclick: () => pickAsset((x) => ((assetId = x.id), drawMedia(x), mediaHint())) }),
+      ...(files.length ? [h('ol', { class: 'files' }, files.map((a, i) =>
+        h('li', { class: 'row' },
+          h('span', { class: 'pthumb' }, a.kind === 'video' && !a.has_thumb ? icon('play') : h('img', { src: a.has_thumb ? `/api/v1/assets/${a.id}/thumb` : `/api/v1/assets/${a.id}/file`, alt: '', loading: 'lazy', onerror: (e) => e.target.replaceWith(icon('image')) })),
+          h('span', { class: 'strong clip grow' }, a.title || 'Media'),
+          files.length > 1 && btn('', { kind: 'ghost', sm: true, ic: 'left', title: `Move ${a.title || 'file'} earlier`, disabled: i === 0, onclick: () => move(i, -1) }),
+          files.length > 1 && btn('', { kind: 'ghost', sm: true, ic: 'right', title: `Move ${a.title || 'file'} later`, disabled: i === files.length - 1, onclick: () => move(i, 1) }),
+          btn('', { kind: 'ghost', sm: true, ic: 'x', title: `Remove ${a.title || 'file'}`, onclick: () => (files.splice(i, 1), drawMedia()) }))))] : []),
+      h('div', { class: 'row wrap' },
+        files.length > 0 && room <= 0 && btn('Change media', { sm: true, ic: 'image', onclick: () => pickAsset((l) => ((files = l), drawMedia()), { max: most() }) }),
+        room > 0 && btn(files.length ? 'Add more' : 'Add media', { sm: true, ic: 'image', onclick: () => pickAsset((l) => (files.push(...l), drawMedia()), { max: room, not: files.map((f) => f.id) }) })),
+    )
+    mediaHint()
+    aiLabelRow.hidden = !platformsOf().length || !files.length || ![...chosen].some((id) => channels.find((c) => c.id === id)?.platform === 'instagram')
+    drawMusic()
+  }
+  function drawMusic() {
+    musicBox.hidden = !wantsMusic()
+    if (musicBox.hidden) return musicBox.replaceChildren()
+    const found = h('div', { class: 'list' })
+    const search = input({ 'aria-label': 'Search for music', placeholder: 'Search Instagram\u2019s music', maxlength: 80 })
+    const channel = [...chosen].map((id) => channels.find((c) => c.id === id)).find((c) => plats[c?.platform]?.audio)
+    const run = async (e) => {
+      if (!search.value.trim()) return search.focus()
+      try {
+        const list = await busy(e.currentTarget, () => get(`/channels/${channel.id}/audio?q=${encodeURIComponent(search.value.trim())}`))
+        found.replaceChildren(...(list.length ? list.map((t) => {
+          const name = [t.title, t.artist].filter(Boolean).join(', ')
+          return h('button', { type: 'button', class: 'li click', onclick: () => ((audio = { id: t.id, title: name, volume: 100, videoVolume: 100 }), drawMusic()) }, icon('play'), h('span', { class: 'grow clip' }, name))
+        }) : [h('p', { class: 'small muted' }, 'Nothing found. Try the song or the artist.')]))
+      } catch (err) {
+        fail(err)
+      }
+    }
+    musicBox.replaceChildren(
+      h('span', { class: 'label' }, 'Music'),
+      audio
+        ? h('div', { class: 'row' }, icon('play'), h('span', { class: 'strong clip grow' }, audio.title || 'Chosen track'), btn('Remove music', { sm: true, kind: 'ghost', onclick: () => ((audio = null), drawMusic()) }))
+        : h('div', { class: 'stack tight' }, h('div', { class: 'row' }, search, btn('Search', { ic: 'compass', onclick: run })), found, h('span', { class: 'hint' }, 'Songs come from Instagram\u2019s own library. The reel\u2019s own sound stays under the music.')),
     )
   }
-  drawMedia(existing?.asset_id ? { id: existing.asset_id, title: existing.asset_title, kind: existing.asset_kind } : null)
 
   const when = input({ type: 'datetime-local', name: 'when', 'aria-label': 'Publish at', value: toLocalInput(existing?.scheduled_at) })
   const suggest = btn('Best slot', {
@@ -422,7 +485,7 @@ export async function composer({ channels, plats, post: existing, campaignId, on
             if (!goal.value.trim()) return goal.focus()
             try {
               await busy(e.currentTarget, async () => {
-                const r = await post('/ai/caption', { goal: goal.value.trim(), platform: ch.platform, ...(assetId ? { assetId } : {}) })
+                const r = await post('/ai/caption', { goal: goal.value.trim(), platform: ch.platform, ...(files[0] ? { assetId: files[0].id } : {}) })
                 cap.value = r.caption
                 count()
                 out.replaceChildren(
@@ -451,11 +514,13 @@ export async function composer({ channels, plats, post: existing, campaignId, on
     aiBox.childNodes.length ? aiBox : null,
     h('div', { class: 'field', dataset: { field: 'caption' } }, h('div', { class: 'row' }, h('span', { class: 'label' }, 'Caption'), h('span', { class: 'spacer' }), counter), cap, Object.assign(h('span', { class: 'err', role: 'alert' }), { hidden: true })),
     h('div', { class: 'field', dataset: { field: 'assetId' } }, h('span', { class: 'label' }, 'Media'), mediaBox, hint),
+    musicBox,
+    aiLabelRow,
     h('div', { class: 'grid2' }, h('div', { class: 'field', dataset: { field: 'scheduledAt' } }, h('div', { class: 'row' }, h('span', { class: 'label' }, `Publish at (${zone()})`), h('span', { class: 'spacer' }), suggest), when, Object.assign(h('span', { class: 'err', role: 'alert' }), { hidden: true })), field('Campaign', campSel)),
   )
   dr.body.append(form)
   count()
-  mediaHint()
+  drawMedia()
 
   const submit = (action) => async (e) => {
     formError(form, null)
@@ -463,11 +528,11 @@ export async function composer({ channels, plats, post: existing, campaignId, on
     try {
       await busy(e.currentTarget, async () => {
         if (existing) {
-          await put('/posts/' + existing.id, { version: existing.version, caption: cap.value, assetId, scheduledAt: scheduledAt?.toISOString() || null })
+          await put('/posts/' + existing.id, { version: existing.version, caption: cap.value, ...media(), scheduledAt: scheduledAt?.toISOString() || null })
           if (action === 'submit' && existing.status === 'draft') await post(`/posts/${existing.id}/submit`)
           if (action === 'schedule' && ['draft', 'pending_approval'].includes(existing.status)) await post(`/posts/${existing.id}/approve`)
         } else {
-          await post('/posts', { action, channelIds: [...chosen], caption: cap.value, assetId, scheduledAt: scheduledAt?.toISOString() || null, campaignId: campSel.value || null })
+          await post('/posts', { action, channelIds: [...chosen], caption: cap.value, ...media(), scheduledAt: scheduledAt?.toISOString() || null, campaignId: campSel.value || null })
         }
       })
       keep('')
@@ -504,29 +569,40 @@ function nextSlot(slots) {
   return best
 }
 
-async function pickAsset(onPick) {
-  const dr = drawer('Choose media', { wide: true, over: true })
+/** Picks one file at a time, or several in order when max is more than one. */
+async function pickAsset(onPick, { max = 1, not = [] } = {}) {
+  const dr = drawer(max > 1 ? `Choose up to ${max}` : 'Choose media', { wide: true, over: true })
   let list
   try {
-    list = await get('/assets')
+    list = (await get('/assets')).filter((a) => !not.includes(a.id))
   } catch (e) {
     return dr.body.append(empty('Media could not load', e.message))
   }
-  if (!list.length) return dr.body.append(empty('Your library is empty', 'Upload images or videos in Media first.', h('a', { class: 'btn primary', href: '/media', onclick: () => dr.close() }, 'Open media')))
-  dr.body.append(
-    h(
-      'div',
-      { class: 'sheet' },
-      h(
-        'div',
-        { class: 'mgrid' },
-        list.map((a) => {
-          const url = thumbUrl(a)
-          return h('div', { class: 'mcard' }, h('div', { class: 'ph' }, url ? h('img', { src: url, alt: '', loading: 'lazy' }) : icon('image', 'lg')), h('div', { class: 'mt' }, h('span', { class: 'clip small strong' }, a.title)), h('button', { class: 'pick', type: 'button', 'aria-label': 'Use ' + a.title, onclick: () => (dr.close(), onPick(a)) }))
-        }),
-      ),
-    ),
-  )
+  if (!list.length) return dr.body.append(empty(not.length ? 'Nothing else in your library' : 'Your library is empty', 'Upload images or videos in Media first.', h('a', { class: 'btn primary', href: '/media', onclick: () => dr.close() }, 'Open media')))
+  const picked = []
+  const use = btn('Add', { kind: 'primary', onclick: () => (dr.close(), onPick(picked)) })
+  const cards = list.map((a) => {
+    const url = thumbUrl(a)
+    const n = h('b', { class: 'num' })
+    n.hidden = true
+    const pick = h('button', { class: 'pick', type: 'button', 'aria-label': 'Use ' + a.title, 'aria-pressed': max > 1 ? 'false' : null, onclick: () => {
+      if (max === 1) return dr.close(), onPick([a])
+      const at = picked.indexOf(a)
+      if (at < 0 && picked.length === max) return toast(`You can add ${max} here.`, { bad: true })
+      at < 0 ? picked.push(a) : picked.splice(at, 1)
+      for (const c of cards) {
+        const i = picked.indexOf(c.a)
+        c.n.hidden = i < 0
+        c.n.textContent = String(i + 1)
+        c.pick.setAttribute('aria-pressed', String(i >= 0))
+      }
+      dr.foot.hidden = !picked.length
+      use.replaceChildren(`Add ${picked.length} file${picked.length === 1 ? '' : 's'}`)
+    } })
+    return { a, n, pick, el: h('div', { class: 'mcard' }, h('div', { class: 'ph' }, url ? h('img', { src: url, alt: '', loading: 'lazy' }) : icon(a.kind === 'video' ? 'play' : 'image', 'lg')), h('div', { class: 'mt' }, h('span', { class: 'clip small strong' }, a.title)), n, pick) }
+  })
+  dr.foot.append(use)
+  dr.body.append(h('div', { class: 'sheet' }, h('div', { class: 'mgrid' }, cards.map((c) => c.el))))
 }
 
 // ---------- Campaigns ----------

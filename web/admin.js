@@ -30,7 +30,8 @@ import {
   applyTheme,
   group, copy,
 } from './ui.js'
-import { signOut } from './app.js'
+// Loaded when used, so this file does not start the app by itself.
+const signOut = () => import('./app.js').then((m) => m.signOut())
 
 const ROLES = [
   ['owner', 'Owner', 'Everything, including deleting the workspace'],
@@ -44,12 +45,13 @@ const roleLabel = (r) => ROLES.find((x) => x[0] === r)?.[1] || r
 
 // ---------- Media ----------
 export async function media(view, { signal, nav }) {
-  const list = await get('/assets', { signal })
+  const [list, setup] = await Promise.all([get('/assets', { signal }), get('/creative/setup', { signal }).catch(() => ({}))])
   const reload = () => nav('/media?keep=1')
   const creator = can('content.create')
+  const large = !!setup.renderer // the picture maker also prepares larger videos and offers covers
   const fileIn = h('input', {
     type: 'file',
-    accept: 'image/jpeg,image/png,image/webp,video/mp4',
+    accept: 'image/jpeg,image/png,image/webp,video/mp4' + (large ? ',video/quicktime' : ''),
     multiple: true,
     hidden: true,
   })
@@ -60,12 +62,20 @@ export async function media(view, { signal, nav }) {
   })
   const upload = async (files) => {
     let done = 0
+    let video
     for (const f of files) {
       progress.textContent = `Uploading ${done + 1} of ${files.length}: ${f.name}`
       try {
+        const title = f.name.replace(/\.[^.]+$/, '').slice(0, 150) || 'Upload'
+        if (large && /^video\/(mp4|quicktime)$/.test(f.type)) {
+          if (f.size > 200_000_000) throw new Error(`${f.name} is larger than 200 MB.`)
+          progress.textContent += '. Then it is checked and made ready for Instagram.'
+          video = { title, ...(await api('POST', '/api/v1/assets/video?title=' + encodeURIComponent(title), f, { raw: true, headers: { 'content-type': f.type } })) }
+          done++
+          continue
+        }
         if (f.size > 15_000_000 && !f.type.startsWith('image/')) throw new Error(`${f.name} is larger than 15 MB.`)
         const { full, thumb } = await downscale(f)
-        const title = f.name.replace(/\.[^.]+$/, '').slice(0, 150) || 'Upload'
         const a = await api('POST', '/api/v1/assets/upload?title=' + encodeURIComponent(title), full, { raw: true, headers: { 'content-type': full.type || f.type } })
         if (thumb)
           await api('PUT', `/api/v1/assets/${a.id}/thumb`, thumb, {
@@ -80,7 +90,8 @@ export async function media(view, { signal, nav }) {
     progress.textContent = ''
     if (done) {
       toast(`${done} file${done === 1 ? '' : 's'} uploaded.`)
-      reload()
+      await reload()
+      if (video && done === 1) coverDrawer(video, reload)
     }
   }
   fileIn.onchange = () => fileIn.files.length && upload([...fileIn.files])
@@ -89,7 +100,7 @@ export async function media(view, { signal, nav }) {
     { class: list.length ? 'drop hide-sm' : 'drop' }, // phones cannot drop files; Upload in the header covers them
     icon('upload', 'lg'),
     h('strong', null, 'Drop images or MP4 videos here'),
-    h('span', { class: 'small' }, 'JPEG, PNG or WebP are resized to 2048 px before upload. Up to 15 MB each.'),
+    h('span', { class: 'small' }, large ? 'Pictures are resized to 2048 px. Videos can be MP4 or MOV, up to 200 MB.' : 'JPEG, PNG or WebP are resized to 2048 px before upload. Up to 15 MB each.'),
     btn('Choose files', { onclick: () => fileIn.click() }),
   )
   if (creator) {
@@ -211,6 +222,30 @@ export async function media(view, { signal, nav }) {
   if (!list.length && !creator) view.append(h('div', { class: 'sheet' }, h('div', { class: 'mod' }, empty('No media yet', 'Product photos and videos appear here once a teammate uploads them.'))))
 }
 
+// After a video upload: what was found, and which moment people see before it plays.
+function coverDrawer(v, done) {
+  if (!v.covers?.length) return
+  const dr = drawer('Choose the cover', { wide: true })
+  let at = 0
+  const pics = v.covers.map((c, i) => h('button', { type: 'button', class: 'mcard tall', 'aria-pressed': String(i === 0), 'aria-label': `Moment at ${c.at.toFixed(1)} seconds`, onclick: () => ((at = i), pics.forEach((p, j) => p.setAttribute('aria-pressed', String(j === i)))) }, h('span', { class: 'ph' }, h('img', { src: 'data:image/jpeg;base64,' + c.jpeg, alt: '' })), h('span', { class: 'mt tiny' }, `${c.at.toFixed(1)} s`)))
+  dr.body.append(h('div', { class: 'stack' },
+    h('p', { class: 'small muted' }, `${v.title}: ${Math.round(v.seconds)} seconds, ${v.width} \u00d7 ${v.height}${v.hasSound ? '' : ', no sound'}. This picture shows in the feed and on your profile grid.`),
+    v.notes?.length > 0 && h('div', { class: 'banner warn' }, icon('alert', 'sm'), h('span', null, v.notes.join(' '))),
+    h('div', { class: 'mgrid' }, pics)))
+  dr.foot.hidden = false
+  dr.foot.append(btn('Use this cover', { kind: 'primary', ic: 'check', onclick: async ({ currentTarget }) => {
+    try {
+      const bytes = Uint8Array.from(atob(v.covers[at].jpeg), (c) => c.charCodeAt(0))
+      await busy(currentTarget, () => api('PUT', `/api/v1/assets/${v.id}/cover`, new Blob([bytes], { type: 'image/jpeg' }), { raw: true, headers: { 'content-type': 'image/jpeg' } }))
+      toast('Cover saved.')
+      dr.close()
+      done()
+    } catch (e) {
+      fail(e)
+    }
+  } }))
+}
+
 function assetDrawer(a, done) {
   const dr = drawer(a.title, { wide: true })
   const src = a.url || `/api/v1/assets/${a.id}/file`
@@ -249,6 +284,17 @@ function assetDrawer(a, done) {
     ),
   )
   if (can('content.create')) {
+    if (a.kind === 'image')
+      dr.body.append(onSubmit(
+        h('form', { class: 'stack' },
+          field('Description for people who cannot see it', textarea({ name: 'alt', rows: 2, maxlength: 1000, value: a.alt_text || '' }), { hint: 'Sent with the post as its alt text. Leave empty for none' }),
+          h('div', { class: 'row' }, btn('Save description', { type: 'submit' }))),
+        async (v) => {
+          await put(`/assets/${a.id}/alt`, { alt: v.alt })
+          a.alt_text = v.alt
+          toast('Saved.')
+        },
+      ))
     dr.foot.hidden = false
     dr.foot.append(
       btn('Delete', {
@@ -710,6 +756,8 @@ const EVENTS = {
   'auth.mfa_enabled': 'Two-factor turned on', 'auth.mfa_disabled': 'Two-factor turned off', 'auth.mfa_failed': 'Failed two-factor code', 'auth.reset_requested': 'Password reset requested',
   'automation.breaker_tripped': 'Automation safety stop', 'automation.policy_signed': 'Automation policy approved', 'channel.token_expiry_warned': 'Channel expiry warning', 'channel.token_refreshed': 'Channel access renewed',
   'competitor.backfilled': 'Competitor history loaded', 'intel.retention_purged': 'Old analysis data removed', 'intel.ad_added': 'Ad added', 'intel.ad_seen': 'Ad marked as still running', 'intel.ad_removed': 'Ad removed',
+  'brand.look_updated': 'Brand look changed', 'claim.approved': 'Claim approved', 'claim.removed': 'Claim removed', 'creative.requested': 'Picture requested', 'creative.made': 'Picture made', 'creative.settings_updated': 'Creator settings changed',
+  'cutout.approved': 'Pack cutout approved', 'cutout.rejected': 'Pack cutout turned down', 'photo.sorted': 'Photo sorted',
   'intel.winner_rules_updated': 'Rules for winning posts changed', 'intel.file_added': 'File added to read', 'mail.tested': 'Test email sent', 'message.auto_dm': 'Automatic private reply sent', 'message.auto_replied': 'Automatic reply sent',
 }
 const eventName = (a) => EVENTS[a] || sentence(a.replace(/^(auth|intel)\./, '').replace(/^org\./, 'workspace.').replace(/^asset\./, 'media.').replace(/^rule\./, 'auto-reply.').replace(/^category_/, 'theme_'))
@@ -1011,7 +1059,7 @@ async function workspaceTab(view, signal, nav) {
 // ---------- Automation ----------
 const AUTOMATIONS = {
   comment_reply: ['Replies to simple comments', 'Answers price, where-to-buy, stock, delivery and thank-you comments with your templates. Complaints, health questions and anything unclear are left for a person.', 'comment'],
-  calendar_publish: ['Publishing from the calendar', 'Approves posts made by campaigns or the calendar once they pass the checks: no health or nutrition wording outside your approved facts, no competitor names, no copying, links only to your own sites. Posts a person wrote still need a manager.', null],
+  calendar_publish: ['Publishing from the calendar', 'Approves posts made by campaigns or the calendar once they pass the checks: no health or nutrition wording without a claim you approved, no competitor names, no copying, links only to your own sites. Posts a person wrote still need a manager.', null],
   dm_intent: ['Private replies to buyers', 'Sends one private message, from your template, to someone who asks about price, buying, stock or delivery in a comment. Off until you turn it on.', 'dm'],
 }
 const INTENT_LABEL = { price: 'Price', where_to_buy: 'Where to buy', availability: 'In stock or sold near me', shipping: 'Delivery', thanks: 'Praise or thanks' }
@@ -1166,7 +1214,7 @@ async function brandTab(view, signal) {
                 placeholder: 'One fact per line: prices, ingredients, claims you can prove.',
               }),
               {
-                hint: 'AI states only the facts listed here.',
+                hint: 'AI states only the facts listed here. Health, nutrition and "natural" claims also need proof, under Creator > Claims.',
               },
             ),
             edit && btn('Save brand voice', { kind: 'primary', type: 'submit' }),

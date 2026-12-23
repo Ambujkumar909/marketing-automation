@@ -82,6 +82,7 @@ describe('words on a picture', () => {
   test('a misspelled pack is noticed, other words on it are not', () => {
     assert.deepEqual(W.packSpelling('MAKHANA SALT AND PAPPER', pepper), [{ read: 'papper', expected: 'pepper' }])
     assert.deepEqual(W.packSpelling('CRUNCHY MAKHANA PERI PERI', peri), [])
+    assert.deepEqual(W.packSpelling('MAKHANA PERI-PARI', peri), [{ read: 'pari', expected: 'peri' }], 'each half of a doubled word is checked')
     assert.deepEqual(W.packSpelling('', pepper), [])
   })
   test('descriptions name the product and carry the words', () => {

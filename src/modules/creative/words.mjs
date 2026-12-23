@@ -81,8 +81,9 @@ const near = (a, b) => {
 export function packSpelling(packWords, product) {
   const read = norm(packWords).split(' ').filter((w) => w.length >= 4)
   const out = []
-  for (const w of norm(`${product?.name || ''} ${product?.flavour || ''}`).split(' ').filter((x) => x.length >= 4)) {
-    if (read.includes(w)) continue
+  // Each word on the pack answers for one word of the product, so "Peri-Pari" does not pass on its first half.
+  const left = norm(`${product?.name || ''} ${product?.flavour || ''}`).split(' ').filter((w) => w.length >= 4 && !(read.includes(w) && read.splice(read.indexOf(w), 1)))
+  for (const w of left) {
     const hit = read.find((r) => Math.abs(r.length - w.length) <= 1 && near(r, w) <= (w.length >= 8 ? 2 : 1))
     if (hit) out.push({ read: hit, expected: w })
   }

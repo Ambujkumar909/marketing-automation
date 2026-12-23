@@ -45,6 +45,8 @@ create table asset_details (
   product_id uuid references products on delete set null,
   shot text check (shot in ('pack_front','pack_angle','bowl','piece','closeup','use','occasion','festival')),
   width int, height int, seconds real, has_sound boolean,
+  -- A video's cover, chosen from its stills; every post of this video uses it.
+  cover_asset_id uuid references assets on delete set null,
   blur real, light real,
   focus_x real check (focus_x between 0 and 1), focus_y real check (focus_y between 0 and 1),
   -- The words the reader saw on the pack, to compare with the product's own name.
@@ -111,7 +113,6 @@ create index on post_assets (asset_id);
 create index on post_assets (org_id);
 
 alter table posts
-  add column cover_asset_id uuid references assets on delete set null,
   add column ai_label boolean not null default false,
   -- A track from the network's own library: { id, title, volume, videoVolume }.
   add column audio jsonb,

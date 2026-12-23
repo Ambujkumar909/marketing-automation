@@ -27,7 +27,7 @@ async function validateForChannel(tx, channel, caption, assetId, postId = null, 
   }
 }
 
-// What goes with the files: an ordered list for a carousel, a reel's cover and sound, the AI label.
+// What goes with the files: an ordered list for a carousel, a reel's music, the AI label.
 // A field that is not sent stays as it is.
 function mediaFields(b) {
   const out = {}
@@ -35,7 +35,6 @@ function mediaFields(b) {
     if (!Array.isArray(b.assetIds) || b.assetIds.length > 10) throw bad('Choose up to 10 files.', { assetIds: 'count' })
     out.assetIds = [...new Set(b.assetIds.map((x) => v.uuid(x, 'media')))]
   }
-  if (b.coverAssetId !== undefined) out.cover_asset_id = b.coverAssetId === null ? null : v.uuid(b.coverAssetId, 'cover')
   if (b.aiLabel !== undefined) out.ai_label = v.bool(b, 'aiLabel')
   if (b.audio !== undefined) {
     if (b.audio === null) out.audio = null
@@ -63,8 +62,8 @@ function utm(link, platform, campaignId, i) {
 
 const postCols = (tx) => tx`p.id, p.caption, p.status, p.scheduled_at, p.published_at, p.permalink, p.error, p.review_note, p.version,
   p.campaign_id, p.channel_id, p.asset_id, p.group_id, p.source, p.created_at, p.updated_at,
-  ch.platform, ch.handle, u.name created_by_name, a.title asset_title, a.kind asset_kind,
-  p.cover_asset_id, p.ai_label, p.audio, (p.retry_at is not null and p.status = 'scheduled') processing,
+  ch.platform, ch.handle, u.name created_by_name, a.title asset_title, a.kind asset_kind, (a.thumb is not null) asset_thumb,
+  p.ai_label, p.audio, (p.retry_at is not null and p.status = 'scheduled') processing,
   coalesce((select array_agg(x.asset_id order by x.position) from post_assets x where x.post_id = p.id), case when p.asset_id is null then '{}' else array[p.asset_id] end) asset_ids,
   (select json_build_object('id', k.id, 'status', k.status, 'step', k.step, 'problems', k.problems, 'error', k.error) from creatives k where k.post_id = p.id) creative`
 
@@ -114,7 +113,6 @@ export function routes(app, { sql }) {
     const group = randomUUID()
     const rows = await ctx.tx(async (tx) => {
       for (const x of assetIds || (assetId ? [assetId] : [])) await mustExist(tx, 'assets', x, 'media')
-      if (extra.cover_asset_id) await mustExist(tx, 'assets', extra.cover_asset_id, 'cover')
       if (campaignId) await mustExist(tx, 'campaigns', campaignId, 'campaign')
       const out = []
       for (const id of channelIds) {
@@ -162,7 +160,6 @@ export function routes(app, { sql }) {
     await ctx.tx(async (tx) => {
       const p = await load(tx, id)
       for (const x of assetIds || (assetId && assetId !== p.asset_id ? [assetId] : [])) await mustExist(tx, 'assets', x, 'media')
-      if (extra.cover_asset_id) await mustExist(tx, 'assets', extra.cover_asset_id, 'cover')
       if (p.version !== version) throw conflict('Someone else changed this post. Reload to see the latest version.')
       if (!EDITABLE.includes(p.status)) throw bad('Published or in-flight posts cannot be edited.')
       if (p.status === 'scheduled' && !ctx.can('content.approve')) throw forbidden('Only managers can edit scheduled posts.')

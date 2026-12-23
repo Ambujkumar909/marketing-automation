@@ -429,7 +429,7 @@ export async function publishOne(sql, post) {
     const cols = tx`a.id, a.title, a.kind, a.url, a.mime, a.alt_text`
     const slides = await tx`select ${cols} from post_assets x join assets a on a.id = x.asset_id where x.post_id = ${post.id} order by x.position`
     const files = slides.length ? slides : post.asset_id ? await tx`select ${cols} from assets a where a.id = ${post.asset_id}` : []
-    const [cover] = post.cover_asset_id ? await tx`select ${cols} from assets a where a.id = ${post.cover_asset_id}` : []
+    const [cover] = files.length === 1 && files[0].kind === 'video' ? await tx`select ${cols} from asset_details d join assets a on a.id = d.cover_asset_id where d.asset_id = ${files[0].id}` : []
     return { ch, files: [...files], cover }
   })
   const a = adapters[result.ch.platform]

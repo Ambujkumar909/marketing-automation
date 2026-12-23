@@ -318,12 +318,10 @@ export function routes(app, { sql }) {
     if (!ctx.raw.length || !sniff(ctx.raw, ctx.contentType)) throw bad('The file does not match its type.')
     const title = v.str({ title: ctx.query.get('title') }, 'title', { max: 150, label: 'Title' })
     const sha = createHash('sha256').update(ctx.raw).digest('hex')
-    // A cover picked from a video belongs to one post, so it stays out of the library like Relay's own pictures.
-    const cover = ctx.query.get('for') === 'cover' && kind === 'image'
     const a = await ctx.tx(async (tx) => {
-      const [a] = await tx`insert into assets ${tx({ org_id: ctx.org.id, title, kind, mime: ctx.contentType, bytes: ctx.raw, sha256: sha, size: ctx.raw.length, origin: cover ? 'render' : 'upload', created_by: ctx.user.id })}
+      const [a] = await tx`insert into assets ${tx({ org_id: ctx.org.id, title, kind, mime: ctx.contentType, bytes: ctx.raw, sha256: sha, size: ctx.raw.length, created_by: ctx.user.id })}
         returning ${assetCols(tx)}`
-      if (kind === 'image' && !cover && config.renderer.url) await queuePhoto(tx, ctx.org.id, a.id)
+      if (kind === 'image' && config.renderer.url) await queuePhoto(tx, ctx.org.id, a.id)
       return a
     })
     await ctx.audit('asset.uploaded', 'asset', a.id, { title, size: ctx.raw.length })
@@ -346,6 +344,20 @@ export function routes(app, { sql }) {
     const r = await ctx.tx((tx) => tx`update assets set alt_text = ${alt} where id = ${id}`)
     if (!r.count) throw notFound('Asset')
     return { alt }
+  })
+
+  // The still people see before a video plays.
+  app.route('PUT', '/api/v1/assets/:id/cover', { perm: 'content.create', upload: 8_000_000 }, async (ctx) => {
+    const id = v.uuid(ctx.params.id, 'asset')
+    if (ctx.contentType !== 'image/jpeg' || !sniff(ctx.raw, 'image/jpeg')) throw bad('The cover must be a JPEG.')
+    await ctx.tx(async (tx) => {
+      const [a] = await tx`select title, kind from assets where id = ${id}`
+      if (a?.kind !== 'video') throw notFound('Video')
+      const [c] = await tx`insert into assets ${tx({ org_id: ctx.org.id, title: ('Cover of ' + a.title).slice(0, 150), kind: 'image', mime: 'image/jpeg', bytes: ctx.raw, size: ctx.raw.length, origin: 'render', created_by: ctx.user.id })} returning id`
+      await tx`insert into asset_details ${tx({ asset_id: id, org_id: ctx.org.id, status: 'ready', cover_asset_id: c.id })} on conflict (asset_id) do update set cover_asset_id = excluded.cover_asset_id`
+      await tx`update assets set thumb = ${ctx.raw}, thumb_mime = 'image/jpeg' where id = ${id}`
+    })
+    return { ok: true }
   })
 
   // A finished reel or video of up to 200 MB: sent straight to the renderer, which makes it what Instagram
@@ -446,7 +458,7 @@ export function routes(app, { sql }) {
     const id = v.uuid(ctx.params.id, 'asset')
     await ctx.tx(async (tx) => {
       const [busy] = await tx`select 1 from posts p where p.status in ('draft','pending_approval','scheduled','publishing')
-        and (p.asset_id = ${id} or p.cover_asset_id = ${id} or exists (select 1 from post_assets x where x.post_id = p.id and x.asset_id = ${id})) limit 1`
+        and (p.asset_id = ${id} or exists (select 1 from post_assets x where x.post_id = p.id and x.asset_id = ${id})) limit 1`
       if (busy) throw bad('This media is used by a post that has not been published yet.')
       const r = await tx`delete from assets where id = ${id}`
       if (!r.count) throw notFound('Asset')

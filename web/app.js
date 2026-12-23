@@ -10,6 +10,7 @@ const root = document.getElementById('app')
 const PAGES = {
   '/overview': ['Overview', 'dashboard', () => import('./dash.js'), 'overview', 'analytics.view'],
   '/posts': ['Posts', 'calendar', () => import('./posts.js'), 'posts', 'content.view'],
+  '/create': ['Creator', 'wand', () => import('./create.js'), 'create', 'content.view'],
   '/campaigns': ['Campaigns', 'megaphone', () => import('./posts.js'), 'campaigns', 'content.view'],
   '/planner': ['Planner', 'compass', () => import('./insight.js'), 'planner', 'analytics.view'],
   '/analytics': ['Post analytics', 'chart', () => import('./insight.js'), 'analytics', 'analytics.view'],
@@ -26,7 +27,7 @@ const PAGES = {
 }
 const GROUPS = [
   [null, ['/overview']],
-  ['Publish', ['/posts', '/campaigns', '/planner']],
+  ['Publish', ['/posts', '/create', '/campaigns', '/planner']],
   ['Measure', ['/analytics', '/competitors', '/intel', '/reports']],
   ['Engage', ['/inbox', '/leads']],
   ['Workspace', ['/media', '/channels', '/team', '/audit', '/settings']],

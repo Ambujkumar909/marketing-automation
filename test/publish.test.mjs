@@ -86,7 +86,9 @@ describe('what is sent', () => {
   })
   test('a reel: cover, music with both volumes, label; no description, which reels do not take', async () => {
     const cover = await asset({ url: 'https://cdn.example.com/cover.jpg' })
-    await post([await reel({ alt_text: 'nope' })], { cover_asset_id: cover.id, ai_label: true })
+    const r = await reel({ alt_text: 'nope' })
+    await ins('asset_details', { asset_id: r.id, org_id: org, status: 'ready', cover_asset_id: cover.id })
+    await post([r], { ai_label: true })
     await db`update posts set audio = ${env.superDb.json({ id: '77', title: 'Song', volume: 60, videoVolume: 100 })} where status = 'scheduled'`
     await go()
     assert.deepEqual(made, [{ id: 'c1', media_type: 'REELS', cover_url: 'https://cdn.example.com/cover.jpg', audio_configuration: '{"audio_id":"77","audio_volume":60,"video_volume":100}', video_url: 'https://cdn.example.com/r.mp4', caption: 'Crunch time', is_ai_generated: true }])

@@ -321,7 +321,7 @@ export function delta(k, { suffix = '' } = {}) {
 }
 
 // Empty-state picture: three stacked cards with a glyph for the kind of page, and a badge.
-const ART_KIND = { '/inbox': 'inbox', '/leads': 'inbox', '/media': 'media', '/analytics': 'reports', '/competitors': 'reports', '/intel': 'reports', '/reports': 'reports', '/planner': 'reports', '/audit': 'reports' }
+const ART_KIND = { '/inbox': 'inbox', '/leads': 'inbox', '/media': 'media', '/create': 'media', '/analytics': 'reports', '/competitors': 'reports', '/intel': 'reports', '/reports': 'reports', '/planner': 'reports', '/audit': 'reports' }
 const ART_BADGE = { posts: ['calendar', 'blue'], inbox: ['msg', 'violet'], media: ['image', 'amber'], reports: ['report', 'green'], 404: ['compass', 'blue'] }
 function art(kind) {
   const r = (cls, x, y, width, height, rx) => svg('rect', { class: cls, x, y, width, height, rx })

@@ -219,7 +219,7 @@ export async function processCreative(sql, job, { renderer, call, now = new Date
       const later = p.scheduled_at && p.scheduled_at > new Date()
       const send = c.submit && p.status === 'draft' && later
       const note = !c.submit || p.status !== 'draft' ? p.review_note : !later ? 'The planned time has passed. Choose a new time, then submit for approval.' : p.source === 'calendar_review' ? MOON : null
-      await tx`update posts set asset_id = ${ids[0]}, cover_asset_id = null, container_id = null, container_at = null, sent_at = null, status = ${send ? 'pending_approval' : p.status}, review_note = ${note}, version = version + 1, updated_at = now() where id = ${post.id}`
+      await tx`update posts set asset_id = ${ids[0]}, container_id = null, container_at = null, sent_at = null, status = ${send ? 'pending_approval' : p.status}, review_note = ${note}, version = version + 1, updated_at = now() where id = ${post.id}`
       if (old.length) await tx`delete from assets where id = any(${old}) and not exists (select 1 from posts where asset_id = assets.id) and not exists (select 1 from post_assets where asset_id = assets.id)`
       const status = best.problems.length ? 'held' : 'ready'
       const tried = [...new Set([...(c.report?.tried || []), concept.slots.hook])].slice(-12)
@@ -262,6 +262,6 @@ export async function sweepCreatives(sql) {
 }
 export async function sweepRenders(sql) {
   const r = await system(sql, (tx) => tx`delete from assets a where a.origin = 'render' and a.created_at < now() - interval '1 day'
-    and not exists (select 1 from posts p where p.asset_id = a.id or p.cover_asset_id = a.id) and not exists (select 1 from post_assets x where x.asset_id = a.id)`)
+    and not exists (select 1 from posts p where p.asset_id = a.id) and not exists (select 1 from asset_details d where d.cover_asset_id = a.id) and not exists (select 1 from post_assets x where x.asset_id = a.id)`)
   return r.count
 }
