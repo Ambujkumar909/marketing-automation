@@ -1,4 +1,4 @@
-// HTTP routes for winners, their deeper reads, purpose labels and the classifier comparison.
+// HTTP routes for winners, their deeper reads, and purpose labels.
 import { AppError, bad, conflict, notFound, v } from '../../http.mjs'
 import { config } from '../../config.mjs'
 import { embedderFrom, VideoRefused } from './embed.mjs'
@@ -6,7 +6,7 @@ import { sniff, sniffVideo, LIMITS } from './fetch.mjs'
 import { imageSize } from './images.mjs'
 import { DEEP } from './deep.mjs'
 import { scanWinners } from './winners.mjs'
-import { PURPOSES, PURPOSE_KEYS, loadComparison } from './purpose.mjs'
+import { PURPOSES, PURPOSE_KEYS, loadAgreement } from './purpose.mjs'
 import { enqueue } from '../../jobs.mjs'
 import { tenant } from '../../db.mjs'
 
@@ -17,7 +17,6 @@ const settingsOf = (o) => ({
   perMonth: o.winner_per_month,
   minConfidence: +o.purpose_min_confidence.toFixed(2),
   longDays: o.ad_long_running_days,
-  classifier: o.purpose_classifier,
 })
 
 export function routes(app, { sql }) {
@@ -133,8 +132,8 @@ export function routes(app, { sql }) {
     return { id, status: start ? 'queued' : 'waiting' }
   })
 
-  // Posts to label, a spread over accounts and time. The models' own answers are left out on purpose: seeing a
-  // guess pulls a person toward it, and then the comparison would flatter the model.
+  // Posts to label, a spread over accounts and time. Relay's own answers are left out on purpose: seeing a
+  // guess pulls a person toward it, and then the agreement would flatter the sorting.
   app.route('GET', '/api/v1/intel/labels', { perm: 'analytics.view' }, (ctx) =>
     ctx.tx(async (tx) => {
       const next = await tx`select id, handle, permalink, caption, format, published_at, summary, on_screen from (
@@ -143,7 +142,7 @@ export function routes(app, { sql }) {
           from media m join media_understanding u on u.media_id = m.id join competitors k on k.id = m.account_id
           where not exists (select 1 from purpose_labels l where l.media_id = m.id)) x
         order by turn, md5(id::text) limit 20`
-      return { purposes: PURPOSES, next, comparison: await loadComparison(tx), classifier: ctx.org.purpose_classifier, jevReady: Boolean(config.jev.key) }
+      return { purposes: PURPOSES, next, agreement: await loadAgreement(tx) }
     }),
   )
 
@@ -152,21 +151,11 @@ export function routes(app, { sql }) {
     const purpose = v.oneOf(ctx.body, 'purpose', PURPOSE_KEYS, { label: 'purpose' })
     await ctx.tx(async (tx) => {
       if (!(await tx`select 1 from media_understanding where media_id = ${id}`).length) throw notFound('Post')
-      await tx`insert into purpose_labels ${tx({ media_id: id, org_id: ctx.org.id, purpose, labelled_by: ctx.user.id })}
+      await tx`insert into purpose_labels ${tx({ media_id: id, org_id: ctx.org.id, purpose, labelled_by: ctx.user.id, sampled: ctx.body.sampled === true })}
         on conflict (media_id) do update set purpose = excluded.purpose, labelled_by = excluded.labelled_by, updated_at = now()`
     })
+    // The label counts at once: the post may stop or start being a winner.
+    await scanWinners(sql, ctx.org.id)
     return { id, purpose }
-  })
-
-  app.route('PUT', '/api/v1/intel/classifier', { perm: 'automation.manage' }, async (ctx) => {
-    const to = v.oneOf(ctx.body, 'classifier', ['haiku', 'jev'], { label: 'classifier' })
-    if (to === 'jev') {
-      if (!config.jev.key) throw conflict('The second sorter is not set up. Contact your administrator.')
-      const c = await ctx.tx(loadComparison)
-      if (!c.jevAllowed) throw conflict(`The second sorter can be used once it has matched the built-in one on at least ${c.needed} posts you labelled.`)
-    }
-    await ctx.tx((tx) => tx`update orgs set purpose_classifier = ${to} where id = ${ctx.org.id}`)
-    await ctx.audit('intel.classifier_changed', 'org', ctx.org.id, { to })
-    return { classifier: to }
   })
 }

@@ -156,20 +156,26 @@ describe('record checks', () => {
     assert.deepEqual(record.colours, ['gold', 'red'])
     assert.equal(record.language, 'en')
   })
-  test('a claim not found word for word is an error (no invented claims)', () => {
-    const { errors, record } = U.checkRecord(goodRecord({ claims: ['boosts immunity'] }), { caption, themeSlugs: slugs })
-    assert.match(errors.join(), /claim not found/)
-    assert.deepEqual(record.claims, [])
+  test('a claim not found word for word is dropped (no invented claims), without paying for a second read', () => {
+    const { errors, record } = U.checkRecord(goodRecord({ claims: ['boosts immunity', 'high in protein'] }), { caption, themeSlugs: slugs })
+    assert.deepEqual(errors, [])
+    assert.deepEqual(record.claims, ['high in protein'])
   })
   test('a claim copied from the caption or the on-screen text passes, case and spacing aside', () => {
     assert.deepEqual(U.checkRecord(goodRecord({ claims: ['high  IN protein'] }), { caption, themeSlugs: slugs }).errors, [])
     assert.deepEqual(U.checkRecord(goodRecord({ claims: ['4 flavours'], on_screen_text: 'Diwali hamper 4 flavours' }), { caption: 'x', themeSlugs: slugs }).errors, [])
   })
-  test('unknown themes, too many themes, other mixed with themes, bad confidence', () => {
+  test('too many themes: the surest three stay; "other" beside a real theme goes', () => {
+    const themes = (list) => U.checkRecord(goodRecord({ themes: list, other_label: 'snack art' }), { caption, themeSlugs: slugs })
+    const four = themes([['taste', 0.5], ['health', 0.9], ['protein', 0.4], ['recipe', 0.7]].map(([slug, confidence]) => ({ slug, confidence })))
+    assert.deepEqual([four.errors, four.record.themes.map((t) => t.slug)], [[], ['health', 'recipe', 'taste']])
+    const mixed = themes([{ slug: 'other', confidence: 0.9 }, { slug: 'taste', confidence: 0.5 }])
+    assert.deepEqual([mixed.errors, mixed.record.themes.map((t) => t.slug), mixed.record.other_label], [[], ['taste'], ''])
+    assert.equal(themes([{ slug: 'other', confidence: 0.9 }]).record.other_label, 'snack art')
+  })
+  test('unknown themes, no theme, bad confidence', () => {
     const e = (over) => U.checkRecord(goodRecord(over), { caption, themeSlugs: slugs }).errors.join(' | ')
     assert.match(e({ themes: [{ slug: 'crypto', confidence: 0.9 }] }), /unknown theme/)
-    assert.match(e({ themes: ['taste', 'health', 'protein', 'recipe'].map((slug) => ({ slug, confidence: 0.5 })) }), /more than 3 themes/)
-    assert.match(e({ themes: [{ slug: 'other', confidence: 0.5 }, { slug: 'taste', confidence: 0.5 }] }), /"other" mixed/)
     assert.match(e({ themes: [] }), /no theme/)
     assert.match(e({ confidence: 1.7 }), /confidence/)
     assert.match(e({ themes: [{ slug: 'taste', confidence: -1 }] }), /invalid confidence/)
@@ -219,15 +225,15 @@ describe('routing: Haiku first, one retry, Sonnet only when needed', () => {
     assert.equal(f.calls.length, 1)
     assert.equal(f.calls[0].tier, 'fast')
     assert.equal(f.calls[0].thinking, 'off')
-    assert.equal(f.calls[0].maxTokens, 400)
+    assert.equal(f.calls[0].maxTokens, U.MAX_OUTPUT.fast)
     assert.equal(r.model, 'claude-haiku-5-5')
     assert.deepEqual(r.usage, { input: 100, output: 20, cacheRead: 0 })
   })
   test('failed checks: Haiku retries once and is told what failed', async () => {
-    const f = fake([goodRecord({ claims: ['cures everything'] }), goodRecord()])
+    const f = fake([goodRecord({ summary: '' }), goodRecord()])
     const r = await U.analyse(input, f.call)
     assert.deepEqual(f.calls.map((c) => c.tier), ['fast', 'fast'])
-    assert.match(JSON.parse(f.calls[1].text).previousProblems.join(), /claim not found/)
+    assert.match(JSON.parse(f.calls[1].text).previousProblems.join(), /empty summary/)
     assert.equal(r.usage.input, 200)
   })
   test('two failures: escalate to Sonnet once', async () => {
@@ -266,8 +272,9 @@ describe('request shape and token budgets', () => {
     maxTokens: 400,
     thinking: 'off',
   })
-  test('stable prefix is cached; images come before text; Haiku thinking is off', () => {
-    const p = buildParams(opts([{ mime: 'image/png', bytes: png(768, 960) }]))
+  test('stable prefix is stored only when another call follows; images come before text; Haiku thinking is off', () => {
+    assert.equal(buildParams(opts([])).system[0].cache_control, undefined, 'storing costs a quarter more than sending')
+    const p = buildParams({ ...opts([{ mime: 'image/png', bytes: png(768, 960) }]), cache: true })
     assert.equal(p.model, 'claude-haiku-5-5')
     assert.deepEqual(p.system[0].cache_control, { type: 'ephemeral' })
     assert.ok(p.system[0].text.includes('Workspace themes'))

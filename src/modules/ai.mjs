@@ -22,10 +22,12 @@ export const aiAvailable = () => Boolean(client)
  * Builds the request for one structured call. Pure, so tests and token budgets can inspect it.
  * The system prompt is split so the stable part comes first and can be cached: SYSTEM, then the
  * task's fixed instructions (and an optional `cachePrefix`, such as a schema guide or taxonomy),
- * marked with cache_control; anything per-call goes in the user message. Caching only takes effect
- * once the marked prefix reaches the model's minimum (512 tokens on Haiku 5.5 and Sonnet 5.5).
+ * and anything per-call goes in the user message. Storing the stable part costs a quarter more than sending
+ * it, and reading it back a tenth, so it is stored only when the caller says another call with the same
+ * instructions follows within minutes (`cache`). Shorter than the model's minimum (512 tokens on Haiku 5.5
+ * and Sonnet 5.5) it is never stored; today only the post analysis is longer than that.
  */
-export function buildParams({ tier = 'fast', model, instructions, cachePrefix, data, text, schema, image, images, maxTokens = 4000, thinking = 'auto' }) {
+export function buildParams({ tier = 'fast', model, instructions, cachePrefix, data, text, schema, image, images, maxTokens = 4000, thinking = 'auto', cache = false }) {
   model ||= tier === 'smart' ? config.ai.smart : config.ai.fast
   const pics = [...(image ? [image] : []), ...(images || [])]
   const content = [
@@ -36,7 +38,7 @@ export function buildParams({ tier = 'fast', model, instructions, cachePrefix, d
   const params = {
     model,
     max_tokens: maxTokens,
-    system: [{ type: 'text', text: stable, cache_control: { type: 'ephemeral' } }],
+    system: [{ type: 'text', text: stable, ...(cache ? { cache_control: { type: 'ephemeral' } } : {}) }],
     messages: [{ role: 'user', content }],
     output_config: { format: { type: 'json_schema', schema }, effort: tier === 'smart' ? 'medium' : 'low' },
   }

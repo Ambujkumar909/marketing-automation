@@ -181,7 +181,7 @@ export async function discoverCategories(sql, orgId, deps, { now = new Date(), r
     instructions: discoverInstructions(shown),
     text: posts.map(postLine).join('\n'),
     schema: discoverSchema,
-    maxTokens: 800,
+    maxTokens: 2500, // Sonnet thinks inside this cap; a cut-off answer is paid for and lost
     withUsage: true,
   })
   // Retired themes stay blocked: the owner said no, so the same slug is never proposed back in.

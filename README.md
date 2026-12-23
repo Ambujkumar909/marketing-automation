@@ -36,7 +36,6 @@ On a Linux host, run setup with `sudo` (or run the two `chown` commands it print
 | `INTEL_ANALYSIS` | `lean` | How each post is analysed: `lean` (504 px image, one Haiku retry; the cost study's pick) or `full` (768 px, all fields, Sonnet on a second failure). Already-analysed posts are not redone when this changes. |
 | `AI_MODEL_FAST` / `AI_MODEL_SMART` | `claude-haiku-5-5` / `claude-sonnet-5-5` | Short tasks (captions, replies) use the fast model, analysis and briefs the smart one. |
 | `ML_URL` | unset | Address of the local ML service (`ml/`), for example `http://ml:8090`. Turns on text embeddings for hybrid search, image shrinking before analysis, and reading winning clips (frames and speech). Without it, search uses full text alone and clips fall back to their cover. |
-| `TYPESAFE_API_KEY` | empty | Only for comparing TypeSafe's Jev with Haiku at sorting posts, see below. |
 | `SMTP_URL`, `MAIL_FROM` | empty | For example `smtps://user:password@smtp.example.com:465` and `Relay <relay@example.com>`. Without SMTP, invitation and reset links are shown in the app and new accounts are verified automatically. The app checks the SMTP login at startup and logs the result; Settings → Workspace → Email sends you a test message. |
 | `TRUST_PROXY` | unset | `1` when a reverse proxy (the Caddy service) sits in front, so rate limits and the audit log use the visitor's address. `setup.mjs --domain` sets it. |
 
@@ -132,15 +131,9 @@ It runs on the processor, needs up to 3 GB of memory and has no route to the int
 
 Intelligence → Winning posts lists the competitor posts worth copying, each with its shot list. When Instagram keeps a video back, open the post and upload a screen recording or screenshots. Rules for a winner holds the numbers. Ads worth a look takes ads you copy from Meta's Ad Library by hand.
 
-### Sorting posts: Haiku or Jev
+### Correcting the sorting (optional)
 
-Haiku sorts posts by default. To see whether Jev does it at least as well:
-
-1. Label 100 posts: Intelligence → Winning posts → Check the sorting.
-2. Put your TypeSafe key in `.env.relay` as `TYPESAFE_API_KEY`, then `docker compose up -d app`.
-3. Run `docker compose exec app node scripts/compare-classifiers.mjs`. It costs about $0.001 for 100 posts.
-
-If Jev is at least as accurate, a button to use it appears where you labelled. The labels also show how far Haiku's own sorting can be trusted.
+Relay sorts every post by itself. If a winner is the wrong kind, open it and change Kind of post. To see how often the sorting is right, use Intelligence → Winning posts → Check the sorting: Relay picks posts at random and shows the result from your first answer on. Your answers replace Relay's at once.
 
 ## Security
 

@@ -1,6 +1,6 @@
 // Intelligence, winners part: the competitor posts worth learning from with their shot lists, ads a person
-// picked by hand, and the labelling drawer that checks how well Relay sorts posts.
-import { h, icon, api, get, post, put, del, fmt, btn, mod, table, empty, drawer, state, can, toast, fail, busy, field, input, textarea, onSubmit, confirmBox, downscale } from './ui.js'
+// picked by hand, and the drawer where a person checks how well Relay sorts posts.
+import { h, icon, api, get, post, put, del, fmt, btn, mod, table, empty, drawer, state, can, toast, fail, busy, field, input, textarea, select, onSubmit, confirmBox, downscale } from './ui.js'
 
 const PURPOSE = {
   brand_push: ['Brand push', 'Sells a product, price, offer or launch'],
@@ -12,6 +12,7 @@ const HOOK = { question: 'Question', offer: 'Offer', number: 'Number', none: 'Pl
 const ROLE = { hook: 'Hook', product: 'Product', proof: 'Proof', 'how-to': 'How to', story: 'Story', offer: 'Offer', cta: 'Call to action', other: 'Scene' }
 const JUDGED = [['winner', 'winners'], ['strong', 'strong, but past the monthly limit'], ['usual', 'about usual or weaker'], ['settling', 'too new to judge'], ['creator', 'creator or customer posts'], ['giveaway', 'giveaways'], ['casual', 'casual'], ['unsure', 'strong, but unclear what they are for'], ['few-posts', 'from accounts with too few posts'], ['unmeasured', 'without any numbers'], ['waiting', 'waiting for a first check']]
 const FIRST = 6
+const share = (x) => fmt.pct(x * 100, 0)
 const BOOST = 5 // times the usual: at this point paid reach is as likely as a good idea
 const CLIP_MB = 50
 
@@ -91,6 +92,18 @@ const missing = (r) =>
 function openWinner(w, data, reload) {
   const dr = drawer(`Winning post by @${w.handle}`, { wide: true })
   const done = () => (dr.close(), reload())
+  const fix = async (el) => {
+    el.disabled = true
+    try {
+      await put('/intel/labels/' + w.id, { purpose: el.value })
+    } catch (e) {
+      el.value = w.purpose
+      el.disabled = false
+      throw e
+    }
+    toast('Saved. Every post was judged again.')
+    done()
+  }
   dr.body.append(h('div', { class: 'stack' },
     h('div', { class: 'row wrap' },
       h('span', { class: 'st good' }, icon('trend'), `${w.ratio.toFixed(1)}\u00d7 its usual`),
@@ -102,6 +115,7 @@ function openWinner(w, data, reload) {
     missing(w),
     breakdown(w),
     w.read_id && uploadBox(w, data.clipReader, done),
+    can('competitors.manage') && field('Kind of post', select({ name: 'purpose', value: w.purpose, onchange: (e) => fix(e.currentTarget).catch(fail) }, Object.entries(PURPOSE).map(([k, [name]]) => [k, name])), { hint: 'Change it if Relay got it wrong. Creator and casual posts are never winners' }),
     h('div', { class: 'row wrap' }, outside(w.permalink, 'Open post')),
   ))
 }
@@ -151,7 +165,7 @@ export function winnersModule(data, labels, reload) {
       box,
       judged.length > 0 && h('p', { class: 'small' }, h('span', { class: 'strong' }, 'Last 90 days: '), judged.map(([k, l]) => `${fmt.n(counts[k])} ${l}`).join(', ') + '.'),
       data.unsorted > 0 && h('p', { class: 'small muted' }, state.session.ai ? `${fmt.n(data.unsorted)} older posts are still being sorted by kind.` : `${fmt.n(data.unsorted)} posts are not sorted by kind yet, because AI features are turned off.`),
-      labels.comparison.haikuTrusted === false && h('div', { class: 'banner warn' }, icon('alert', 'sm'), h('span', { class: 'small' }, `The sorting agrees with your labels on ${fmt.pct(labels.comparison.haiku.accuracy * 100, 0)} of posts. Below ${labels.comparison.trustAt * 100}%, check a winner\u2019s kind before you copy it.`)),
+      labels.agreement.doubtful && h('div', { class: 'banner warn' }, icon('alert', 'sm'), h('span', { class: 'small' }, `The sorting got ${labels.agreement.right} of the ${labels.agreement.n} posts you checked right. Check a winner\u2019s kind before you copy it.`)),
       h('details', null, h('summary', { class: 'small' }, 'Rules for a winner'), rules)),
   })
 }
@@ -248,12 +262,11 @@ async function openLabels(reload) {
   const choose = async (purpose, b) => {
     const p = queue[at]
     if (!p || !edit) return
-    await busy(b, () => put('/intel/labels/' + p.id, { purpose }))
-    if (!mine.has(p.id)) data.comparison.labelled++
+    await busy(b, () => put('/intel/labels/' + p.id, { purpose, sampled: true }))
     mine.set(p.id, purpose)
     changed = true
     at++
-    if (at >= queue.length) await load()
+    await load()
     draw()
   }
   const keys = (e) => {
@@ -263,10 +276,9 @@ async function openLabels(reload) {
   }
   const draw = () => {
     const p = queue[at]
-    const c = data.comparison
     stage.replaceChildren(
-      h('p', { class: 'small muted' }, `Say what each post is for. Your answer always wins, and ${c.needed} answers show how far Relay\u2019s own sorting can be trusted.`),
-      h('p', { class: 'small strong', role: 'status' }, `${fmt.n(c.labelled)} of ${c.needed} labelled`),
+      h('p', { class: 'small muted' }, 'Optional. Say what a post is for: your answer replaces Relay\u2019s at once, and shows how often its sorting is right. Stop whenever you like.'),
+      h('p', { class: 'small strong', role: 'status' }, mine.size ? `${fmt.n(mine.size)} checked` : ''),
       p
         ? h('div', { class: 'stack' },
             h('div', { class: 'labelpost stack tight' },
@@ -278,30 +290,18 @@ async function openLabels(reload) {
             h('div', { class: 'choices', role: 'group', 'aria-label': 'What is this post for?' }, Object.entries(PURPOSE).map(([k, [name, hint]], i) =>
               h('button', { type: 'button', class: 'choice', disabled: !edit, dataset: { key: i + 1 }, 'aria-pressed': String(mine.get(p.id) === k), 'aria-keyshortcuts': i + 1, onclick: (e) => choose(k, e.currentTarget).catch(fail) },
                 h('span', { class: 'strong' }, name), h('span', { class: 'tiny muted' }, hint)))),
-            h('div', { class: 'row wrap' }, at > 0 && btn('Back', { sm: true, ic: 'left', onclick: () => (at--, draw()) }), btn('Skip', { sm: true, kind: 'ghost', onclick: async () => (++at >= queue.length && (await load().catch(fail)), draw()) }), edit ? h('span', { class: 'tiny faint hide-sm' }, 'Keys 1 to 4 work too') : h('span', { class: 'tiny faint' }, 'Your role can look but not label.')))
-        : empty('Nothing left to label', 'New posts appear here once competitors are synced and analysed.', null, 'reports'),
+            h('div', { class: 'row wrap' }, at > 0 && btn('Back', { sm: true, ic: 'left', onclick: () => (at--, draw()) }), btn('Skip', { sm: true, kind: 'ghost', onclick: async () => (++at >= queue.length && (await load().catch(fail)), draw()) }), edit ? h('span', { class: 'tiny faint hide-sm' }, 'Keys 1 to 4 work too') : h('span', { class: 'tiny faint' }, 'Your role can look but not answer.')))
+        : empty('Nothing left to check', 'New posts appear here once competitors are synced and analysed.', null, 'reports'),
     )
     drawResult()
     if (p && changed) stage.querySelector('.choice')?.focus({ preventScroll: true })
   }
   const drawResult = () => {
-    const c = data.comparison
-    const pct = (x) => (x == null ? '\u2014' : fmt.pct(x * 100, 0))
-    const rows = [['Built-in sorting', c.haiku], ...(c.pair ? [['Built-in, on the posts both sorted', c.pair.haiku], ['Second sorter', c.pair.jev]] : [])].filter(([, r]) => r.n)
-    const jev = data.classifier === 'jev'
-    const swap = async (b) => {
-      await busy(b, () => put('/intel/classifier', { classifier: jev ? 'haiku' : 'jev' }))
-      toast(jev ? 'New posts use the built-in sorting.' : 'New posts use the second sorter.')
-      changed = true
-      await load()
-      drawResult()
-    }
-    result.replaceChildren(...[
-      rows.length > 0 && h('h3', null, 'How well the sorting agrees with you'),
-      rows.length > 0 && table([{ label: 'Sorted by', cell: ([n]) => n }, { label: 'Posts', r: true, cell: ([, r]) => fmt.n(r.n) }, { label: 'Agrees', r: true, cell: ([, r]) => pct(r.accuracy) }, { label: 'When it was sure', r: true, cell: ([, r]) => pct(r.sureAccuracy) }], rows),
-      rows.length > 0 && c.haiku.n < 30 && h('p', { class: 'tiny faint' }, 'Too few answers to mean much yet.'),
-      can('automation.manage') && (jev || c.jevAllowed) && data.jevReady && h('div', { class: 'row wrap' }, h('span', { class: 'small' }, jev ? 'New posts use the second sorter.' : 'The second sorter did at least as well on your labels.'), btn(jev ? 'Go back to built-in sorting' : 'Use it for new posts', { sm: true, onclick: (e) => swap(e.currentTarget).catch(fail) })),
-    ].filter(Boolean))
+    const a = data.agreement
+    result.replaceChildren(
+      a.n ? h('h3', null, 'How well the sorting agrees with you') : '',
+      a.n ? h('p', { class: 'small' }, h('span', { class: 'strong' }, `${fmt.n(a.right)} of ${fmt.n(a.n)} the same.`), ` Over all posts it is probably right between ${share(a.low)} and ${share(a.high)} of the time. Every answer narrows that down.`) : '',
+    )
   }
   dr.body.append(h('div', { class: 'stack loose' }, stage, result))
   await load()

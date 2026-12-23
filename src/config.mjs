@@ -50,9 +50,6 @@ export const config = {
     backend: ['sidecar', 'hash', 'off'].includes(env.EMBEDDER) ? env.EMBEDDER : env.ML_URL ? 'sidecar' : 'off',
     url: env.ML_URL || null,
   },
-  // Jev, TypeSafe's classifier, for sorting posts by purpose. Off without a key. A workspace switches to it on
-  // the Intelligence page, and only once it has matched Haiku on posts a person labelled.
-  jev: { key: env.TYPESAFE_API_KEY || null, model: env.JEV_MODEL || 'jev-1.16.0' },
   workers: env.WORKERS !== 'off',
   photoDir: env.PHOTO_DIR || null,
   tunnel: env.IMAGE_TUNNEL !== 'off',

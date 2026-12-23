@@ -1,5 +1,5 @@
 -- Which competitor posts are worth learning from: what each post is for (purpose), whether it won
--- (verdict), a deeper read of the winners, ads picked by hand, and labels by a person to check the models.
+-- (verdict), a deeper read of the winners, ads picked by hand, and labels by a person to correct the sorting.
 
 -- Engagement that can be compared. When an account hides its like count the network leaves likes out, and
 -- comments alone would read as a flop; such a post has no comparable engagement, so it is null here.
@@ -27,19 +27,16 @@ alter table orgs
   add column winner_per_month int not null default 5 check (winner_per_month between 1 and 20),
   add column purpose_min_confidence real not null default 0.6 check (purpose_min_confidence between 0.3 and 0.99),
   add column ad_long_running_days int not null default 30 check (ad_long_running_days between 7 and 180),
-  add column purpose_classifier text not null default 'haiku' check (purpose_classifier in ('haiku','jev')),
   add column ai_background_limit int not null default 400 check (ai_background_limit between 0 and 5000);
 
--- What a person says a post is for. It wins over the model, and it is the answer key for comparing models.
+-- What a person says a post is for. It wins over the model. sampled: Relay picked the post at random and
+-- asked, so it counts toward how often the sorting is right; a correction made in passing does not.
 create table purpose_labels (
   media_id uuid primary key references media on delete cascade,
   org_id uuid not null references orgs on delete cascade,
   purpose text not null check (purpose in ('brand_push','brand_content','creator','casual')),
   labelled_by uuid references users on delete set null,
-  -- Jev's answer for the same post, filled by scripts/compare-classifiers.mjs.
-  jev_purpose text check (jev_purpose in ('brand_push','brand_content','creator','casual')),
-  jev_confidence real check (jev_confidence between 0 and 1),
-  jev_model text,
+  sampled boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );

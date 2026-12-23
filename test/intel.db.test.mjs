@@ -221,6 +221,46 @@ describe('job queue', () => {
     assert.ok(got.some((j) => j.ref_id === ref), 'reclaimed')
     await env.superDb`update jobs set status = 'done' where kind = 'categorise'`
   })
+  test('drain: with warm, one job per workspace goes first so the rest can reuse its instructions', async () => {
+    const seen = []
+    let running = 0
+    const handler = async (_, j) => {
+      const entry = { org: j.org_id, more: j.more, alone: ++running === 1 }
+      seen.push(entry)
+      await new Promise((r) => setTimeout(r, 30))
+      running--
+      if (seen.filter((x) => x.org === j.org_id).length === 1) throw new Error('the first one fails')
+    }
+    const add = (org, n) => tenant(env.sql, org, async (tx) => { for (let i = 0; i < n; i++) await jobs.enqueue(tx, org, 'categorise', crypto.randomUUID()) })
+    const run = (limit, warm = ['categorise']) => (seen.splice(0), jobs.drain(env.sql, { categorise: handler }, { limit, warm }))
+    await env.superDb`delete from jobs where kind = 'categorise'`
+    await add(orgA, 4)
+    assert.equal(await run(4), 4)
+    assert.deepEqual(seen.map((x) => x.alone), [true, true, false, false], 'the first runs alone, even when it fails; the rest run together')
+    assert.ok(seen.every((x) => x.more))
+    // A lone post must not pay to store instructions nobody reads back.
+    await env.superDb`delete from jobs where kind = 'categorise'`
+    await add(orgA, 1)
+    await add(orgB, 1)
+    await run(5)
+    assert.deepEqual(seen.map((x) => x.more), [false, false])
+    // One claimed, more waiting: worth storing.
+    await env.superDb`delete from jobs where kind = 'categorise'`
+    await add(orgA, 3)
+    await run(1)
+    assert.deepEqual(seen.map((x) => x.more), [true])
+    await run(5, [])
+    assert.deepEqual(seen.map((x) => x.more), [undefined, undefined], 'other work is left as it was')
+    await env.superDb`delete from jobs where kind = 'categorise'`
+  })
+  test('drain: an answer another try would only pay for again ends the job at once', async () => {
+    for (const e of [Object.assign(new Error('checks'), { final: true }), Object.assign(new Error('no'), { code: 'ai_declined' })]) {
+      const ref = crypto.randomUUID()
+      await tenant(env.sql, orgA, (tx) => jobs.enqueue(tx, orgA, 'categorise', ref))
+      await jobs.drain(env.sql, { categorise: async () => { throw e } })
+      assert.equal((await env.superDb`select status from jobs where ref_id = ${ref}`)[0].status, 'dead')
+    }
+  })
   test('drain runs capture jobs end to end through the real handler', async () => {
     const n = await jobs.drain(env.sql, { capture: (s, j) => capture.processCapture(s, j, deps()) }, { limit: 20 })
     assert.ok(n >= 3)

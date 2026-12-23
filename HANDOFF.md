@@ -5,8 +5,8 @@ State as of 23 December 2026. Read `README.md` first for how to run, configure a
 ## Where things stand
 
 - **Built:** the v2 rewrite is complete: Postgres multi-tenant backend, every UI page (overview, posts, campaigns, planner, analytics, competitors, AI briefs, inbox, leads, media, channels, team, audit log, settings, auth screens), Docker packaging and docs.
-- **Tests:** `npm test` passes 585 of 585 against a local Postgres (setup in `README.md` → Tests), plus 27 for the ML service, and GitHub Actions runs them on every pull request.
-- **Winning posts (23 Dec 2026, branch `claude/competitor-winners-twam24`):** posts are sorted by purpose, code picks the winners, only winners are read in full (every slide, or frames and speech), ads can be added by hand, and Jev can be compared with Haiku on posts you label. Design: section 5a of `docs/design/ai-competitor-intelligence.md`. Migration 012 runs by itself on start.
+- **Tests:** `npm test` passes 582 of 582 against a local Postgres (setup in `README.md` → Tests), plus 27 for the ML service, and GitHub Actions runs them on every pull request.
+- **Winning posts (23 Dec 2026, branch `claude/competitor-winners-twam24`):** posts are sorted by purpose, code picks the winners, only winners are read in full (every slide, or frames and speech) and ads can be added by hand. A person can correct the kind of any winner, and check how often the sorting is right on posts picked at random. Design: section 5a of `docs/design/ai-competitor-intelligence.md`. Migration 012 runs by itself on start.
 - **Bugs fixed in that round, each with a test:**
   - Relay's own reading and people's requests shared 40 AI requests a day. Every post past the limit failed five quick tries and was given up on for good. The two now have separate allowances (400 and 40), a spent allowance only delays a post, and posts lost this way go back in the queue.
   - Accounts that hide their like counts looked like flops, because only comments were counted.
@@ -53,9 +53,8 @@ Still open:
 - **Fill in email:** set `SMTP_URL` and `MAIL_FROM` in `.env.relay`, restart, then send a test email from Settings.
 - **Turn on HTTPS:** needs a domain pointed at the machine (README → Serve over HTTPS).
 - **Turn on clip reading:** `docker compose --profile ml up -d --build`, then `ML_URL=http://ml:8090` in `.env.relay` (README → Reading clips). Until then winning reels fall back to their cover.
-- **Label posts:** about 100, on Intelligence → Winning posts → Check the sorting. That shows how far the sorting can be trusted, and it is the answer key for Jev.
-- **Compare Jev (optional):** `TYPESAFE_API_KEY` in `.env.relay`, then `docker compose exec app node scripts/compare-classifiers.mjs`.
-- **Not verified live:** the winner reads, sorting and Jev were tested with stand-ins for Claude, Meta and TypeSafe; frames and speech were tested on real clips. `npm run eval -- --live` scores the real sorting on 22 captions.
+- **Check the sorting (optional):** Intelligence → Winning posts → Check the sorting. Useful from the first few answers; there is no number to reach.
+- **Not verified live:** the winner reads and sorting were tested with stand-ins for Claude and Meta; frames and speech were tested on real clips. `npm run eval -- --live` scores the real sorting on 22 captions.
 - **Not verified against live Meta:** everything above was tested against recorded Graph responses only. After reconnecting Instagram, use Test on the channel once and check the Token column shows a date.
 
 ### Cutover from v1 (needs the owner's explicit go-ahead)

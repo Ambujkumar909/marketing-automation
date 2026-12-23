@@ -55,7 +55,7 @@ before(async () => {
 after(() => env.close())
 
 const load = async () => Promise.all(['/intel/winners', '/intel/labels', '/intel/ads', '/competitors'].map((p) => ui.get(p)))
-const INTERNAL = /claude|haiku|jev|sonnet|whisper|undefined|null|NaN|\[object|brand_push|few-posts|needs_file|—\s*—/i
+const INTERNAL = /claude|haiku|sonnet|whisper|undefined|null|NaN|\[object|brand_push|few-posts|needs_file|—\s*—/i
 
 describe('winners', () => {
   test('the list draws every state, and shows the rest on request', async () => {
@@ -100,7 +100,7 @@ describe('winners', () => {
   })
   test('an empty workspace explains itself', () => {
     const settings = { settleDays: 3, ratio: 1.5, minInteractions: 20, perMonth: 5, minConfidence: 0.6, longDays: 30 }
-    const el = M.winnersModule({ settings, winners: [], counts: {}, unsorted: 0 }, { comparison: { haikuTrusted: null } }, reload)
+    const el = M.winnersModule({ settings, winners: [], counts: {}, unsorted: 0 }, { agreement: { n: 0, doubtful: false } }, reload)
     assert.match(el.textContent, /No winners yet.*3 days old.*1.5×.*20 or more/)
     assert.match(M.adsModule({ ads: [], longDays: 30 }, false, [], reload).textContent, /No ads yet/)
   })
@@ -168,25 +168,33 @@ describe('ads', () => {
 })
 
 describe('labelling', () => {
+  test('the warning shows as soon as the answers are clearly poor', async () => {
+    const [w] = await load()
+    const at = (agreement) => M.winnersModule(w, { agreement }, reload).textContent
+    assert.match(at({ n: 6, right: 2, doubtful: true }), /got 2 of the 6 posts you checked right/)
+    assert.doesNotMatch(at({ n: 4, right: 3, doubtful: false }), /posts you checked/)
+  })
   test('buttons and keys label, back and skip work, and progress counts up', async () => {
     const [w, l] = await load()
     const el = M.winnersModule(w, l, reload)
     doc.body.append(el)
     await find(el, 'button', 'Check the sorting').click()
-    await wait(() => dialog()?.textContent.includes('0 of 100 labelled'), 'first post')
+    await wait(() => dialog()?.querySelectorAll('.choice').length === 4, 'first post')
     const d = dialog()
     assert.doesNotMatch(d.textContent, INTERNAL)
-    assert.equal(d.querySelectorAll('.choice').length, 4)
+    assert.match(d.textContent, /Optional\./)
+    assert.doesNotMatch(d.textContent, /checked|of 100|agrees with you/, 'no target and no figure before the first answer')
     await d.querySelectorAll('.choice')[3].click()
-    await wait(() => d.textContent.includes('1 of 100 labelled'), 'second post')
+    await wait(() => d.textContent.includes('1 checked'), 'second post')
+    assert.match(d.textContent, /of 1 the same\. Over all posts it is probably right between \d+% and \d+% of the time/)
     await doc.fire('keydown', { key: '1', target: { tagName: 'BODY' } })
-    await wait(() => d.textContent.includes('2 of 100 labelled'), 'third post')
+    await wait(() => d.textContent.includes('2 checked'), 'third post')
     await doc.fire('keydown', { key: '9', target: { tagName: 'BODY' } })
     await find(d, 'button', 'Back').click()
     assert.equal(d.querySelectorAll('.choice')[0].getAttribute('aria-pressed'), 'true')
     await d.querySelectorAll('.choice')[1].click()
     await new Promise((r) => setTimeout(r, 60))
-    assert.match(d.textContent, /2 of 100 labelled/, 'changing an answer does not count twice')
+    assert.match(d.textContent, /2 checked/, 'changing an answer does not count twice')
     const rows = await env.superDb`select purpose from purpose_labels order by created_at`
     assert.deepEqual(rows.map((r) => r.purpose), ['casual', 'brand_content'])
     for (let i = 0; i < 25 && find(d, 'button', 'Skip'); i++) await find(d, 'button', 'Skip').click()
@@ -216,4 +224,23 @@ test('rules save and judge again', async () => {
   await form.fire('submit')
   assert.match(form.textContent, /Times its usual/)
   assert.ok(form.querySelector('.field.invalid'))
+})
+
+test('a wrong kind is put right where it is seen, and the post stops being a winner', async () => {
+  // Labelling above judged every post again, so one is made a winner by hand here.
+  await env.superDb`update media_understanding set verdict = 'winner', ratio = 2 where media_id = (select media_id from media_understanding order by media_id limit 1)`
+  const [w, l] = await load()
+  const el = M.winnersModule(w, l, reload)
+  doc.body.append(el)
+  await el.querySelector('tbody button').click()
+  const pick = dialog().querySelector('select')
+  assert.equal(pick.value, w.winners[0].purpose)
+  pick.value = 'casual'
+  const before = reloads
+  await pick.fire('change')
+  await wait(() => reloads === before + 1, 'the page to reload')
+  assert.ok(!(await ui.get('/intel/winners')).winners.some((x) => x.id === w.winners[0].id))
+  const [label] = await env.superDb`select purpose, sampled from purpose_labels where media_id = ${w.winners[0].id}`
+  assert.deepEqual({ ...label }, { purpose: 'casual', sampled: false })
+  el.remove()
 })

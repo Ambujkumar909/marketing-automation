@@ -1,4 +1,4 @@
-// Sorting, winners, deeper reads, picked ads and the classifier comparison against Postgres, with a
+// Sorting, winners, deeper reads, picked ads and labels against Postgres, with a
 // stand-in model and network: upgrade of a filled database, the hourly scan, every way a read can end,
 // uploads, roles, tenant isolation, hostile text, allowances, and a load round.
 import { test, before, after, describe } from 'node:test'
@@ -89,8 +89,8 @@ describe('upgrade', () => {
       assert.deepEqual((await su`select kind, status, attempts from jobs order by kind, status`).map((r) => [r.kind, r.status, r.attempts]), [['capture', 'done', 5], ['understand', 'dead', 5], ['understand', 'pending', 0]])
       const [u] = await su`select purpose, verdict from media_understanding`
       assert.deepEqual([u.purpose, u.verdict], [null, null])
-      const [s] = await su`select winner_settle_days d, winner_ratio r, winner_min_interactions n, winner_per_month m, purpose_classifier c from orgs`
-      assert.deepEqual([s.d, s.r, s.n, s.m, s.c], [3, 1.5, 20, 5, 'haiku'])
+      const [s] = await su`select winner_settle_days d, winner_ratio r, winner_min_interactions n, winner_per_month m from orgs`
+      assert.deepEqual([s.d, s.r, s.n, s.m], [3, 1.5, 20, 5])
     } finally {
       await old.end()
       await su.end()
@@ -432,14 +432,14 @@ describe('Suggest a post', () => {
   })
 })
 
-describe('labels and the comparison', () => {
+describe('labels', () => {
   let posts
   test('posts to label come without the model’s own guess', async () => {
     const r = (await a.get('/api/v1/intel/labels')).data
     posts = r.next
     assert.ok(posts.length > 10 && posts.length <= 20)
     assert.ok(!('purpose' in posts[0]) && !JSON.stringify(posts).includes('brand_content'))
-    assert.deepEqual([r.comparison.labelled, r.jevReady], [0, false])
+    assert.deepEqual([r.agreement.n, r.agreement.low, r.agreement.doubtful], [0, null, false])
   })
   test('a label wins over the model at once, can be changed, and is checked', async () => {
     // Posts come in a random order; a day-old one would still be settling.
@@ -448,54 +448,24 @@ describe('labels and the comparison', () => {
     assert.equal((await a.put(`/api/v1/intel/labels/${id}`, { purpose: 'casual' })).status, 200)
     assert.equal((await a.put(`/api/v1/intel/labels/${id}`, { purpose: 'creator' })).status, 200)
     assert.equal((await env.superDb`select count(*)::int n from purpose_labels`)[0].n, 1)
-    await W.pickWinners(env.sql, orgA, { now: NOW })
-    assert.equal((await one(env.superDb`select verdict from media_understanding where media_id = ${id}`)).verdict, 'creator')
+    assert.equal((await one(env.superDb`select verdict from media_understanding where media_id = ${id}`)).verdict, 'creator', 'judged again without waiting for the hourly pass')
     assert.equal((await a.put(`/api/v1/intel/labels/${id}`, { purpose: 'spam' })).status, 400)
     assert.equal((await viewer.put(`/api/v1/intel/labels/${id}`, { purpose: 'casual' })).status, 403)
     assert.equal((await b.put(`/api/v1/intel/labels/${id}`, { purpose: 'casual' })).status, 404)
   })
-  test('Jev answers the labelled posts once, survives slow spells, and stops at a refused key', async () => {
-    for (const p of posts.slice(1, 8)) await a.put(`/api/v1/intel/labels/${p.id}`, { purpose: 'brand_content' })
-    let n = 0
-    const fake = P.jev({ key: 'k', fetchFn: async () => (n++ === 2 ? new Response('', { status: 429 }) : Response.json({ model: 'jev-1.16.0', answers: { purpose: { choice: 'brand_content', confidence: 0.9 } }, usage: { input_tokens: 300 } })) })
-    const r = await P.runJevOnLabels(env.sql, orgA, fake)
-    assert.deepEqual([r.asked, r.failed, r.tokens], [7, 1, 2100])
-    assert.equal((await P.runJevOnLabels(env.sql, orgA, fake)).asked, 1, 'only the missed one is asked again')
-    const refused = await P.runJevOnLabels(env.sql, orgA, P.jev({ key: 'k', fetchFn: async () => new Response('', { status: 401 }) }), { redo: true, parallel: 1 })
-    assert.deepEqual([refused.asked, refused.failed, refused.error], [0, 1, 'Jev refused the API key.'])
-    const c = (await a.get('/api/v1/intel/labels')).data.comparison
-    assert.deepEqual([c.labelled, c.pair.n, c.pair.jev.accuracy, c.jevAllowed], [8, 8, 0.875, false])
-  })
-  test('the switch needs a key, 100 posts and equal accuracy; going back is always allowed', async () => {
-    const put = (classifier) => a.put('/api/v1/intel/classifier', { classifier })
-    assert.equal((await put('jev')).status, 409, 'no key')
-    config.jev.key = 'k'
-    try {
-      assert.equal((await put('jev')).status, 409, 'too few labels')
-      for (let i = 0; i < 100; i++) {
-        const m = await post(rival.id, { daysAgo: 40 + (i % 30), caption: 'L' + i })
-        await ins('purpose_labels', { media_id: m.id, org_id: orgA, purpose: 'brand_content', jev_purpose: 'brand_content', jev_confidence: 0.9 })
-      }
-      assert.equal((await viewer.put('/api/v1/intel/classifier', { classifier: 'jev' })).status, 403)
-      assert.equal((await put('jev')).status, 200)
-      assert.equal((await put('haiku')).status, 200)
-      assert.equal((await put('gpt')).status, 400)
-    } finally {
-      config.jev.key = ''
-    }
-  })
-  test('with Jev in use, new posts take its answer, and Haiku’s if Jev cannot be reached', async () => {
-    const U = await import('../src/modules/intel/understand.mjs')
-    await env.superDb`update orgs set purpose_classifier = 'jev' where id = ${orgA}`
-    const record = { ...fields(), purpose: 'brand_content', purpose_confidence: 0.7, other_label: '', products: [], offer_text: '', colours: [], festival_or_event: '', language: 'en' }
-    const run = async (classifier) => {
-      const m = await ins('media', { org_id: orgA, account_kind: 'competitor', account_id: rival.id, platform: 'bluesky', external_id: 'j' + seq++, caption: 'x', format: 'TEXT', published_at: NOW, observed_at: NOW })
-      await U.processUnderstand(env.sql, { org_id: orgA, ref_id: m.id }, { call: async () => ({ out: record, usage: {}, model: 'claude-haiku-5-5' }), classifier })
-      return one(env.superDb`select purpose, purpose_model, fields->>'purpose' haiku from media_understanding where media_id = ${m.id}`)
-    }
-    assert.deepEqual({ ...(await run({ purpose: async () => ({ purpose: 'casual', confidence: 0.9, model: 'jev-1.16.0' }) })) }, { purpose: 'casual', purpose_model: 'jev-1.16.0', haiku: 'brand_content' })
-    assert.equal((await run({ purpose: async () => { throw new P.ClassifierError('down', { retry: true }) } })).purpose_model, 'claude-haiku-5-5')
-    await env.superDb`update orgs set purpose_classifier = 'haiku' where id = ${orgA}`
+  test('the agreement counts only posts Relay picked, from the first answer on', async () => {
+    const agreement = async () => (await a.get('/api/v1/intel/labels')).data.agreement
+    assert.equal((await agreement()).n, 0, 'a correction made in passing is not a sample')
+    const sorted = new Map((await env.superDb`select media_id, purpose from media_understanding where org_id = ${orgA}`).map((r) => [r.media_id, r.purpose]))
+    const other = (p) => (p === 'casual' ? 'brand_push' : 'casual')
+    for (const [i, p] of posts.slice(1, 5).entries()) await a.put(`/api/v1/intel/labels/${p.id}`, { purpose: i ? sorted.get(p.id) : other(sorted.get(p.id)), sampled: true })
+    const r = await agreement()
+    assert.deepEqual([r.right, r.n, r.doubtful], [3, 4, false])
+    assert.ok(r.low < 0.4 && r.high > 0.9, 'four answers say little, and the range says so')
+    // Changing an answer later keeps the post in the sample.
+    await a.put(`/api/v1/intel/labels/${posts[1].id}`, { purpose: sorted.get(posts[1].id) })
+    assert.deepEqual([(await agreement()).right, (await agreement()).n], [4, 4])
+    assert.equal((await b.get('/api/v1/intel/labels')).data.agreement.n, 0, 'the other workspace has its own')
   })
   test('posts read before sorting existed are sorted in batches, and none is asked about for ever', async () => {
     for (let i = 0; i < 25; i++) await post(rivalB.id, { org: orgB, purpose: null, caption: 'older ' + i })

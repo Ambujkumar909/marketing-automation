@@ -7,7 +7,8 @@ import { fetchImage, fetchVideo, FetchRefused } from './fetch.mjs'
 import { VideoRefused } from './embed.mjs'
 import { imageSize, imageTokens } from './images.mjs'
 
-export const DEEP = { days: 90, slides: 10, edgeFew: 1024, edgeMany: 768, maxImageTokens: 12_000, beats: 8, fileHours: 72, captionChars: 600, speechChars: 1500 }
+// Claude charges per 28 x 28 pixel tile, a cut-off tile in full, so both picture sizes are whole tiles.
+export const DEEP = { days: 90, slides: 10, edgeFew: 1008, edgeMany: 756, maxImageTokens: 12_000, beats: 8, fileHours: 72, captionChars: 600, speechChars: 1500 }
 export const NOTES = {
   withheld: 'The network does not share this file, often because of licensed music. Upload a screen recording to read it in full.',
   gone: 'The file could not be downloaded any more. Upload it to read the post in full.',

@@ -22,7 +22,7 @@ import { DAYPARTS } from './modules/intel/playbook.mjs'
 import { backfill } from './modules/intel/backfill.mjs'
 import { scanWinners } from './modules/intel/winners.mjs'
 import { processDeep, queueReads } from './modules/intel/deep.mjs'
-import { sortOlder, orgsToSort, jev } from './modules/intel/purpose.mjs'
+import { sortOlder, orgsToSort } from './modules/intel/purpose.mjs'
 import { writeCaption } from './modules/ai.mjs'
 import { complete } from './modules/ai.mjs'
 import { config } from './config.mjs'
@@ -507,8 +507,8 @@ export function startWorker(sql) {
       // Analysis waits in the queue until an API key is configured, instead of failing.
       if (aiAvailable())
         handlers.understand = (s, j) =>
-          processUnderstand(s, j, { call: (opts) => complete(s, j.org_id, opts), embedder, resize: embedder.resize, mode: modeOf(config.intel.analysis), classifier: jev(config.jev) })
-      return drain(sql, handlers)
+          processUnderstand(s, j, { call: (opts) => complete(s, j.org_id, { ...opts, cache: j.more && opts.tier !== 'smart' }), embedder, resize: embedder.resize, mode: modeOf(config.intel.analysis) })
+      return drain(sql, handlers, { warm: ['understand'] })
     }),
     // Deeper reads of winners and picked ads, one at a time: a clip can take a minute of the server's processor.
     loop('deep', 10_000, () => {
