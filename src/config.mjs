@@ -50,6 +50,8 @@ export const config = {
     backend: ['sidecar', 'hash', 'off'].includes(env.EMBEDDER) ? env.EMBEDDER : env.ML_URL ? 'sidecar' : 'off',
     url: env.ML_URL || null,
   },
+  // Draws pictures and prepares uploaded videos (the renderer/ container). Without it, Relay writes briefs only.
+  renderer: { url: env.RENDERER_URL === 'off' ? null : env.RENDERER_URL || (env.CONTAINER === '1' ? 'http://renderer:8091' : null) },
   workers: env.WORKERS !== 'off',
   photoDir: env.PHOTO_DIR || null,
   tunnel: env.IMAGE_TUNNEL !== 'off',

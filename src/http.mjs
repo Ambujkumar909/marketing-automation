@@ -197,6 +197,15 @@ export function createApp({ authenticate, sql }) {
     return Buffer.concat(chunks)
   }
 
+  async function* metered(req, max) {
+    if (Number(req.headers['content-length']) > max) throw new AppError(413, 'too_large', 'The file is too large.')
+    let size = 0
+    for await (const c of req) {
+      if ((size += c.length) > max) throw new AppError(413, 'too_large', 'The file is too large.')
+      yield c
+    }
+  }
+
   async function send(req, res, status, payload, { etag = false } = {}) {
     let body = Buffer.from(JSON.stringify(payload))
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
@@ -294,7 +303,11 @@ export function createApp({ authenticate, sql }) {
         if (!r.opts.public && !config.origins.has(req.headers.origin))
           throw new AppError(403, 'bad_origin', 'This request was blocked for security. Reload the page and try again.')
         const type = (req.headers['content-type'] || '').split(';')[0]
-        if (r.opts.upload) {
+        if (r.opts.stream) {
+          // Large files are handed on as they arrive, after sign-in is checked, and never held here.
+          ctx.contentType = type
+          ctx.stream = () => metered(req, r.opts.stream)
+        } else if (r.opts.upload) {
           ctx.raw = await readBody(req, r.opts.upload)
           ctx.contentType = type
         } else {
@@ -337,7 +350,7 @@ export function createApp({ authenticate, sql }) {
           : new AppError(500, 'internal', 'Something went wrong on our side. Reference ' + requestId.slice(0, 8) + '.')
       }
       // The rest of an oversize body is never read, so this connection cannot be reused.
-      if (err.status === 413 && !res.headersSent) res.setHeader('Connection', 'close')
+      if ((err.status === 413 || (ctx.stream && !req.readableEnded)) && !res.headersSent) res.setHeader('Connection', 'close')
       if (!res.headersSent)
         await send(req, res, err.status, {
           error: { code: err.code, message: err.message, ...(err.fields ? { fields: err.fields } : {}) },

@@ -48,7 +48,10 @@ after(() => env.close())
 
 describe('playbook from stored records', () => {
   test('values with their lift, own and competitor counts, and evidence', async () => {
+    // The page reads the real clock, so the fresh post is made a day old by that clock while it is read.
+    const [fresh] = await env.superDb`update media set published_at = now() - interval '1 day' where likes = 9999 returning id`
     const r = await a.get('/api/v1/intel/playbook')
+    await env.superDb`update media set published_at = ${new Date(NOW - DAY)} where id = ${fresh.id}`
     assert.equal(r.status, 200)
     assert.equal(r.data.own, 6, 'the 1-day-old post is not settled yet')
     assert.equal(r.data.competitor, 14)

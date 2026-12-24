@@ -61,6 +61,16 @@ export function igMedia(m) {
   }
 }
 
+const POLL_MS = 5 * 60_000
+const GIVE_UP_MS = 15 * 60_000
+// Instagram's own reason, when it gives one, without its error number.
+const why = (r) => {
+  const said = String(r.status || '').replace(/^Error:?\s*/i, '').trim()
+  return said && said !== r.status_code ? `: ${said.slice(0, 160).replace(/\.$/, '')}` : ` (${r.status_code || 'no answer'})`
+}
+// Accounts whose token may not read view counts of other accounts; asked again after a restart.
+const noViews = new Set()
+
 const ig = {
   label: 'Instagram',
   limit: 2200,
@@ -97,11 +107,21 @@ const ig = {
     // Everything about another account's media must come through this one expansion: a direct GET
     // on a returned media id is refused. media_url may be absent (licensed audio, downloads off).
     if (after != null && !/^[\w=-]{1,400}$/.test(after)) throw new ProviderError('Instagram returned an unexpected page cursor.')
-    const f =
-      `username,name,followers_count,media${after ? `.after(${after})` : ''}.limit(25){id,caption,like_count,comments_count,media_type,media_product_type,permalink,timestamp,` +
+    const fields = (views) =>
+      `username,name,followers_count,media${after ? `.after(${after})` : ''}.limit(25){id,caption,like_count,comments_count,${views ? 'view_count,' : ''}media_type,media_product_type,permalink,timestamp,` +
       'media_url,thumbnail_url,children{media_type,media_url,thumbnail_url}}'
-    const q = handle ? `business_discovery.username(${handle}){${f}}` : f
-    const r = await ig.graph(c, `${c.id}?fields=${encodeURIComponent(q)}`)
+    const ask = (views) => ig.graph(c, `${c.id}?fields=${encodeURIComponent(handle ? `business_discovery.username(${handle}){${fields(views)}}` : fields(false))}`)
+    let r
+    if (handle && !noViews.has(c.id)) {
+      try {
+        r = await ask(true)
+      } catch (e) {
+        // An unknown field refuses the whole request (code 100). Views are a bonus, so ask again without.
+        if (!(e instanceof ProviderError) || e.auth || e.uncertain || e.reason || e.status !== 400) throw e
+        noViews.add(c.id)
+      }
+    }
+    r ||= await ask(false)
     const p = handle ? r.business_discovery : r
     if (!p?.username) throw new ProviderError('Instagram profile unavailable. Check the handle is a public professional account.')
     return {
@@ -117,6 +137,7 @@ const ig = {
         publishedAt: new Date(m.timestamp),
         likes: num(m.like_count),
         comments: num(m.comments_count),
+        ...(m.view_count != null ? { views: num(m.view_count) } : {}),
         ...igMedia(m),
       })),
     }
@@ -127,31 +148,99 @@ const ig = {
     for (const m of r.data || []) out[m.name === 'saved' ? 'saves' : m.name] = m.values?.[0]?.value ?? m.total_value?.value ?? null
     return out
   },
-  async publish(c, post, media, checkpoint) {
+  // How long people watch and how many leave in the first seconds. Asked for on its own: an account or post
+  // without these numbers refuses the whole request, and the ones above must not go with it.
+  async reelInsights(c, id) {
+    const r = await ig.graph(c, `${id}/insights?metric=ig_reels_avg_watch_time,reels_skip_rate`)
+    const get = (name) => {
+      const m = (r.data || []).find((x) => x.name === name)
+      return num(m?.values?.[0]?.value ?? m?.total_value?.value)
+    }
+    return { avgWatchMs: get('ig_reels_avg_watch_time'), skipRate: get('reels_skip_rate') }
+  },
+  carousel: 10,
+  // Records the moment before the one request that publishes, so an earlier failure is never in doubt.
+  marksSent: true,
+  // An upload is made first (one per file for a carousel), then published once Instagram has processed it.
+  async publish(c, post, media, checkpoint, { wait: pause = wait, now = Date.now } = {}) {
     if (!media) throw new ProviderError('Instagram posts need an image or video.')
-    let container = post.container_id
-    let link
+    const stale = post.container_at && now() - post.container_at > 23 * 3600_000 // Instagram drops them after 24 hours
+    let container = stale ? null : post.container_id
+    let madeAt = container && post.container_at ? +post.container_at : now()
+    let links
+    const drop = async (message) => {
+      await checkpoint({ container_id: null, container_at: null })
+      throw new ProviderError(message, { reason: 'media_refused' })
+    }
+    const make = async (json) => {
+      const id = (await ig.graph(c, `${c.id}/media`, { method: 'POST', json })).id
+      if (!id) throw new ProviderError('Instagram did not return a media container.')
+      return id
+    }
+    const look = (id) => ig.graph(c, `${id}?fields=status_code,status`)
+    // Three seconds apart at first, then ten, for up to five minutes.
+    const settle = async (id) => {
+      const until = now() + POLL_MS
+      for (let i = 0; ; i++) {
+        const r = await look(id)
+        if (r.status_code !== 'IN_PROGRESS') return r
+        if (now() >= until) return r
+        await pause(i < 20 ? 3000 : 10_000)
+      }
+    }
     try {
       if (!container) {
-        link = await media.link()
-        const body = media.kind === 'video' ? { media_type: 'REELS', video_url: link.url } : { image_url: link.url }
-        container = (await ig.graph(c, `${c.id}/media`, { method: 'POST', json: { ...body, caption: post.caption } })).id
-        if (!container) throw new ProviderError('Instagram did not return a media container.', { uncertain: true })
-        await checkpoint({ container_id: container })
+        links = await media.links()
+        const files = media.files || [media]
+        const file = (f, url) => (f.kind === 'video' ? { video_url: url } : { image_url: url, ...(f.alt ? { alt_text: f.alt.slice(0, 1000) } : {}) })
+        const whole = { caption: post.caption, ...(post.ai_label ? { is_ai_generated: true } : {}) }
+        madeAt = now()
+        if (files.length > 1) {
+          const children = []
+          for (const [i, f] of files.entries()) children.push(await make({ is_carousel_item: true, ...(f.kind === 'video' ? { media_type: 'VIDEO' } : {}), ...file(f, links.urls[i]) }))
+          for (const [i, id] of children.entries()) {
+            const r = await settle(id)
+            if (r.status_code !== 'FINISHED') throw new ProviderError(`Instagram could not process slide ${i + 1}${why(r)}.`, { reason: 'media_refused' })
+          }
+          container = await make({ media_type: 'CAROUSEL', children: children.join(','), ...whole })
+        } else {
+          const [f] = files
+          const reel = f.kind === 'video' ? { media_type: 'REELS', ...(links.cover ? { cover_url: links.cover } : {}), ...(post.audio?.id ? { audio_configuration: JSON.stringify({ audio_id: String(post.audio.id), audio_volume: post.audio.volume ?? 100, video_volume: post.audio.videoVolume ?? 100 }) } : {}) } : {}
+          container = await make({ ...reel, ...file(f, links.urls[0]), ...whole })
+        }
+        await checkpoint({ container_id: container, container_at: new Date(madeAt), sent_at: null })
       }
-      let status = 'IN_PROGRESS'
-      for (let i = 0; i < 30 && status === 'IN_PROGRESS'; i++) {
-        status = (await ig.graph(c, `${container}?fields=status_code`)).status_code
-        if (status === 'IN_PROGRESS') await wait(3000)
+      const r = await settle(container)
+      if (r.status_code === 'IN_PROGRESS') {
+        if (now() - madeAt > GIVE_UP_MS) await drop('Instagram was still processing this after 15 minutes. Try again, or use a shorter video.')
+        throw new ProviderError('Instagram is still processing the video.', { later: true })
       }
-      if (status !== 'FINISHED') throw new ProviderError(`Instagram could not process the media (${status}).`)
+      // Published by an earlier try whose answer never arrived: find it, and never publish it again.
+      if (r.status_code === 'PUBLISHED') {
+        const found = await ig.findPublished(c, post, madeAt)
+        if (found) return found
+        throw new ProviderError('Instagram says this was already published. Check the account, then mark it as published.', { uncertain: true })
+      }
+      if (r.status_code === 'EXPIRED') await drop('The upload to Instagram ran out before it was published. Try again.')
+      if (r.status_code !== 'FINISHED') await drop(`Instagram could not process the media${why(r)}.`)
     } finally {
-      link?.close()
+      links?.close()
     }
+    await checkpoint({ sent_at: new Date(now()) })
     const r = await ig.graph(c, `${c.id}/media_publish`, { method: 'POST', json: { creation_id: container } })
     if (!r.id) throw new ProviderError('Instagram did not confirm publication.', { uncertain: true })
     const m = await ig.graph(c, `${r.id}?fields=permalink`).catch(() => ({}))
     return { externalId: r.id, permalink: m.permalink || null }
+  },
+  async findPublished(c, post, since) {
+    const r = await ig.graph(c, `${c.id}/media?fields=id,caption,permalink,timestamp&limit=10`).catch(() => ({}))
+    const same = (r.data || []).filter((m) => (m.caption || '').trim() === post.caption.trim() && +new Date(m.timestamp) >= since - 60_000)
+    return same.length === 1 ? { externalId: same[0].id, permalink: same[0].permalink || null } : null
+  },
+  // Tracks from Instagram's own library, for a reel's sound. Which ones an account may use is Instagram's say.
+  async searchAudio(c, q) {
+    const r = await ig.graph(c, `ig_audio?audio_type=music&user_id=${c.id}&search_query=${encodeURIComponent(q)}`)
+    return (r.data || []).slice(0, 20).map((a) => ({ id: String(a.id ?? a.audio_id), title: String(a.title || a.name || 'Untitled').slice(0, 120), artist: a.artist || a.display_artist ? String(a.artist || a.display_artist).slice(0, 120) : null })).filter((a) => /^\d+$/.test(a.id))
   },
   async messagingToken(c) {
     if (!c.pageId) return c.token
@@ -620,6 +709,8 @@ export function catalog() {
     limit: a.limit,
     formats: a.formats,
     needsMedia: !!a.needsMedia,
+    carousel: a.carousel || 0,
+    audio: !!a.searchAudio,
     competitors: !!a.competitors,
     inbox: !!a.inbox,
     renewal: a.renewal || null,

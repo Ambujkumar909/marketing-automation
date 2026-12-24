@@ -84,6 +84,7 @@ export class Element extends Node {
     super()
     this.tagName = tag.toUpperCase()
     if (/^(input|textarea|select|option|button)$/.test(tag)) this.value = ''
+    if (tag === 'input') this.checked = false
   }
   classList = { add: (c) => (this.className += ' ' + c), remove: (c) => (this.className = this.className.split(' ').filter((x) => x !== c).join(' ')), contains: (c) => this.className.split(' ').includes(c), toggle() {} }
   setAttribute(k, v) {

@@ -2,6 +2,7 @@
 // reasons and the posts behind them), "Trending now" (the last 14 days against the 14 before), and the
 // playbook with its track record and settings. Every number that rests on posts opens them.
 import { h, icon, get, post, put, fmt, btn, mod, table, empty, drawer, state, can, toast, fail, busy, field, input, onSubmit, svg, copy } from './ui.js'
+import { openStudio, productSelect } from './studio.js'
 
 const FORMAT_NAME = { static: 'Photo', carousel: 'Carousel', reel: 'Reel', ugc: 'Customer video', recipe: 'Recipe', meme: 'Meme', 'before-after': 'Before and after', unboxing: 'Unboxing', 'talking-head': 'Talking to camera', 'product-close-up': 'Product close-up' }
 const HOOK_NAME = { question: 'Question', offer: 'Offer', number: 'Number', none: 'Plain statement', 'bold-claim': 'Bold claim', 'visual-surprise': 'Visual surprise', trend: 'Trend' }
@@ -13,7 +14,7 @@ const nameOf = (dim, v, labels = {}) => (dim === 'theme' ? labels[v] || v : dim 
 // ---------- Evidence ----------
 export async function openEvidence(ids, title) {
   if (!ids?.length) return
-  const dr = drawer(title, { wide: true })
+  const dr = drawer(title, { wide: true, over: true })
   dr.body.append(h('p', { class: 'small muted' }, 'Loading the posts behind this number…'))
   const rows = await get('/intel/evidence?ids=' + ids.slice(0, 20).join(','))
   dr.body.replaceChildren(
@@ -31,32 +32,41 @@ export async function openEvidence(ids, title) {
 const ev = (text, ids, title) => (ids?.length ? h('button', { type: 'button', class: 'linkish', title: 'Show the posts', onclick: () => openEvidence(ids, title).catch(fail) }, text) : h('span', null, text))
 
 // ---------- Suggest a post ----------
-export function suggestModule() {
+/** The day, the product and the button. Opens the picture as it is being made, or the brief when a person makes it. */
+export function suggestForm({ onDone } = {}) {
   const tomorrow = new Date(Date.now() + 86400_000).toISOString().slice(0, 10)
   const day = input({ type: 'date', value: tomorrow, min: new Date().toISOString().slice(0, 10), 'aria-label': 'Date to post' })
+  const product = productSelect([])
+  const productField = field('Product', product)
+  productField.hidden = true
+  get('/products').then((list) => {
+    const active = list.filter((p) => p.active)
+    if (active.length < 2) return
+    product.append(...[...productSelect(active).querySelectorAll('option')].slice(1))
+    productField.hidden = false
+  }).catch(() => {})
   const run = async (b) => {
-    const r = await busy(b, () => post('/intel/next-post', { day: day.value }))
-    if (r) showSuggestion(r)
+    const r = await busy(b, () => post('/intel/next-post', { day: day.value, productId: product.value || null }))
+    if (!r) return
+    if (r.post.creativeId) await openStudio(r.post.creativeId, { onDone, extra: h('details', null, h('summary', { class: 'small strong' }, 'Why this post'), h('div', { class: 'stack' }, planParts(r))) })
+    else showSuggestion(r)
   }
   const off = !(can('content.create') && can('ai.use')) ? 'Your role cannot create posts.' : !state.session.ai && 'AI features are turned off. Contact your administrator to turn them on.'
-  return mod('Suggest a post', {
-    body: h('div', { class: 'stack' },
-      h('p', { class: 'small' }, 'Relay picks a theme, format, hook and time from what is working for your competitors and for you lately, writes the caption and a brief for the photo or reel, and saves it as a draft for that day.'),
-      !off && h('p', { class: 'small muted' }, 'Relay does not make the photo or video. You shoot or design it from the brief, add it to the draft and submit it for approval.'),
-      off
-        ? h('p', { class: 'small muted' }, off)
-        : h('div', { class: 'row wrap ends' }, field('Day', day), btn('Suggest a post', { kind: 'primary', ic: 'wand', onclick: (e) => run(e.currentTarget).catch(fail) })),
-    ),
-  })
+  return h('div', { class: 'stack' },
+    h('p', { class: 'small' }, 'Relay picks a theme, hook and time from what is working for your competitors and for you lately, writes the caption, and makes the picture or carousel from your own product photos. Then it waits in Approvals.'),
+    !off && h('p', { class: 'small muted' }, 'Without product photos you get a brief for the picture instead. ', h('a', { href: '/create' }, 'See what is set up')),
+    off
+      ? h('p', { class: 'small muted' }, off)
+      : h('div', { class: 'row wrap ends' }, field('Day', day), productField, btn('Suggest a post', { kind: 'primary', ic: 'wand', onclick: (e) => run(e.currentTarget).catch(fail) })),
+  )
 }
+export const suggestModule = () => mod('Suggest a post', { body: suggestForm() })
 
-export function showSuggestion(r) {
+const line = (label, value) => value && h('p', { class: 'small' }, h('span', { class: 'strong' }, label + ': '), value)
+/** What was planned and why, without the brief. */
+function planParts(r) {
   const p = r.plan
-  const b = p.brief || {}
-  const dr = drawer('Suggested post' + (p.day ? ' for ' + fmt.date(p.day + 'T12:00:00Z', { weekday: 'long', day: 'numeric', month: 'short' }) : ''), { wide: true })
-  const line = (label, value) => value && h('p', { class: 'small' }, h('span', { class: 'strong' }, label + ': '), value)
-  dr.body.append(
-    h('div', { class: 'stack' },
+  return [
       h('div', { class: 'row wrap' },
         h('span', { class: 'st info' }, p.themeLabel || p.theme || 'Any theme'),
         h('span', { class: 'st info' }, (p.medium || 'photo').replace(/^./, (c) => c.toUpperCase())),
@@ -67,17 +77,28 @@ export function showSuggestion(r) {
       p.predicted != null
         ? h('p', { class: 'small' }, h('span', { class: 'strong' }, `Expected about ${x(p.predicted)} your usual engagement`), p.range ? ` (likely ${x(p.range[0])} to ${x(p.range[1])}).` : '.')
         : h('p', { class: 'small muted' }, 'No forecast yet: too few analysed posts. This draft is a test that teaches the playbook.'),
-      line('Hook line', b.hookLine),
-      b.visual && h('div', { class: 'stack' }, h('h3', null, 'Visual brief'), line('Scene', b.visual.scene), line('Product shot', b.visual.productShot), line('On-screen text', b.visual.onScreenText), line('Mood', b.visual.mood)),
-      b.beats?.length > 0 && h('div', null, h('h3', null, p.medium === 'reel' ? 'Shot list' : p.medium === 'carousel' ? 'Slides' : 'Frames'), h('ol', { class: 'small' }, b.beats.map((t) => h('li', null, t)))),
-      h('div', null, h('h3', null, 'Caption'), h('p', { class: 'small pre' }, r.caption)),
-      line('Call to action', b.cta),
       h('div', null, h('h3', null, 'Why this'), h('ul', { class: 'small' }, (p.why || []).map((w) => h('li', null, w)))),
       p.evidence?.length > 0 && h('div', null, h('h3', null, 'Posts it learned from'), h('ul', { class: 'cites small' }, p.evidence.map((e) =>
         h('li', null, h('span', { class: 'strong' }, `${e.ref} @${e.handle || '?'}`), e.ratio != null ? ` ${x(e.ratio)} usual` : '', e.hook ? ` \u201c${e.hook}\u201d` : '', ' ', ev('Open', [e.id], 'Example post'))))),
       p.ads?.length > 0 && h('p', { class: 'small' }, h('span', { class: 'strong' }, 'Ads it looked at: '), p.ads.map((a) => `${a.advertiser}, ran ${a.days} days`).join('; '), '. Structure only; their results are not public.'),
       r.problems?.length > 0 && h('p', { class: 'small bad' }, 'Plan check: ' + r.problems.join(' ')),
       r.review && r.review.pass === false && h('p', { class: 'small bad' }, 'Review flagged: ' + r.review.reason),
+  ]
+}
+
+/** The brief, for a post whose photo or reel a person makes. */
+export function showSuggestion(r) {
+  const p = r.plan
+  const b = p.brief || {}
+  const dr = drawer('Suggested post' + (p.day ? ' for ' + fmt.date(p.day + 'T12:00:00Z', { weekday: 'long', day: 'numeric', month: 'short' }) : ''), { wide: true })
+  dr.body.append(
+    h('div', { class: 'stack' },
+      line('Hook line', b.hookLine),
+      b.visual && h('div', { class: 'stack' }, h('h3', null, 'Visual brief'), line('Scene', b.visual.scene), line('Product shot', b.visual.productShot), line('On-screen text', b.visual.onScreenText), line('Mood', b.visual.mood)),
+      b.beats?.length > 0 && h('div', null, h('h3', null, p.medium === 'reel' ? 'Shot list' : p.medium === 'carousel' ? 'Slides' : 'Frames'), h('ol', { class: 'small' }, b.beats.map((t) => h('li', null, t)))),
+      h('div', null, h('h3', null, 'Caption'), h('p', { class: 'small pre' }, r.caption)),
+      line('Call to action', b.cta),
+      planParts(r),
       h('p', { class: 'small muted' }, `Saved as a ${r.post.status === 'draft' ? 'draft' : 'post waiting for approval'} for ${fmt.dateTime(r.post.scheduled_at)}. Add the photo or reel from the brief in Posts.`),
       h('div', { class: 'row' }, h('a', { class: 'btn primary', href: '/posts?keep=1' }, 'Open in Posts'), btn('Copy caption', { ic: 'copy', onclick: () => copy(r.caption, 'Caption copied.') })),
     ),

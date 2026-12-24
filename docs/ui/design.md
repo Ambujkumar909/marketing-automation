@@ -276,6 +276,14 @@ Heatmap cells radius 6, gap 3, legend kept. Funnel and `.meter`: 8px pill bars o
 Left: h1 (`--fs-h1`) and subline 14 `--ink-2`. Right: `.actions` (secondary then primary), aligned to the h1. ≤719: stacked, buttons share a full-width row, 44px; `.seg` full width below.
 **Overview greeting:** "Good morning|afternoon|evening, {first word of user.name}" (05-11 / 12-16 / 17-04 from `partsIn(new Date()).h`; no name, no comma). Subline, first true condition, using data already loaded (insights or counts): posts waiting for approval, messages waiting over 12 hours, else "{workspace}: last N days against the N days before." Correct singular and plural. `document.title` stays "Overview". Buttons: "Write executive brief" (secondary, existing permission check) and "New post" (primary, `content.create`, `/posts?new=1`). Range `.seg` on its own row below the header.
 
+### 4.16 Pictures of a post
+Built from the parts above; no new colours.
+- `.slides`: a post's files at full shape, never cropped. More than one scrolls sideways and snaps; the row takes keyboard focus.
+- `.making`: the steps of a picture being made, each an icon and words. The current step is `--ink`, done steps `--good`.
+- `.pthumb`: 44×55, in lists and approvals, with a count badge for carousels. `.mcard.tall` is the 4:5 card.
+- `.ph.clear`, `.preview.clear`: cutouts sit on small squares, so leftovers and holes at an edge show in both themes.
+- Problems found in a picture are a `.banner.warn` above it, in words a person can act on. Approve stays available: the person decides.
+
 ## 5. Layouts
 
 ### 5.1 Shell

@@ -67,6 +67,38 @@ const { breakout } = await import('../src/modules/intel/alerts.mjs')
   }
 }
 
+// Words on pictures: the code checks, scored on labelled lines at no cost. With --live, also how often
+// Claude's words pass first time, and whether its last look flags the hints that code cannot catch.
+{
+  const { slotProblems } = await import('../src/modules/creative/words.mjs')
+  const { provenFor } = await import('../src/modules/automation/checks.mjs')
+  const { wordsRequest, readWords, lookRequest } = await import('../src/modules/creative/concept.mjs')
+  const g = JSON.parse(readFileSync(new URL('../test/evals/creative.json', import.meta.url)))
+  const products = ['Peri-Peri', 'Mint', 'Himalayan Salt', 'Salt & Pepper'].map((flavour, i) => ({ id: String(i), name: 'Roasted Makhana', flavour }))
+  const facts = '₹50 for 80 g'
+  const rules = { product: products[0], products, proven: provenFor([{ claim: 'source of protein' }]), facts, competitors: [{ handle: 'farmley', display_name: 'Farmley' }], language: 'english' }
+  const refused = (words) => slotProblems('pack-hero', { hook: 'Hello there', line: words }, rules).length > 0
+  const wrong = g.cases.filter((c) => refused(c.words) === c.ok).map((c) => c.words)
+  const out = { cases: g.cases.length, wrong, hintsCaughtByCode: `${g.hints.filter((c) => refused(c.words)).length} of ${g.hints.length}` }
+  if (process.argv.includes('--live') && process.env.ANTHROPIC_API_KEY) {
+    const options = [{ template: 'pack-hero' }, { template: 'closeup-line' }, { template: 'question-card' }]
+    let passed = 0, tokens = 0
+    for (const caption of g.briefs) {
+      const r = await liveCall(wordsRequest({ brand: { name: 'Moomba', voice: 'Warm and witty', audience: 'Young people in Indian cities', language: 'english' }, product: products[0], caption, options, proven: rules.proven, facts }))
+      passed += readWords(r.out, options).filter((w, i) => !slotProblems(options[i].template, w, rules).length).length
+      tokens += r.usage.input_tokens + r.usage.output_tokens
+    }
+    let flagged = 0
+    for (const c of g.hints) flagged += (await liveCall({ ...lookRequest({ sheet: null, slots: { hook: c.words }, facts, proven: rules.proven }), images: [] })).out.problems.length > 0
+    Object.assign(out, { wordsPassFirstTime: `${passed} of ${g.briefs.length * options.length}`, tokensPerRequest: Math.round(tokens / g.briefs.length), hintsFlaggedByLastLook: `${flagged} of ${g.hints.length}` })
+  }
+  console.log(JSON.stringify({ pictureWords: out }, null, 1))
+  if (wrong.length) {
+    console.error('Picture words: the checks and the labels disagree')
+    process.exit(1)
+  }
+}
+
 // Move alerts are code, not a model: scored every run, at no cost.
 {
   const alertGold = JSON.parse(readFileSync(new URL('../test/evals/alerts.json', import.meta.url)))

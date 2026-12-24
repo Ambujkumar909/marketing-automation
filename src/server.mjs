@@ -16,6 +16,7 @@ import * as winners from './modules/intel/winner-routes.mjs'
 import * as ads from './modules/intel/ads.mjs'
 import * as automation from './modules/automation/routes.mjs'
 import * as calendar from './modules/intel/calendar.mjs'
+import * as creative from './modules/creative/routes.mjs'
 import { startWorker, syncOrg } from './worker.mjs'
 import { verifyMail } from './mailer.mjs'
 
@@ -24,7 +25,7 @@ export async function build(sql) {
   const a = auth({ sql })
   const app = createApp({ authenticate: a.authenticate, sql })
   a.routes(app)
-  for (const m of [orgs, auditLog, channels, content, intelligence, analytics, ai, inbox, intel, winners, ads, automation, calendar]) m.routes(app, { sql })
+  for (const m of [orgs, auditLog, channels, content, intelligence, analytics, ai, inbox, intel, winners, ads, automation, calendar, creative]) m.routes(app, { sql })
 
   const syncing = new Set()
   app.route('POST', '/api/v1/sync', { perm: 'content.view', limit: ['sync', 3, 60_000] }, async (ctx) => {
@@ -56,7 +57,7 @@ export async function build(sql) {
 if (import.meta.main) {
   const sql = connect(config.databaseUrl)
   const app = await build(sql)
-  const server = createServer({ requestTimeout: 120_000, headersTimeout: 15_000, keepAliveTimeout: 65_000 }, app.handle)
+  const server = createServer({ requestTimeout: 300_000, headersTimeout: 15_000, keepAliveTimeout: 65_000 }, app.handle)
   const stopWorker = config.workers ? startWorker(sql) : async () => {}
   verifyMail()
   server.listen(config.port, config.host, () => console.log(JSON.stringify({ level: 'info', msg: 'Relay listening', port: config.port, origin: config.origin })))

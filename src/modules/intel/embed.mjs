@@ -70,6 +70,7 @@ const hash = {
 const hintFrom = (s) => String(s ?? '').normalize('NFC').replace(/https?:\S+/g, ' ').replace(/[^\p{L}\p{M}\p{N}%' ]+/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 150)
 
 export class VideoRefused extends Error {}
+export class CutoutRefused extends Error {}
 
 function sidecar(baseUrl, timeoutMs = 60_000) {
   const call = async (path, body, type) => {
@@ -106,10 +107,22 @@ function sidecar(baseUrl, timeoutMs = 60_000) {
     const transcript = (Array.isArray(d.transcript) ? d.transcript : []).slice(0, 80).map((s) => ({ at: +Number(s.at).toFixed(1), to: +Number(s.to).toFixed(1), text: String(s.text || '').trim().slice(0, 300) })).filter((s) => s.text && s.at >= 0)
     return { duration: +Number(d.duration || 0).toFixed(1), frames, transcript, speech: ['yes', 'none', 'unavailable'].includes(d.speech) ? d.speech : 'unavailable' }
   }
+  // The main subject on a clear background, or null when this service has no cutout model. A person approves it.
+  const cutout = async ({ mime, bytes }) => {
+    const res = await fetch(new URL('/cutout', baseUrl), { method: 'POST', body: bytes, headers: { 'Content-Type': mime }, signal: AbortSignal.timeout(180_000) })
+    if (res.status === 404) return null
+    if (res.status === 400) throw new CutoutRefused(String((await res.json().catch(() => null))?.error || 'no clear subject was found').slice(0, 150))
+    if (!res.ok) throw new Error(`cutout service returned ${res.status}`)
+    const png = Buffer.from(await res.arrayBuffer())
+    const facts = JSON.parse(res.headers.get('x-cutout') || '{}')
+    if (png.readUInt32BE(0) !== 0x89504e47 || !(facts.width > 0)) throw new Error('cutout service returned a malformed picture')
+    return { png, width: facts.width, height: facts.height, note: String(facts.note || '').slice(0, 300) || null }
+  }
   return {
     name: 'sidecar',
     resize,
     video,
+    cutout,
     text: (text, { kind = 'passage' } = {}) =>
       call('/embed/text', JSON.stringify({ text: String(text).slice(0, 8000), kind: kind === 'query' ? 'query' : 'passage' }), 'application/json'),
   }

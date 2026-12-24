@@ -203,6 +203,8 @@ describe('gap map', () => {
     const ch = await ins('channels', { org_id: org, platform: 'bluesky', handle: 'g.me', credentials: Buffer.from('x') })
     const tag = async (m, slug, confidence = 0.9) => ins('media_categories', { media_id: m.id, category_id: cats[slug], org_id: org, confidence, method: 'model' })
     let age = 10
+    // This page reads the real clock, so ages here count from now and not from NOW.
+    const since = (Date.now() - NOW) / H
     for (const [acc, kind, slug, v] of [
       ...[100, 110, 90, 105, 95].map((v) => [k1.id, 'competitor', 'taste', v]),
       ...[300, 320].map((v) => [k1.id, 'competitor', 'festival', v]),
@@ -210,12 +212,12 @@ describe('gap map', () => {
       ...[3000, 2900, 3100].map((v) => [k2.id, 'competitor', 'festival', v]),
       ...[50, 60, 55].map((v) => [ch.id, 'channel', 'taste', v]),
     ]) {
-      const m = await post(org, kind, acc, { ageH: 24 * age++, snaps: [[24, v]] })
+      const m = await post(org, kind, acc, { ageH: 24 * age++ - since, snaps: [[24, v]] })
       await tag(m, slug)
     }
     // Too fresh to count, and a low-confidence tag that must not count.
-    await tag(await post(org, 'competitor', k1.id, { ageH: 24, snaps: [[24, 9999]] }), 'festival')
-    await tag(await post(org, 'competitor', k1.id, { ageH: 24 * 40, snaps: [[24, 9999]] }), 'recipe', 0.3)
+    await tag(await post(org, 'competitor', k1.id, { ageH: 24 - since, snaps: [[24, 9999]] }), 'festival')
+    await tag(await post(org, 'competitor', k1.id, { ageH: 24 * 40 - since, snaps: [[24, 9999]] }), 'recipe', 0.3)
     const r = await c.get('/api/v1/intel/gaps')
     assert.equal(r.status, 200)
     assert.equal(r.data.ownAnalysed, 3)

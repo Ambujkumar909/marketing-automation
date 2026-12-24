@@ -36,6 +36,7 @@ On a Linux host, run setup with `sudo` (or run the two `chown` commands it print
 | `INTEL_ANALYSIS` | `lean` | How each post is analysed: `lean` (504 px image, one Haiku retry; the cost study's pick) or `full` (768 px, all fields, Sonnet on a second failure). Already-analysed posts are not redone when this changes. |
 | `AI_MODEL_FAST` / `AI_MODEL_SMART` | `claude-haiku-5-5` / `claude-sonnet-5-5` | Short tasks (captions, replies) use the fast model, analysis and briefs the smart one. |
 | `ML_URL` | unset | Address of the local ML service (`ml/`), for example `http://ml:8090`. Turns on text embeddings for hybrid search, image shrinking before analysis, and reading winning clips (frames and speech). Without it, search uses full text alone and clips fall back to their cover. |
+| `RENDERER_URL` | `http://renderer:8091` in Docker | Address of the picture maker. `off` turns it off: posts then get a brief for the picture, as before. |
 | `SMTP_URL`, `MAIL_FROM` | empty | For example `smtps://user:password@smtp.example.com:465` and `Relay <relay@example.com>`. Without SMTP, invitation and reset links are shown in the app and new accounts are verified automatically. The app checks the SMTP login at startup and logs the result; Settings → Workspace → Email sends you a test message. |
 | `TRUST_PROXY` | unset | `1` when a reverse proxy (the Caddy service) sits in front, so rate limits and the audit log use the visitor's address. `setup.mjs --domain` sets it. |
 
@@ -44,7 +45,7 @@ After editing, apply with `docker compose up -d app`.
 ## Day to day
 
 ```sh
-docker compose ps                     # both services should say (healthy)
+docker compose ps                     # every service should say (healthy)
 docker compose logs -f app            # one JSON line per request; no bodies, tokens or cookies
 docker compose up -d --build app      # deploy a code change; migrations run on start
 ```
@@ -127,6 +128,29 @@ docker compose up -d app
 
 It runs on the processor, needs up to 3 GB of memory and has no route to the internet. Text embeddings, image shrinking and clip reading happen here; nothing is stored. Speech in a 30-second clip takes a few seconds on 4 cores. `WHISPER_MODEL=base` (set before the build) is faster and less exact; `off` reads frames only.
 
+### Making pictures and carousels
+
+The `renderer` service draws them. It starts with everything else, uses up to 1.5 GB of memory and two processor cores (`RENDERER_CPUS`, set in the shell or `.env`), and has no internet, no keys and no database access.
+
+Set it up once under **Creator**:
+
+1. **Products:** one entry per flavour, spelled as on the pack, with the pack's main colour.
+2. **Photos:** upload in Media. The best pack picture is the designer's PNG with a clear background: it needs no cutting out. Close-ups, bowls and people eating add more kinds of posts. A finished poster is not used, because its words are part of the picture.
+3. **Claims:** add only what a lab report, certificate or label proves. The list starts empty. Words such as healthy, natural or high protein are refused without an entry; words no food may use (cures, detox) are refused always.
+4. **Look:** logo, company line and the language on pictures.
+
+Then **Suggest a post** writes the caption, makes the picture and puts the post in Approvals. In the picture screen a person can try another idea, change the words or approve. Packs, food and people always come from your photos; AI only writes words and takes a last look at the result. A picture takes under a second to draw, and one or two seconds with the AI calls (about $0.0003 with Haiku).
+
+A person approves every picture. Creator → Look has a switch that lets calendar publishing schedule finished ones; it is off.
+
+**Cutting packs out of ordinary photos** is optional, because the model needs about 7 GB of memory while it works. A person approves every cutout.
+
+```sh
+CUTOUT=on ML_MEMORY=9g docker compose --profile ml up -d --build ml
+```
+
+**Reels:** upload a finished MP4 or MOV of up to 200 MB in Media. Relay converts it to what Instagram accepts, warns about black or silent stretches, and offers cover pictures. In the post you can add a song from Instagram's own library. Relay does not generate video; `src/modules/creative/video.mjs` is the one place where a video service would plug in, and none is connected.
+
 ### Winning posts and ads
 
 Intelligence → Winning posts lists the competitor posts worth copying, each with its shot list. When Instagram keeps a video back, open the post and upload a screen recording or screenshots. Rules for a winner holds the numbers. Ads worth a look takes ads you copy from Meta's Ad Library by hand.
@@ -149,13 +173,15 @@ Relay sorts every post by itself. If a winner is the wrong kind, open it and cha
 
 ## Architecture
 
-One Node 24 process (no framework, three dependencies) serves the API, the web app and the background workers; Postgres 17 holds all state.
+One Node 24 process (no framework, three dependencies) serves the API, the web app and the background workers; Postgres 17 holds all state. Drawing runs in a second, sealed container.
 
 ```
 src/server.mjs        wiring: config, database, modules, workers
 src/http.mjs          router, security headers, limits, static files with content hashes
 src/worker.mjs        publishing, syncing, auto-replies, weekly briefs (FOR UPDATE SKIP LOCKED, safe with replicas)
 src/modules/          auth, orgs, rbac, audit, channels, content, analytics, intelligence, inbox, ai
+src/modules/creative/ pictures: which design, words and their checks, the job, the renderer client
+renderer/             the picture maker: a separate container that only draws (Skia, FFmpeg)
 src/channels/         one adapter per network behind a common interface
 src/migrations/       plain SQL, applied in order under an advisory lock
 web/                  ES modules and one stylesheet, no build step; every file is served with an immutable hash
@@ -172,5 +198,14 @@ docker run -d --name relay-test-pg -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:
 docker exec relay-test-pg psql -U postgres -c "create role relay_app login password 'apppw'"
 npm test
 ```
+
+The picture maker has its own tests, run in its container with no network:
+
+```sh
+docker compose build renderer
+docker run --rm --network none --tmpfs /tmp -v "$PWD/renderer/test:/app/renderer/test:ro" -v "$PWD/src:/app/src:ro" relay-renderer:1 node --test "test/*.test.mjs"
+```
+
+They compare every design with a saved picture. After a wanted change, raise the design's `version` in `src/modules/creative/templates.mjs` and save new ones with `npm run golden` in `renderer/`.
 
 Covers sign-up, sign-in, lockout, two-factor, invitations, roles, workspace isolation, the audit chain, rate limits, encryption, publishing and review, analytics, the planner, campaigns, inbox-to-lead flow and media handling. Instagram, Threads and token-health code runs against a mocked Graph API (`test/graph-mock.mjs`), and email against an in-process SMTP catcher; no test needs a live token or network access.

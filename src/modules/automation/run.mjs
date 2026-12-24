@@ -8,7 +8,7 @@ import { sendReply, captureLead } from '../inbox.mjs'
 import { channelCreds } from '../channels.mjs'
 import { ProviderError } from '../../channels/net.mjs'
 import { classify, acceptModel, intentSchema, INTENT_INSTRUCTIONS, AUTO_INTENTS } from './intent.mjs'
-import { postChecks } from './checks.mjs'
+import { postChecks, provenFor } from './checks.mjs'
 import { loadPolicy, gate, breakerVerdict, AUTO_SOURCES, BREAKER, ACTIONS } from './policy.mjs'
 
 const HOUR = 3600_000
@@ -124,9 +124,20 @@ export async function autoPublish(sql, orgId, { now = new Date(), limits = {} } 
       order by p.scheduled_at limit 10 for update of p`
     if (!posts.length) return
     const [brand = {}] = await tx`select facts, cta from brands`
+    const [{ creative_auto }] = await tx`select creative_auto from orgs where id = ${orgId}`
+    const claims = await tx`select f.claim, f.product_id, f.expires_on::text expires_on, p.flavour from brand_facts f left join products p on p.id = f.product_id`
     const competitors = await tx`select handle, display_name from competitors`
     const captions = (await tx`select caption from media where account_kind = 'competitor' and published_at > ${new Date(now - 90 * DAY)} and length(caption) > 40`).map((r) => r.caption)
     for (const p of posts) {
+      const [made] = await tx`select status, problems, product_id, concepts->chosen->'slots' slots from creatives where post_id = ${p.id}`
+      if (made?.status === 'queued') continue // its picture is still being made
+      // A person approves every picture Relay made, until the owner says otherwise in Settings.
+      const hold = made && !creative_auto ? 'Relay made this picture, so a person approves it.' : made?.status === 'held' ? 'The last look at the picture found something: ' + made.problems.join(' ') : null
+      if (hold) {
+        await logRun(tx, orgId, 'calendar_publish', p.id, 'held', hold, policy)
+        out.held++
+        continue
+      }
       const g = gate(policy, { paused: org.paused, now, at: p.scheduled_at, timeZone: org.timezone, usedToday: await usedToday(tx, 'calendar_publish', now) })
       if (!g.ok) {
         // Waiting for the limit or quiet hours to pass: retried every minute, logged at most hourly.
@@ -136,7 +147,10 @@ export async function autoPublish(sql, orgId, { now = new Date(), limits = {} } 
         continue
       }
       const limit = limits[p.platform] ?? 2200
-      const r = postChecks({ caption: p.caption, limit, brand, competitors, competitorCaptions: captions })
+      const alts = await tx`select a.alt_text from assets a where a.id = ${p.asset_id} or a.id in (select asset_id from post_assets where post_id = ${p.id})`
+      const picture = [...Object.values(made?.slots || {}), ...alts.map((x) => x.alt_text)].filter(Boolean).join('\n')
+      const proven = provenFor(claims, { productId: made?.product_id ?? null, text: p.caption })
+      const r = postChecks({ caption: p.caption, picture, proven, limit, brand, competitors, competitorCaptions: captions })
       if (!r.pass) {
         await logRun(tx, orgId, 'calendar_publish', p.id, 'held', r.problems.join(' '), policy)
         out.held++

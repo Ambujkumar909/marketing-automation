@@ -26,7 +26,7 @@ export async function boot() {
   process.env.DATABASE_URL = APP + name
   const port = 43000 + Math.floor(Math.random() * 2000)
   process.env.PUBLIC_URL = 'http://127.0.0.1:' + port
-  process.env.ANTHROPIC_API_KEY = ''
+  process.env.ANTHROPIC_API_KEY = process.env.TEST_AI_KEY || ''
   process.env.RATE_LIMIT_SCALE ||= '100'
   const { build } = await import('../src/server.mjs')
   const { connect } = await import('../src/db.mjs')

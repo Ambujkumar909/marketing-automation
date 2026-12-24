@@ -13,6 +13,8 @@ import { loadPlaybook, planAndWrite, savePlan, nextSlotTime, calibration, backte
 import { slotHour } from './playbook.mjs'
 import { zonedTime, localDay, goalFor } from './calendar.mjs'
 import { config } from '../../config.mjs'
+import { outside } from '../../db.mjs'
+import { creativeFor, MAKING } from '../creative/start.mjs'
 
 const LEVELS = ['none', 'thumbnail', 'image', 'frames']
 const ALERT_STATUS = ['open', 'dismissed', 'all']
@@ -179,7 +181,8 @@ export function routes(app, { sql }) {
   })
 
   // Suggest a post for a day (default: the next good time), with its creative brief and the reasons,
-  // saved as a draft for approval. Relay writes the brief and caption; the photo or reel is made by a person.
+  // saved as a draft. With product photos to work from, Relay also makes the picture and sends the post for
+  // approval when it is ready; otherwise a person makes the photo or reel from the brief.
   app.route('POST', '/api/v1/intel/next-post', { perm: 'ai.use', limit: ['ai', 12, 60_000] }, async (ctx) => {
     if (!ctx.can('content.create')) throw forbidden('Your role cannot create posts.')
     const day = ctx.body?.day == null || ctx.body.day === '' ? null : String(ctx.body.day)
@@ -190,26 +193,35 @@ export function routes(app, { sql }) {
       if (t < today || t > today + 30 * 86400_000) throw bad('Pick a date from today to 30 days ahead.', { day: 'range' })
     }
     const { adapters } = await import('../../channels/index.mjs')
-    const out = await ctx.tx(async (tx) => {
+    const productId = ctx.body?.productId ? v.uuid(ctx.body.productId, 'product') : null
+    const { ch, a, fest, picture } = await ctx.tx(async (tx) => {
       const [ch] = await tx`select id, platform from channels where status = 'active' order by (platform = 'instagram') desc, created_at limit 1`
       if (!ch) throw bad('Connect a channel first.')
       const a = adapters[ch.platform]
       // A festival the workspace posts for on that day sets the theme and the goal.
       const [fest] = day ? await tx`select f.name from festivals f left join org_festivals o on o.festival_key = f.key where coalesce(o.enabled, f.default_on) and f.day = ${day}::date limit 1` : []
-      const goal = fest ? goalFor({ kind: 'festival', name: fest.name, day }) : `The brand's next regular post${day ? ' for ' + day : ''}, following the plan.`
-      const r = await planAndWrite(tx, {
-        goal, platform: ch.platform, limit: a.limit, timeZone: ctx.org.timezone, day, fixed: fest ? { theme: 'festival' } : {},
-        write: (t, o) => writeCaption(sql, ctx.org.id, t, o),
-      })
-      if (!r.caption.trim()) throw new AppError(502, 'ai_incomplete', 'The AI returned an empty caption. Try again.')
-      const ok = r.review?.pass !== false && !r.problems.length
-      const status = a.needsMedia || !ok ? 'draft' : 'pending_approval'
-      const note = r.review?.pass === false ? 'Review flagged: ' + r.review.reason : r.problems.length ? 'Plan check: ' + r.problems.join(' ') : a.needsMedia ? 'Add the photo or reel from the brief, then submit for approval.' : null
-      const at = day ? zonedTime(day, slotHour(r.plan.slot || 'weekday-evening'), ctx.org.timezone) : nextSlotTime(r.plan.slot || 'weekday-evening', new Date(), ctx.org.timezone)
+      return { ch, a, fest, picture: a.formats.includes('image') ? await creativeFor(tx, { productId }) : null }
+    })
+    // Written with no transaction open.
+    const goal = fest ? goalFor({ kind: 'festival', name: fest.name, day }) : `The brand's next regular post${day ? ' for ' + day : ''}, following the plan.`
+    const r = await planAndWrite(outside(sql, ctx.org.id), {
+      goal, platform: ch.platform, limit: a.limit, timeZone: ctx.org.timezone, day, fixed: fest ? { theme: 'festival' } : {},
+      write: (db, o) => writeCaption(sql, ctx.org.id, db, { ...o, ...(picture ? { product: picture.about } : {}) }),
+      ...(picture ? { canMake: ['carousel', 'photo'] } : {}),
+    })
+    if (!r.caption.trim()) throw new AppError(502, 'ai_incomplete', 'The AI returned an empty caption. Try again.')
+    const claim = picture?.captionProblem(r.caption)
+    const ok = r.review?.pass !== false && !r.problems.length && !claim
+    const status = picture || a.needsMedia || !ok ? 'draft' : 'pending_approval'
+    const note = r.review?.pass === false ? 'Review flagged: ' + r.review.reason : claim ? claim : r.problems.length ? 'Plan check: ' + r.problems.join(' ') : picture ? MAKING : a.needsMedia ? 'Add the photo or reel from the brief, then submit for approval.' : null
+    const at = day ? zonedTime(day, slotHour(r.plan.slot || 'weekday-evening'), ctx.org.timezone) : nextSlotTime(r.plan.slot || 'weekday-evening', new Date(), ctx.org.timezone)
+    const post = await ctx.tx(async (tx) => {
       const [post] = await tx`insert into posts ${tx({ org_id: ctx.org.id, channel_id: ch.id, caption: r.caption, status, source: 'ai', scheduled_at: at, review_note: note?.slice(0, 500) ?? null, created_by: ctx.user.id })} returning id, status, scheduled_at`
       await savePlan(tx, ctx.org.id, post.id, r)
-      return { post, plan: r.plan, problems: r.problems, review: r.review, caption: r.caption }
+      const creativeId = picture ? await picture.start(tx, ctx.org.id, post.id, { medium: r.plan.medium, submit: ok, userId: ctx.user.id }) : null
+      return { ...post, creativeId }
     })
+    const out = { post, plan: r.plan, problems: r.problems, review: r.review, caption: r.caption, product: picture?.label ?? null }
     await ctx.audit('post.planned', 'post', out.post.id, { predicted: out.plan.predicted, theme: out.plan.theme, hook: out.plan.hook, slot: out.plan.slot })
     ctx.res.statusCode = 201
     return out

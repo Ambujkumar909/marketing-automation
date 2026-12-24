@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { config } from '../config.mjs'
 import { AppError, bad, notFound, v } from '../http.mjs'
-import { system as sys } from '../db.mjs'
+import { system as sys, outside, reader } from '../db.mjs'
 import { summary as analyticsSummary, postAnalysis } from './analytics.mjs'
 import { cadence } from './intelligence.mjs'
 
@@ -50,15 +50,27 @@ export function buildParams({ tier = 'fast', model, instructions, cachePrefix, d
 // Work Relay does by itself has its own daily allowance, so reading competitors' posts can never use up
 // the requests people make (and a busy team never stops the reading).
 export const BACKGROUND_TASKS = ['intel_onepass', 'intel_purpose', 'intel_deep', 'intel_discover', 'comment_intent']
+// Making pictures has an allowance of its own too, so a day of trying designs leaves the others alone.
+export const CREATIVE_TASKS = ['creative_words', 'creative_look', 'photo_read']
+const allowance = (task) => (BACKGROUND_TASKS.includes(task) ? 'background' : CREATIVE_TASKS.includes(task) ? 'creative' : 'people')
+
+// US dollars per million tokens: in, out, read from cache, written to cache.
+const PRICES = { haiku: [0.1, 0.5, 0.01, 0.125], sonnet: [2, 10, 0.2, 2.5] }
+export function costOf(model, usage = {}) {
+  const p = PRICES[/sonnet/.test(model) ? 'sonnet' : 'haiku']
+  return ((usage.input_tokens || 0) * p[0] + (usage.output_tokens || 0) * p[1] + (usage.cache_read_input_tokens || 0) * p[2] + (usage.cache_creation_input_tokens || 0) * p[3]) / 1e6
+}
 
 // One structured call. tier 'fast' = Haiku for small tasks, 'smart' = Sonnet 5.5 for analysis.
 // With withUsage the result is { out, usage, model } so callers can account tokens.
 export async function complete(sql, orgId, opts) {
   const { task, withUsage = false } = opts
   if (!client) throw new AppError(503, 'ai_unavailable', 'AI features are turned off. Contact your administrator to turn them on.')
-  const background = BACKGROUND_TASKS.includes(task)
-  const [use] = await sys(sql, (tx) => tx`select count(*)::int n, (select ${background ? tx`ai_background_limit` : tx`ai_daily_limit`} from orgs where id = ${orgId}) lim
-    from ai_usage where org_id = ${orgId} and created_at > now() - interval '24 hours' and (task = any(${BACKGROUND_TASKS})) = ${background}`)
+  const kind = allowance(task)
+  const [use] = await sys(sql, (tx) => tx`select count(*)::int n,
+      (select ${kind === 'background' ? tx`ai_background_limit` : kind === 'creative' ? tx`ai_creative_limit` : tx`ai_daily_limit`} from orgs where id = ${orgId}) lim
+    from ai_usage where org_id = ${orgId} and created_at > now() - interval '24 hours'
+      and ${kind === 'background' ? tx`task = any(${BACKGROUND_TASKS})` : kind === 'creative' ? tx`task = any(${CREATIVE_TASKS})` : tx`task <> all(${[...BACKGROUND_TASKS, ...CREATIVE_TASKS]})`}`)
   if (use.n >= use.lim) throw new AppError(429, 'ai_limit', `Daily AI limit of ${use.lim} requests reached. It resets on a rolling 24-hour basis.`)
   const params = buildParams(opts)
   const model = params.model
@@ -104,18 +116,23 @@ async function brandFor(tx) {
 }
 
 // Caption pipeline: write → independent review → one revision if needed.
-export async function writeCaption(sql, orgId, tx, { goal, facts, platform, limit, asset, angle, plan }) {
-  const brand = await brandFor(tx)
-  const top = await tx`select caption, format, interactions from media where account_kind = 'channel'
-    and published_at > now() - interval '90 days' order by interactions desc nulls last limit 5`
+// db: a transaction, or outside() so nothing is held open while the model writes.
+export async function writeCaption(sql, orgId, db, { goal, facts, platform, limit, asset, angle, plan, product }) {
+  const { brand, top } = await reader(db)(async (tx) => ({
+    brand: await brandFor(tx),
+    top: await tx`select caption, format, interactions from media where account_kind = 'channel'
+      and published_at > now() - interval '90 days' order by interactions desc nulls last limit 5`,
+  }))
   let image
   if (asset?.bytes && /^image\/(jpeg|png|webp)$/.test(asset.mime) && asset.bytes.length < 4_500_000) image = { mime: asset.mime, bytes: asset.bytes }
-  const base = { brand, goal, approvedFacts: facts || brand.facts, platform, characterLimit: limit, angle, media: asset?.title, ownTopPosts: top, ...(plan ? { plan } : {}) }
+  const base = { brand, goal, approvedFacts: facts || brand.facts, platform, characterLimit: limit, angle, media: asset?.title, ownTopPosts: top, ...(product ? { product } : {}), ...(plan ? { plan } : {}) }
   const write = (extra) =>
     complete(sql, orgId, {
       task: 'caption',
       instructions:
-        `Write one original ${platform} post caption for the supplied media and goal. Match the brand voice, include the call to action once, stay within the character limit, and use at most four relevant hashtags. Use only approved facts. Return the caption, the creative angle you chose, and a measurable hypothesis.` +
+        `Write one original ${platform} post caption for the supplied media and goal. Match the brand voice, include the call to action once, stay within the character limit, and use at most four relevant hashtags. Use only approved facts.` +
+        (product ? ' The post is about the product given; name no other flavour.' : '') +
+        ' Return the caption, the creative angle you chose, and a measurable hypothesis.' +
         (plan
           ? ' Follow the plan: open with its hook type (a question ends the first line with "?"; a number hook opens with a number; "none" opens with a plain statement), keep to its theme and medium, and learn from its example posts without copying their words. "built" is how an example was put together, shot by shot; "ads" are competitor ads that ran for a long time, whose results nobody outside knows: borrow structure from them, never claims or wording.' +
             ' Also give the creative brief a person shoots from: the hook line (the opening line or on-screen opener), the call to action, a visual brief (scene, product shot, on-screen text, mood), and for a reel 4 to 6 beats, each with its seconds; for a photo or carousel, beats lists the frames or slides.'
@@ -145,8 +162,8 @@ export async function writeCaption(sql, orgId, tx, { goal, facts, platform, limi
   return { ...draft, review: r }
 }
 
-export async function campaignCaptions(sql, orgId, tx, { campaign, angles, platform, limit }) {
-  const brand = await brandFor(tx)
+export async function campaignCaptions(sql, orgId, db, { campaign, angles, platform, limit }) {
+  const brand = await reader(db)(brandFor)
   const out = await complete(sql, orgId, {
     task: 'campaign_captions',
     instructions: `Write one distinct ${platform} caption per angle, in the same order. Each must stay under ${limit} characters, use the brand voice, include the call to action, and use only approved facts. No links.`,
@@ -158,14 +175,11 @@ export async function campaignCaptions(sql, orgId, tx, { campaign, angles, platf
   return out.captions.map((c) => c.slice(0, limit))
 }
 
-export async function executiveBrief(sql, orgId, tx) {
-  const [org] = await tx`select timezone, currency from orgs where id = ${orgId}`
-  const data = {
-    brand: await brandFor(tx),
-    asOf: new Date().toISOString(),
-    last30Days: await analyticsSummary(tx, org, 30),
-    cadence: await cadence(tx, org),
-  }
+export async function executiveBrief(sql, orgId, db) {
+  const data = await reader(db)(async (tx) => {
+    const [org] = await tx`select timezone, currency from orgs where id = ${orgId}`
+    return { brand: await brandFor(tx), asOf: new Date().toISOString(), last30Days: await analyticsSummary(tx, org, 30), cadence: await cadence(tx, org) }
+  })
   return complete(sql, orgId, {
     task: 'executive_brief',
     tier: 'smart',
@@ -195,43 +209,36 @@ export function routes(app, { sql }) {
     const platform = v.str(b, 'platform', { max: 20, label: 'Platform' })
     const { adapters } = await import('../channels/index.mjs')
     if (!adapters[platform]) throw bad('Choose a valid platform.')
-    return ctx.tx(async (tx) => {
-      let asset
-      if (b.assetId) {
-        ;[asset] = await tx`select id, title, mime, bytes from assets where id = ${v.uuid(b.assetId, 'media')}`
-        if (!asset) throw notFound('Media')
-      }
-      const out = await writeCaption(sql, ctx.org.id, tx, { goal, facts, platform, limit: adapters[platform].limit, asset })
-      return out
-    })
+    let asset
+    if (b.assetId) {
+      ;[asset] = await ctx.tx((tx) => tx`select id, title, mime, bytes from assets where id = ${v.uuid(b.assetId, 'media')}`)
+      if (!asset) throw notFound('Media')
+    }
+    return writeCaption(sql, ctx.org.id, outside(sql, ctx.org.id), { goal, facts, platform, limit: adapters[platform].limit, asset })
   })
 
   app.route('POST', '/api/v1/ai/reply', { perm: 'inbox.reply', limit: aiLimit }, async (ctx) => {
     const id = v.uuid(ctx.body.messageId, 'message')
-    return ctx.tx(async (tx) => {
-      const [m] = await tx`select body, sender_name, kind from messages where id = ${id}`
-      if (!m) throw notFound('Message')
-      return complete(sql, ctx.org.id, {
-        task: 'reply',
-        instructions: 'Draft a short, warm, on-brand reply to this customer message. Use only approved facts; if the answer is unknown, offer to help further instead of guessing.',
-        data: { brand: await brandFor(tx), message: m },
-        schema: S({ reply: str }),
-        maxTokens: 600,
-      })
+    const { m, brand } = await ctx.tx(async (tx) => ({ m: (await tx`select body, sender_name, kind from messages where id = ${id}`)[0], brand: await brandFor(tx) }))
+    if (!m) throw notFound('Message')
+    return complete(sql, ctx.org.id, {
+      task: 'reply',
+      instructions: 'Draft a short, warm, on-brand reply to this customer message. Use only approved facts; if the answer is unknown, offer to help further instead of guessing.',
+      data: { brand, message: m },
+      schema: S({ reply: str }),
+      maxTokens: 600,
     })
   })
 
   app.route('POST', '/api/v1/ai/posts/:id/analysis', { perm: 'ai.use', limit: aiLimit }, async (ctx) => {
     const id = v.uuid(ctx.params.id, 'post')
-    return ctx.tx(async (tx) => {
-      const facts = await postAnalysis(tx, ctx.org, id)
-      return complete(sql, ctx.org.id, {
-        task: 'post_analysis',
-        instructions: 'Explain why this post performed as it did relative to its benchmarks, using only the supplied numbers and caption features. Give drivers, what to repeat, and what to change next time.',
-        data: { brand: await brandFor(tx), post: facts },
-        schema: S({ verdict: str, drivers: arr(str), repeat: arr(str), change: arr(str) }),
-        maxTokens: 1500,
-      })
+    const { facts, brand } = await ctx.tx(async (tx) => ({ facts: await postAnalysis(tx, ctx.org, id), brand: await brandFor(tx) }))
+    return complete(sql, ctx.org.id, {
+      task: 'post_analysis',
+      instructions: 'Explain why this post performed as it did relative to its benchmarks, using only the supplied numbers and caption features. Give drivers, what to repeat, and what to change next time.',
+      data: { brand, post: facts },
+      schema: S({ verdict: str, drivers: arr(str), repeat: arr(str), change: arr(str) }),
+      maxTokens: 1500,
     })
   })
 
@@ -260,7 +267,7 @@ export function routes(app, { sql }) {
 export async function runBrief(sql, orgId, reportId) {
   const { tenant } = await import('../db.mjs')
   try {
-    const out = await tenant(sql, orgId, (tx) => executiveBrief(sql, orgId, tx))
+    const out = await executiveBrief(sql, orgId, outside(sql, orgId))
     await tenant(sql, orgId, (tx) => tx`update reports set data = ${tx.json({ status: 'done', ...out })} where id = ${reportId}`)
   } catch (e) {
     const message = e instanceof AppError ? e.message : 'The brief could not be generated. Try again later.'

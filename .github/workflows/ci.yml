@@ -49,6 +49,11 @@ jobs:
         with:
           python-version: '3.12'
       - name: ML service tests (stand-in model, no download)
-        run: pip install pillow==13.0.0 av==19.1.0 numpy==2.5.5 && cd ml && python -m unittest -v
+        run: pip install pillow==13.0.0 av==19.1.0 numpy==2.5.5 scipy==1.18.1 && cd ml && python -m unittest -v
+      # In the container that ships, with no network, so fonts, FFmpeg and saved pictures match production.
+      - name: Picture maker tests
+        run: |
+          docker build -q -f renderer/Dockerfile -t relay-renderer:1 .
+          docker run --rm --network none --tmpfs /tmp -v "$PWD/renderer/test:/app/renderer/test:ro" -v "$PWD/src:/app/src:ro" relay-renderer:1 node --test "test/*.test.mjs"
       - name: Check shell scripts
         run: sh -n deploy/backup/backup.sh && sh -n deploy/initdb/01-relay.sh

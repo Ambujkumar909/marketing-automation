@@ -137,7 +137,7 @@ test('publishing runs container → status → publish → permalink against Gra
   let containerBody
   graph
     .on('POST', new RegExp(`^/v24\\.0/${IG.id}/media$`), (u, init) => ((containerBody = JSON.parse(init.body)), [200, { id: 'container-1' }]))
-    .on('GET', /^\/v24\.0\/container-1\?fields=status_code$/, () => [200, { status_code: 'FINISHED' }])
+    .on('GET', /^\/v24\.0\/container-1\?fields=status_code,status$/, () => [200, { status_code: 'FINISHED' }])
     .on('POST', new RegExp(`^/v24\\.0/${IG.id}/media_publish$`), () => [200, { id: 'ig-post-9' }])
     .on('GET', /^\/v24\.0\/ig-post-9\?fields=permalink$/, () => [200, { permalink: 'https://www.instagram.com/p/new9' }])
   const asset = (await owner.post('/api/v1/assets', { title: 'Pack shot', kind: 'image', url: 'https://cdn.example.com/pack.jpg' })).data

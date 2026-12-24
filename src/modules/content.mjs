@@ -4,11 +4,12 @@ import { adapters } from '../channels/index.mjs'
 import { cadence, nextSlots } from './intelligence.mjs'
 import { campaignCaptions } from './ai.mjs'
 import { mustExist } from './inbox.mjs'
+import { outside } from '../db.mjs'
 
 const EDITABLE = ['draft', 'pending_approval', 'scheduled', 'failed']
 const ANGLES = ['Introduction', 'Question', 'Use case', 'Social proof', 'Behind the scenes', 'Reminder', 'Community', 'Recap']
 
-async function validateForChannel(tx, channel, caption, assetId) {
+async function validateForChannel(tx, channel, caption, assetId, postId = null, assetIds = null) {
   const a = adapters[channel.platform]
   if (channel.status !== 'active') throw bad(`${a.label} · ${channel.handle} needs to be reconnected before scheduling.`)
   if (caption.length > a.limit) throw bad(`${a.label} allows ${a.limit} characters; this caption has ${caption.length}.`, { caption: 'length' })
@@ -18,6 +19,39 @@ async function validateForChannel(tx, channel, caption, assetId) {
     if (!asset) throw bad('The selected media no longer exists.')
     if (!a.formats.includes(asset.kind)) throw bad(`${a.label} does not support ${asset.kind} posts here.`, { assetId: 'format' })
   }
+  const n = assetIds ? assetIds.length : postId ? (await tx`select count(*)::int n from post_assets where post_id = ${postId}`)[0].n : 0
+  if (n > 1 && n > (a.carousel || 1)) throw bad(a.carousel ? `${a.label} takes up to ${a.carousel} files in one post.` : `${a.label} posts take one file here. Choose one picture.`, { assetIds: 'count' })
+  if (postId) {
+    const [making] = await tx`select 1 from creatives where post_id = ${postId} and status = 'queued'`
+    if (making) throw bad('The picture for this post is still being made. Wait for it, then approve.')
+  }
+}
+
+// What goes with the files: an ordered list for a carousel, a reel's music, the AI label.
+// A field that is not sent stays as it is.
+function mediaFields(b) {
+  const out = {}
+  if (b.assetIds !== undefined) {
+    if (!Array.isArray(b.assetIds) || b.assetIds.length > 10) throw bad('Choose up to 10 files.', { assetIds: 'count' })
+    out.assetIds = [...new Set(b.assetIds.map((x) => v.uuid(x, 'media')))]
+  }
+  if (b.aiLabel !== undefined) out.ai_label = v.bool(b, 'aiLabel')
+  if (b.audio !== undefined) {
+    if (b.audio === null) out.audio = null
+    else {
+      if (typeof b.audio !== 'object') throw bad('Choose a track from the list.', { audio: 'type' })
+      const id = v.str(b.audio, 'id', { max: 40, label: 'Track' })
+      if (!/^\d+$/.test(id)) throw bad('Choose a track from the list.', { audio: 'id' })
+      out.audio = { id, title: v.str(b.audio, 'title', { max: 200, optional: true }) || '', volume: v.num(b.audio, 'volume', { min: 1, max: 100, int: true, optional: true, label: 'Music volume' }) ?? 100, videoVolume: v.num(b.audio, 'videoVolume', { min: 1, max: 100, int: true, optional: true, label: 'Video volume' }) ?? 100 }
+    }
+  }
+  return out
+}
+
+/** Stores the ordered files of a post; one file or none needs no rows. */
+async function setFiles(tx, orgId, postId, ids) {
+  await tx`delete from post_assets where post_id = ${postId}`
+  if (ids.length > 1) await tx`insert into post_assets ${tx(ids.map((asset_id, position) => ({ post_id: postId, org_id: orgId, position, asset_id })))}`
 }
 
 function utm(link, platform, campaignId, i) {
@@ -28,7 +62,10 @@ function utm(link, platform, campaignId, i) {
 
 const postCols = (tx) => tx`p.id, p.caption, p.status, p.scheduled_at, p.published_at, p.permalink, p.error, p.review_note, p.version,
   p.campaign_id, p.channel_id, p.asset_id, p.group_id, p.source, p.created_at, p.updated_at,
-  ch.platform, ch.handle, u.name created_by_name, a.title asset_title, a.kind asset_kind`
+  ch.platform, ch.handle, u.name created_by_name, a.title asset_title, a.kind asset_kind, (a.thumb is not null) asset_thumb,
+  p.ai_label, p.audio, (p.retry_at is not null and p.status = 'scheduled') processing,
+  coalesce((select array_agg(x.asset_id order by x.position) from post_assets x where x.post_id = p.id), case when p.asset_id is null then '{}' else array[p.asset_id] end) asset_ids,
+  (select json_build_object('id', k.id, 'status', k.status, 'step', k.step, 'problems', k.problems, 'error', k.error) from creatives k where k.post_id = p.id) creative`
 
 export function routes(app, { sql }) {
   app.route('GET', '/api/v1/posts', { perm: 'content.view' }, async (ctx) => {
@@ -66,7 +103,8 @@ export function routes(app, { sql }) {
     const caption = v.str(b, 'caption', { max: 5000, label: 'Caption' })
     if (!Array.isArray(b.channelIds) || !b.channelIds.length || b.channelIds.length > 10) throw bad('Choose at least one channel.', { channelIds: 'required' })
     const channelIds = [...new Set(b.channelIds.map((x) => v.uuid(x, 'channel')))]
-    const assetId = b.assetId ? v.uuid(b.assetId, 'media') : null
+    const { assetIds = null, ...extra } = mediaFields(b)
+    const assetId = assetIds?.length ? assetIds[0] : b.assetId ? v.uuid(b.assetId, 'media') : null
     const campaignId = b.campaignId ? v.uuid(b.campaignId, 'campaign') : null
     const when = action === 'publish_now' ? new Date() : v.date(b, 'scheduledAt', { optional: action === 'draft', future: action !== 'draft', label: 'Schedule time' })
     if (action === 'submit' && !when) throw bad('Choose a time before submitting for approval.', { scheduledAt: 'required' })
@@ -74,13 +112,13 @@ export function routes(app, { sql }) {
     const status = { draft: 'draft', submit: 'pending_approval', schedule: 'scheduled', publish_now: 'scheduled' }[action]
     const group = randomUUID()
     const rows = await ctx.tx(async (tx) => {
-      if (assetId) await mustExist(tx, 'assets', assetId, 'media')
+      for (const x of assetIds || (assetId ? [assetId] : [])) await mustExist(tx, 'assets', x, 'media')
       if (campaignId) await mustExist(tx, 'campaigns', campaignId, 'campaign')
       const out = []
       for (const id of channelIds) {
         const [ch] = await tx`select * from channels where id = ${id}`
         if (!ch) throw bad('A selected channel no longer exists.')
-        if (status !== 'draft') await validateForChannel(tx, ch, caption, assetId)
+        if (status !== 'draft') await validateForChannel(tx, ch, caption, assetId, null, assetIds)
         const [p] = await tx`insert into posts ${tx({
           org_id: ctx.org.id,
           channel_id: id,
@@ -92,7 +130,10 @@ export function routes(app, { sql }) {
           scheduled_at: when,
           created_by: ctx.user.id,
           approved_by: status === 'scheduled' ? ctx.user.id : null,
+          ...extra,
+          ...(extra.audio ? { audio: tx.json(extra.audio) } : {}),
         })} returning id`
+        if (assetIds?.length > 1) await setFiles(tx, ctx.org.id, p.id, assetIds)
         out.push(p.id)
       }
       return out
@@ -113,11 +154,12 @@ export function routes(app, { sql }) {
     const b = ctx.body
     const version = v.num(b, 'version', { min: 1, int: true })
     const caption = v.str(b, 'caption', { max: 5000, label: 'Caption' })
-    const assetId = b.assetId ? v.uuid(b.assetId, 'media') : null
+    const { assetIds = null, ...extra } = mediaFields(b)
+    const assetId = assetIds ? (assetIds[0] ?? null) : b.assetId ? v.uuid(b.assetId, 'media') : null
     const when = v.date(b, 'scheduledAt', { optional: true, label: 'Schedule time' })
     await ctx.tx(async (tx) => {
       const p = await load(tx, id)
-      if (assetId && assetId !== p.asset_id) await mustExist(tx, 'assets', assetId, 'media')
+      for (const x of assetIds || (assetId && assetId !== p.asset_id ? [assetId] : [])) await mustExist(tx, 'assets', x, 'media')
       if (p.version !== version) throw conflict('Someone else changed this post. Reload to see the latest version.')
       if (!EDITABLE.includes(p.status)) throw bad('Published or in-flight posts cannot be edited.')
       if (p.status === 'scheduled' && !ctx.can('content.approve')) throw forbidden('Only managers can edit scheduled posts.')
@@ -125,10 +167,15 @@ export function routes(app, { sql }) {
       let status = p.status === 'failed' ? 'draft' : p.status
       if (status === 'scheduled') {
         if (!when || when <= new Date()) throw bad('Choose a future time.', { scheduledAt: 'future' })
-        await validateForChannel(tx, { platform: p.platform, status: p.channel_status, handle: p.handle }, caption, assetId)
+        await validateForChannel(tx, { platform: p.platform, status: p.channel_status, handle: p.handle }, caption, assetId, id, assetIds)
       }
+      // The old set of files goes with its first file; without assetIds, an unchanged first file keeps it.
+      if (assetIds) await setFiles(tx, ctx.org.id, id, assetIds)
+      else if (assetId !== p.asset_id) await setFiles(tx, ctx.org.id, id, [])
+      if (Object.keys(extra).length) await tx`update posts set ${tx({ ...extra, ...(extra.audio ? { audio: tx.json(extra.audio) } : {}) })} where id = ${id}`
+      // An upload made before this edit holds the old caption and files, so it is not used again.
       await tx`update posts set caption = ${caption}, asset_id = ${assetId}, scheduled_at = ${when}, status = ${status},
-        error = null, version = version + 1, updated_at = now() where id = ${id}`
+        container_id = null, container_at = null, retry_at = null, sent_at = null, error = null, version = version + 1, updated_at = now() where id = ${id}`
     })
     await ctx.audit('post.updated', 'post', id)
     return { ok: true }
@@ -146,13 +193,13 @@ export function routes(app, { sql }) {
   transition('submit', 'content.create', async (tx, p) => {
     if (p.status !== 'draft') throw bad('Only drafts can be submitted.')
     if (!p.scheduled_at || p.scheduled_at <= new Date()) throw bad('Set a future time before submitting.')
-    await validateForChannel(tx, { platform: p.platform, status: p.channel_status, handle: p.handle }, p.caption, p.asset_id)
+    await validateForChannel(tx, { platform: p.platform, status: p.channel_status, handle: p.handle }, p.caption, p.asset_id, p.id)
     await tx`update posts set status = 'pending_approval', review_note = null, version = version + 1, updated_at = now() where id = ${p.id}`
   })
   transition('approve', 'content.approve', async (tx, p, ctx) => {
     if (!['pending_approval', 'draft'].includes(p.status)) throw bad('This post is not awaiting approval.')
     if (!p.scheduled_at || p.scheduled_at <= new Date()) throw bad('The scheduled time has passed. Edit the time, then approve.')
-    await validateForChannel(tx, { platform: p.platform, status: p.channel_status, handle: p.handle }, p.caption, p.asset_id)
+    await validateForChannel(tx, { platform: p.platform, status: p.channel_status, handle: p.handle }, p.caption, p.asset_id, p.id)
     await tx`update posts set status = 'scheduled', approved_by = ${ctx.user.id}, version = version + 1, updated_at = now() where id = ${p.id}`
   })
   transition('reject', 'content.approve', async (tx, p, ctx, note) => {
@@ -169,7 +216,7 @@ export function routes(app, { sql }) {
     if (p.status === 'needs_review' && ctx.body.confirmNotPublished !== true)
       throw bad('Confirm you checked the platform and this post was not published, to avoid duplicates.', { confirmNotPublished: 'required' })
     if (ctx.org.paused) throw bad('Publishing is paused for this workspace.')
-    await tx`update posts set status = 'scheduled', scheduled_at = now(), error = null, version = version + 1, updated_at = now() where id = ${p.id}`
+    await tx`update posts set status = 'scheduled', scheduled_at = now(), retry_at = null, error = null, version = version + 1, updated_at = now() where id = ${p.id}`
   })
   transition('mark-published', 'content.approve', async (tx, p, ctx) => {
     if (!['failed', 'needs_review', 'publishing'].includes(p.status)) throw bad('This post is not awaiting confirmation.')
@@ -252,47 +299,55 @@ export function routes(app, { sql }) {
     const channelIds = [...new Set(b.channelIds.map((x) => v.uuid(x, 'channel')))]
     const assetIds = Array.isArray(b.assetIds) ? b.assetIds.slice(0, 50).map((x) => v.uuid(x, 'media')) : []
     const start = v.date(b, 'startAt', { optional: true, label: 'Start' }) || new Date(Date.now() + 3600_000)
-    const created = await ctx.tx(async (tx) => {
+    const { c, brand, jobs } = await ctx.tx(async (tx) => {
       const [c] = await tx`select * from campaigns where id = ${id}`
       if (!c) throw notFound('Campaign')
       for (const a of new Set(assetIds)) await mustExist(tx, 'assets', a, 'media')
       const [brand] = await tx`select name, cta from brands`
       const plans = await cadence(tx, ctx.org)
-      const out = []
+      const jobs = []
       for (const chId of channelIds) {
-        const [ch] = await tx`select * from channels where id = ${chId}`
+        const [ch] = await tx`select id, platform from channels where id = ${chId}`
         if (!ch) throw bad('A selected channel no longer exists.')
-        const a = adapters[ch.platform]
         const plan = plans.find((p) => p.platform === ch.platform)
         const slots = plan?.slots?.length ? plan.slots : [{ dow: 2, hour: 18 }, { dow: 4, hour: 18 }, { dow: 6, hour: 12 }]
-        const times = nextSlots(slots, count, start, ctx.org.timezone)
-        const angles = Array.from({ length: count }, (_, i) => ANGLES[i % ANGLES.length] + (i >= ANGLES.length ? ' follow-up' : ''))
-        const topic = c.offer || c.name
-        const captions =
-          writer === 'ai'
-            ? await campaignCaptions(sql, ctx.org.id, tx, { campaign: c, angles, platform: a.label, limit: a.limit - (c.link ? 120 : 0) })
-            : angles.map((angle, i) =>
-                [
-                  `Meet ${topic}.`,
-                  `What would you like to know about ${topic}?`,
-                  `Where does ${topic} fit into your day?`,
-                  `Why people keep coming back to ${topic}.`,
-                  `A look behind ${topic}.`,
-                  `Still thinking about ${topic}?`,
-                  `Who would you share ${topic} with?`,
-                  `Everything you need to know about ${topic}.`,
-                ][i % 8] + (brand?.cta ? `\n\n${brand.cta}` : ''),
-              )
+        jobs.push({ ch, times: nextSlots(slots, count, start, ctx.org.timezone) })
+      }
+      return { c, brand, jobs }
+    })
+    // Captions are written with no transaction open: a model can take half a minute per channel.
+    const angles = Array.from({ length: count }, (_, i) => ANGLES[i % ANGLES.length] + (i >= ANGLES.length ? ' follow-up' : ''))
+    const topic = c.offer || c.name
+    for (const j of jobs) {
+      const a = adapters[j.ch.platform]
+      j.captions =
+        writer === 'ai'
+          ? await campaignCaptions(sql, ctx.org.id, outside(sql, ctx.org.id), { campaign: c, angles, platform: a.label, limit: a.limit - (c.link ? 120 : 0) })
+          : angles.map((angle, i) =>
+              [
+                `Meet ${topic}.`,
+                `What would you like to know about ${topic}?`,
+                `Where does ${topic} fit into your day?`,
+                `Why people keep coming back to ${topic}.`,
+                `A look behind ${topic}.`,
+                `Still thinking about ${topic}?`,
+                `Who would you share ${topic} with?`,
+                `Everything you need to know about ${topic}.`,
+              ][i % 8] + (brand?.cta ? `\n\n${brand.cta}` : ''),
+            )
+    }
+    const created = await ctx.tx(async (tx) => {
+      const out = []
+      for (const { ch, times, captions } of jobs)
         for (let i = 0; i < count; i++) {
           let caption = captions[i]
           if (c.link) caption += '\n' + utm(c.link, ch.platform, c.id, i)
-          const media = assetIds.length ? assetIds[i % assetIds.length] : null
           const [p] = await tx`insert into posts ${tx({
             org_id: ctx.org.id,
-            channel_id: chId,
+            channel_id: ch.id,
             campaign_id: id,
-            caption: caption.slice(0, a.limit),
-            asset_id: media,
+            caption: caption.slice(0, adapters[ch.platform].limit),
+            asset_id: assetIds.length ? assetIds[i % assetIds.length] : null,
             status: 'draft',
             scheduled_at: times[i] || null,
             source: writer === 'ai' ? 'ai' : 'template',
@@ -300,7 +355,6 @@ export function routes(app, { sql }) {
           })} returning id`
           out.push(p.id)
         }
-      }
       return out
     })
     await ctx.audit('campaign.generated', 'campaign', id, { posts: created.length, writer })
@@ -321,7 +375,7 @@ export function routes(app, { sql }) {
       for (const p of posts) {
         try {
           if (!p.scheduled_at || p.scheduled_at <= new Date()) throw bad('Time has passed')
-          await validateForChannel(tx, { platform: p.platform, status: p.channel_status, handle: p.handle }, p.caption, p.asset_id)
+          await validateForChannel(tx, { platform: p.platform, status: p.channel_status, handle: p.handle }, p.caption, p.asset_id, p.id)
           await tx`update posts set status = 'scheduled', approved_by = ${ctx.user.id}, version = version + 1, updated_at = now() where id = ${p.id}`
           approved++
         } catch (e) {
