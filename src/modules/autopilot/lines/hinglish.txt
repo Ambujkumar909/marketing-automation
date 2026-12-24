@@ -1,0 +1,609 @@
+# crunch
+h Awaaz aayi kya?
+h Loud wala snack aa gaya
+h Shh. Rehne do.
+h Kaun bola? Bowl bola.
+h Crunch baj gaye
+h Kitna loud zyada loud hai?
+h Shaanti acchi thi
+h Ek aur. Bas ek aur.
+o Is ghar mein koi zor se kha raha hai. Sab kha rahe hain.
+o Crunchy snack chupke se kaise khaate hain? Nahi khaate.
+o Din ka shaant hissa khatam.
+o Awaaz samjhaane ki koshish ki. Phir ek aur pack khol liya.
+o Padosi ko tumhara snack sunai deta hai kya?
+o Itna loud crunch ki billi kamre se chali gayi.
+o Dekhne mein chhota, sunne mein bada.
+o Ek ek karke khaate ho ya mutthi bhar ke?
+o Agar yeh post sunai de rahi hai toh tum hamare wale ho.
+o Aaj ki teen awaazein: ghanti, hansi, crunch.
+o Pehle crunch aata hai, phir muskaan.
+o Aakhri piece hi sabse zyada awaaz kyun karta hai?
+o Headphone laga ke bhi sunai de raha hai.
+o Ek hota hai background music, aur ek hota hai yeh.
+o Kisi ne chup wala snack maanga. Galat jagah aa gaye.
+o Tum dheere chabaate ho ya tez?
+o Ek pack, ek kamra, zero shaanti.
+o Remote nahi mila, par crunch mil gaya.
+o Pehle kaan jaate hain, phir haath.
+o Ghar ki kaunsi awaaz sabse acchi lagti hai?
+b {p} dikhne se pehle sunai dega.
+b {p} ne dheere bolna kabhi seekha hi nahi.
+b {p} ko shaant kamra do, woh theek kar dega.
+l Ab tak poore kamre ko pata hai
+l Is bowl mein khusar phusar nahi
+w Jab din zyada hi seedha ja raha ho
+w Jab bhi ghar chup ho jaye
+# sharing
+h Yeh haath kiska hai?
+h Aage badhao. Abhi.
+h Piece gin rahe ho?
+h Aakhri piece par voting
+h Dosti aakhri piece tak
+h Bowl kiske paas rahega?
+h Haath peeche, please
+h Pack ke saath pakde gaye
+o Kitchen se nikla tab pack bhara hua tha.
+o Aakhri piece share karte ho ya idhar udhar dekhte ho?
+o Paanch dost, ek pack, aur bahut saari nazrein.
+o "Bas ek," bola, aur wahin baith gaya.
+o Tumhare group mein pack khulte hi kaun aa jaata hai?
+o Humne share kiya. Phir thoda pachhtaye.
+o Khaali bowl ke bahut saare suspect hote hain.
+o Koi dono haathon se kha raha hai. Humne dekh liya.
+o Bowl apni god mein rakh ke share karna bhi share hai kya?
+o Pyaar matlab aakhri piece offer karna. Sacha pyaar matlab na lena.
+o Pehli mutthi sabse chhote ki. Baaki sabse tez wale ki.
+o Chawal ke dabbe ke peeche snack chhupana kisne sikhaya?
+o Do dost the, pack khula toh paanch ho gaye.
+o Left mein pass karo. Nahi, doosra left.
+o Ek banda hamesha mana karta hai aur sabse zyada khaata hai.
+o Khula pack apne best friend ke paas chhodoge?
+o Bowl ek baar ghooma aur wapas nahi aaya.
+o Paas baitho. Bowl door tak nahi jaata.
+o Family meeting: bade wale piece kisne liye?
+o Aakhri piece par teen haath. Kisi ne palak nahi jhapki.
+b {p} ek minute ke liye neeche rakho aur haath gino.
+b {p} kisi bhi kamre mein gola bana deta hai.
+b {p} le aao, phir koi nahi poochega aur kya laaye.
+l Tez haath wale paas baithte hain
+l Aakhri piece vote se milega
+w Jab sab ek hi ghar aa dhamkein
+w Ek bowl aur bahut haathon wali shaam
+# midnight
+h Shh, snack time hai
+h Light band, pack khula
+h Kitchen mein kaun hai?
+h Ek episode aur?
+h Late shift ka snack
+h Chaand, chhat, chabaana
+h Sab so gaye. Lagbhag.
+h Fridge ki light mein pakde gaye
+o Raat ho gayi, light band hai, aur kisi ko bhookh lagi hai.
+o Sone se pehle kitchen ek baar check karte ho?
+o Ghadi bole so jao. Shelf bole hello.
+o Har ghar mein ek banda hota hai jo aadhi raat ko khaata hai.
+o Poori building mein ek light jali hai. Kitchen ki.
+o Aaj raat kitchen ke teen chakkar kisne lagaye?
+o Farsh tabhi awaaz karta hai jab haath mein snack ho.
+o 12:10. Mojey pehne. Kitchen, hum aa rahe hain.
+o Dinner ko ghante ho gaye, ab kya khaate ho?
+o Sabko good night, bas snack wali shelf ko nahi.
+o Raat lambi hai aur group chat bhi.
+o Kahin koi pack bahut dheere se khul raha hai.
+o Yeh late snack hai ya bahut jaldi wala nashta?
+o Kitchen mein do log, dono paani peene ka natak kar rahe hain.
+o Chaand jaag raha hai. Hum bhi.
+o Tumne paanch minute bola tha. Do episode ho gaye.
+o Pack raat ko hi itna loud kyun hota hai?
+o Duniya ki sabse shaant chaal: kitchen se wapas aana.
+o Ek aakhri scroll, ek aakhri mutthi.
+o 9 baje kisi ko bhookh nahi. 11 baje sabko hai.
+b Sone se pehle {p} table par chhod do. Wapas toh aaoge hi.
+b {p} ka time table bhi tumhare jaisa hai.
+b Kitchen mein koi mil jaye toh {p} aage karo aur kuch mat bolo.
+l Fridge ki light ne sab dekha
+l Dheere chalo, himmat se chabao
+w Lambi raat ke doosre half ke liye
+w Jab neend late chal rahi ho
+# movie
+h Baat nahi, sirf crunch
+h Yeh film kisne chuni?
+h Light, sofa, bowl
+h Intro skip, yeh nahi
+h Pehle scene ka snack
+h Spoiler: bowl khatam
+h Best seat, bhara bowl
+h Yeh seat khaali hai?
+o Film chunne mein 40 minute. Bowl khatam karne mein 4.
+o Film ke beech mein kaun poochta hai ki kya ho raha hai?
+o Hero ki entry ho gayi. Snack ki bhi.
+o Light kam karo aur apna bowl sambhalo.
+o Gaane dekhte ho ya tab refill lene jaate ho?
+o Film sad, snack happy. Hisaab barabar.
+o Ek kambal, do log, aur sabka pyaara ek bowl.
+o Kaunsi film baar baar dekh sakte ho?
+o Chup wale scene mein koi na koi crunch karta hai. Hello.
+o Kahaani gehri ho rahi hai. Bowl khaali ho raha hai.
+o Aaj raat teen cheezein: film, sofa, yeh.
+o Pause karo. Bowl khaali hai.
+o Tum aage ki seat wale ho ya peeche ki?
+o Purani film, naya pack, wahi sofa.
+o Villain bol raha hai. Khaane ka sahi time yahi hai.
+o Har family mein ek banda interval se pehle so jaata hai.
+o Kya khona zyada bura hai: remote ya snacks?
+o Credits chal rahe hain aur koi uthna nahi chahta.
+o First day, first show, first mutthi.
+o Aaye the story ke liye, ruk gaye snack ke liye.
+b Bowl mein {p} pehle scene se pehle bharo, baad mein nahi.
+b {p} sab role karta hai: hero, dost aur comedy.
+b {p} sofa ke beech mein rakho, jahan dono taraf ke haath pahunchein.
+l Side role, par scene chura liya
+l Is seat ka ticket nahi lagta
+w Us scene mein jo das baar dekha hai
+w Jab poori family ek film par maan jaye
+# match
+h Dekh rahe ho na?
+h Baith jao. Dikh nahi raha.
+h Free hit, free haath
+h Nazar mat lagao
+h Extra cover, extra crunch
+h Yeh catch kisne chhoda?
+h Poori gali dekh rahi hai
+h Pehle taali, phir chabaana
+o Koi hilna mat. Yeh lucky position hai.
+o Match ke din tumhari koi lucky seat hai?
+o Score tight hai aur bowl par pakad bhi.
+o Har ghar mein ek expert hota hai jisne kabhi khela nahi.
+o Tumhare ghar mein screen par sabse zyada kaun chillata hai?
+o Bada match, chhota sofa, ek bowl.
+o Bhare haath se taali nahi bajti. Humne try kiya.
+o Umpire soch raha hai. Hum kha rahe hain.
+o Match phans jaye toh kya khaate ho?
+o Kitchen ke chakkar mein wicket miss? Pack paas rakho.
+o Koi bahar gaya aur wicket gir gaya. Ab woh bahar hi rahega.
+o Yeh commentary hai ya crunch?
+o Table par teen cheezein: remote, phone, yeh.
+o Humne bola volume badhao. Bowl maan gaya.
+o Baarish se match ruka. Snack nahi ruka.
+o Ek over mein poora bowl khatam ho sakta hai.
+o Kaunsa match kabhi nahi bhoologe?
+o Padosi pehle chillaye. Unki screen tez hai.
+o Aadha kamra saans roke baitha hai. Aadha chaba raha hai.
+o Jeetein ya haarein, pack toh khatam karna hai.
+b Pehli ball se pehle {p} haath ke paas rakh lo.
+b Match ke din kamre mein sabse shaant {p} hi hota hai.
+b Replay aaye toh {p} ghuma do.
+l Nakhun snack nahi hote. Yeh hai.
+l Barahwa khiladi: bowl
+w Drinks break par, ya usse pehle
+w Us match ke liye jis din sab ghar par hon
+# chai
+h Ek cup, ek mutthi
+h Chai ban gayi kya?
+h Chuski, crunch, chuski
+h Do chuski aur ek kissa
+h Chai time, crunch time
+h Doosra cup kaun lega?
+h Cutting chai, full crunch
+h Cup kabhi akela nahi hota
+o Acchi baatein "chai?" se hi shuru hoti hain.
+o Chai kaisi peete ho: kadak, meethi ya dono?
+o Cup mein adrak, side mein crunch.
+o Kisi ne chai bola aur poora ghar aa gaya.
+o Chai garam peete ho ya table par bhool jaate ho?
+o Pehli chuski dheere. Pehli mutthi jaldi.
+o Baarish ho na ho, ketli ka plan pakka hai.
+o Ek hoti hai meeting, aur ek hoti hai chai wali meeting.
+o Ek cup tumhara, ek uska jo khushboo se aa gaya.
+o Tumhare ghar chai ka time kya hai?
+o Ketli bajti hai aur kisi ko dobara bulana nahi padta.
+o Balcony, cup, bowl. Ab din khatam ho sakta hai.
+o Akhbaar na bhi ho chalega. Chai chahiye.
+o Ghar mein chai kaun banata hai, aur kaun sirf bolta hai?
+o Acchi chai ko ek shaant minute aur ek loud snack chahiye.
+o Table par do cup aur karne ko bahut baatein.
+o Jis break mein chai nahi, woh break hai kya?
+o Cup chhota, baatein lambi, bowl gehra.
+o Teen chuski ke baad sabke paas ek raay hoti hai.
+o Chai taiyaar. Joote bahar, phone neeche.
+b {p} ketli ke paas rakho aur dekho pehle kaun aata hai.
+b {p} pehli chuski tak rukta hai, phir jiska haath uska piece.
+b Ek cup, thoda {p}, aur khabrein baad mein.
+l Har chuski ko crunch chahiye
+l Plate ko aakhir kaam mil gaya
+w Jab koi bole "bas paanch minute"
+w Jab dhoop sunehri ho jaye
+# desk
+h Meeting ke baad meeting?
+h Yeh email mein ho jaata
+h Drawer ke raaz
+h Lunch kab ka ho gaya
+h Tab khule, pack khula
+h Mera drawer kisne khola?
+h Reply all: snack yahan hai
+h Friday aa gaya kya?
+o Laptop par 40 tab khule hain. Hamare paas ek pack.
+o Aaj kitni meetings hain? Rehne do, mat batao.
+o Har office mein ek drawer hota hai jo sabko pata hai.
+o Tum mute par ho. Accha hai.
+o Office mein kisko hamesha pata hota hai snack kahan hai?
+o Printer atak gaya. Snack nahi atka.
+o Meri screen dikh rahi hai? Mera snack dikh raha hai?
+o To-do list lambi hai. Bowl yahin hai.
+o Lambi call ke baad sabse pehle kya khaate ho?
+o Ek colleague sawaal poochne aaya tha, pack ke liye ruk gaya.
+o Lunch lagta hai pichhle hafte kiya tha.
+o Office ke paudhe ne tumhe khaate dekha hai. Bolega nahi.
+o Tum subah wale snacker ho ya 4 baje wale?
+o Calendar full. Drawer bhi full.
+o "Quick call?" Aisa kuch nahi hota. Snack le aao.
+o Ek haath se typing bhi ek kala hai.
+o Ek desk par teen log, matlab ek hi baat hai.
+o Desk ka snack share karte ho ya pehra dete ho?
+o Deadline khisak gayi. Pack wahin hai.
+o Accha kaam ek chhota, loud break maangta hai.
+b {p} drawer mein us charger ke paas aa jaata hai jo khoya hua hai.
+b {p} kholo aur poori row palat ke dekhegi.
+b {p} ko meeting ke agenda mein daal do. Koi mana nahi karega.
+l Sabse acchi meeting: snack meeting
+l Slow wifi ke saath bhi chalta hai
+w Pichhli call aur agli call ke beech
+w Jab subah inbox jeet jaye
+# train
+h Lambi road, loud snack
+h Snack kisne rakhe?
+h Bag check ho gaya
+h Agla station: yeh pack
+h Road trip ka pehla rule
+h Ticket? Snack? Chalo.
+h Do ghante aur?
+h Gaane on, pack open
+o Road trip ka sabse accha hissa: snack wala bag.
+o Gaadi gali se nikli bhi nahi aur snack kisne khol diye?
+o Train late hai. Snack time par hain.
+o Har trip mein ek driver, ek singer aur ek snack manager hota hai.
+o Tum window seat wale ho ya snack bag wale?
+o Kisi ne teen jacket rakhi, snack ek nahi. Hum nahi the.
+o Map bole do ghante. Pack bole usse kam.
+o Purane gaane, khuli road, aur ghoomta hua ek pack.
+o Sabse lamba safar kaunsa kiya hai?
+o Bus das minute ruki. Pack utna nahi ruka.
+o Bag upar, snack god mein.
+o Taala lagaya? Snack rakhe?
+o Safar ek kadam se shuru hota hai, aur ek khule pack se.
+o Kandhe par soya hua banda bhi iske liye uth jaata hai.
+o View ki 500 photo, snack ki ek.
+o Gaane kaun lagayega aur pack kaun pakdega?
+o Platform, chai, pack, seeti.
+o Bola tha jaldi nikalna. Hum snack leke nikle.
+o Sabse accha view khidki ke bahar. Doosra bag ke andar.
+o Ek trip ke liye kitne snack zyada hote hain?
+b {p} wahan rakho jahan driver na pahunche, baaki sab pahunchein.
+b {p} ne tumhare suitcase se zyada road dekhi hai.
+b {p} saath wali seat ko do, aakhri station tak dosti pakki.
+l Har bag mein aata hai, rukta kisi mein nahi
+l Iske saath view aur accha lagta hai
+w Jab playlist dobara shuru ho jaye
+w Ghar aur manzil ke beech kahin
+# study
+h Page 1, aur bahut baaki
+h Break time hua kya?
+h Ek chapter aur, shayad
+h Library nahi dekh rahi
+h Group study, group snack
+h Revise kiya kya?
+h Kitaab yahan, bowl wahan
+h Aaj ka asli subject
+o Time table taiyaar hai. Padhai nahi.
+o Raat ko padhte ho ya subah?
+o Group study matlab chaar kitaabein aur ek bowl.
+o Pen chalna band. Hum bhi band. Break time.
+o Sach batao, paanch minute ka break kitna lamba hota hai?
+o Pehla chapter aasaan tha. Doosre ko snack chahiye.
+o Sabka ek dost hota hai jiske paas saare notes hote hain.
+o Underline karo, kitaab band karo, pack kholo.
+o Kis subject mein sabse zyada bhookh lagti thi?
+o Study table: kitaab, lamp, paani, yeh.
+o Highlighter sookh gaya, bowl bhara hai.
+o Kal jaldi shuru karenge. Aaj snack.
+o Tum last night wale student ho ya pehle hafte wale?
+o Kahin koi student page bhi gin raha hai aur piece bhi.
+o Formula bhool jaate hain, yeh awaaz nahi.
+o Desk saaf ho gayi. Do ghante lage. Ab break.
+o Ek hi line chaar baar aur kaun padhta hai?
+o Acche break ki ek shuruaat, ek ant aur ek crunch hota hai.
+o Break ka alarm sabse pehle baja.
+o Do page aage, ek mutthi peeche.
+b Left mein {p}, right mein notes, beech mein tum.
+b Chapter ke end par {p} rakho aur uski taraf badho.
+b {p} ko exam ka kuch nahi pata, aur woh poochta bhi nahi.
+l Is chapter se sawaal nahi aayega
+l Break lo. Phir ek piece aur lo.
+w Us page ke baad jo samajh nahi aaya
+w Jab poora group chup ho jaye
+# guests
+h Kitne log aa rahe hain?
+h Table ready. Lagbhag.
+h Aao, baitho, crunch
+h Sabko kisne bulaya?
+h Accha wala bowl nikla
+h Bole the paanch minute
+h Ghanti. Bowl. Ho gaya.
+h Ek bowl, bhara ghar
+o Bole the "kuch mat banana". Humne pack khol diya.
+o Tumhare ghar kitne mehmaan matlab full house?
+o Ghanti tabhi bajti hai jab ghar bikhra ho.
+o Acchi plates nikli. Saath mein kisse bhi.
+o Mehmaan aaye toh table par sabse pehle kya rakhte ho?
+o Do aaye the. Saat ruk gaye.
+o Koi "bas hello bolne" aaya tha. Woh 4 baje ki baat hai.
+o Aunty ko bhi bowl pasand aa gaya. Aisa kabhi nahi hota.
+o Darwaze par joote, kamre mein hansi.
+o Tumhare mehmaan sab khatam karte hain ya bolte hain pet bhara hai?
+o Mezbaan sabse aakhir mein baithta hai. Bowl sabse pehle khaali.
+o "Nahi nahi, abhi khaake aaye hain." Bowl sab jaanta hai.
+o Sofa full, farsh full, bowl zyada der full nahi.
+o Tumhari family mein bina bataye bees log kaun sambhaal leta hai?
+o Ek ek mehmaan se ghar ki awaaz badhti hai.
+o Har kone mein ek bowl, kisi ko uthna nahi padega.
+o Bacche table ke neeche, bade bowl ke aas paas.
+o Ek ghanta pehle ja rahe the. Phir ek round aur ho gaya.
+o Aisa koi bye hai jo aadhe ghante se kam mein ho?
+o Bhari table ek khule pack se shuru hoti hai.
+b Pehle {p} rakho, baaki aaram se karo.
+b {p} sabko busy rakhta hai jab tak tum glass dhoondho.
+b Darwaze ke paas {p} ka bowl, phir koi sharmata nahi.
+l Maangne se pehle bhar do
+l Is bowl ke paas bye lamba hota hai
+w Jab mehmaan khaane se pehle aa jayein
+w Dinner banne se pehle wala ghanta
+# rain
+h Baadal plan leke aaye hain
+h Geele joote, garam cup
+h Bijli kadki kya?
+h Balcony wala mausam
+h Chhata khula, pack khula
+h Bahar bhi, andar bhi
+h Chhata kaun bhoola?
+h Tip, tap, crunch
+o Baadal kaale hain aur ketli ko pata hai kya karna hai.
+o Baarish se bhaagte ho ya usme chalte ho?
+o Light chali gayi. Snack yahin hai.
+o Pehli baarish, pehla cup, pehli mutthi.
+o Ghar ki har khidki par koi khada hai.
+o Pehli baarish se kya yaad aata hai?
+o Kapde bahar hain. Snack andar. Priority samjho.
+o Hum bahar nikle aur baarish shuru. Hum wapas andar.
+o Bahar baadal garje. Andar kuch aur.
+o Darwaze par geela chhata, table par sookha pack.
+o Chhat par baarish se acchi koi awaaz hai kya?
+o Bacchon ke liye paani ke gaddhe, baaki ke liye bowl.
+o Cricket cancel. Snack nahi.
+o Aasmaan grey, light peeli, bowl bhara.
+o Traffic phansa hai aur hum ghar par. Bowl idhar do.
+o Mitti ki khushboo ke liye khidki aur kaun kholta hai?
+o Ek lambi baarish, aur kisi ko kahin nahi jaana.
+o Gali nadi ban gayi, sofa naav.
+o Pehle kaagaz ki naav. Phir snack.
+o Aaj do awaazein: baarish aur bowl.
+b Sheeshe par baarish, bowl mein {p}, paon upar.
+b {p} sookha rehta hai. Bas itna hi chahiye.
+b {p} ke saath baarish dekho aur phone bajne do.
+l Baadal se bhi loud
+l Andar raho. Bowl le aao.
+w Light aane se pehle
+w Jab office bole ghar par raho
+# weekend
+h Alarm off, pack open
+h Abhi bhi Saturday hai?
+h Sofa ko shape yaad hai
+h Poora din pyjama
+h Plan? Cancel.
+h Late uthe, loud uthe
+h Monday abhi door hai
+h 10 se pehle kaun uthta hai?
+o Calendar khaali hai. Yahi plan tha.
+o Der tak sone wale ho ya 6 baje uthne wale?
+o Saturday ka ek hi kaam hai: dheere chalna.
+o Aaj ki list banayi. Usme likha hai "baitho".
+o Kapde hamein dekh rahe hain. Hum nahi dekh rahe.
+o Is weekend ke liye khud se kya promise kiya tha?
+o Gyarah baje ka nashta bhi nashta hota hai.
+o Sofa ne bulaya. Hum pehli ring par chale gaye.
+o Sunday mood: paon dheere, haath tez.
+o Ek neend ho gayi. Ek baaki hai.
+o Acche Sunday mein kitni neend honi chahiye?
+o Best plan "ghar par hi rehte hain" se shuru hota hai.
+o Chappal, dhoop, snack. Isi order mein.
+o Doston ne brunch bola. Humne bola ghar aa jao.
+o Aadha weekend nikal gaya aur hum uthe bhi nahi.
+o Sunday ko bartan kaun dhota hai? Ek dost pooch raha hai.
+o Weekend rule: koi time nahi poochega.
+o Do din, ek sofa, kuch pack.
+o Purani T-shirt, purane gaane, khula pack.
+o Sheher aaram kar raha hai. Tum bhi karo.
+b {p} balcony tak le jao aur use outing bol do.
+b {p} kuch nahi maangta. Sunday bhi nahi.
+b Din chai se shuru karo aur {p} par khatam. Ho jaata hai.
+l Mehnat bas itni: pack kholo
+l Sunday ki bhi ek awaaz hai
+w Jab bhi aakhirkaar utho
+w Sunday ki lambi, dheemi dopahar mein
+# bowl
+h Upar kya daaloge?
+h Upar crunch, please
+h Pehle chaat ya pehle yeh?
+h Bada bowl, bade plan
+h Milao, daalo, khao
+h Topping ne game jeeta
+h Chammach kisko chahiye?
+h Milao, chhidko, gayab
+o Tumhara salad bahut chup hai. Theek karo.
+o Sabse pehle isse kis par daaloge?
+o Aaj bhel? End mein yeh daalo aur suno.
+o Soup soft hai. Yeh nahi. Dono ki jamti hai.
+o Chaat ready thi. Phir humne ek cheez aur daali.
+o Akela khaate ho ya har cheez ke upar?
+o Side mein raita, upar crunch.
+o Har bowl ka ek boring kona hota hai. Iska nahi.
+o Pyaaz, tamatar, nimbu, yeh.
+o Chaat banne se pehle hi koi topping kha gaya.
+o Tumhare ghar mein chaat ka incharge kaun hai?
+o Ek bowl table ke liye, ek banane wale ke liye.
+o Thoda chhidko. Phir natak chhodo aur aur daalo.
+o Nimbu ka ek nichod aur ek loud mutthi.
+o Dahi mein daal ke dekha hai?
+o Recipe chhoti hai: kholo, daalo, khao.
+o Mehmaan ka chhota bowl, tumhara bada.
+o Chaar cheezein, aur ek shor karti hai.
+o Sach batao, tumhara snack bowl kitna bada hai?
+o Chammach saath aaya tha. Kisi ne use nahi kiya.
+b Dahi ke bowl par thoda {p} tod ke daalo aur farak suno.
+b {p} mein pyaaz, tamatar aur thoda nimbu milao.
+b {p} sabse end mein daalo, taaki awaaz bani rahe.
+l Neeche soft, upar loud
+l Garnish jo sab pehle chun lete hain
+w Table par aane se theek pehle
+w Jab dinner ko ek awaaz aur chahiye
+# gifting
+h Phool nahi, yeh le jao
+h Yeh kiske liye hai?
+h Thank you, zor se
+h Sorry pack mein aata hai
+h Hostel ka parcel, done
+h Bag bhar ke hello
+h Andar kya hai, batao?
+h Dheere se pakda do
+o Dost ke ghar ja rahe ho? Kuch aisa le jao jo bole.
+o Kisi se milne jaate ho toh kya le jaate ho?
+o Ghar se aaye parcel mein snack hota hi hai.
+o Thank you aise bolo jo aaj hi khatam ho jaye.
+o Tumhari life mein surprise pack kisko milna chahiye?
+o Gift ke liye liya tha. Phir bhookh lag gayi.
+o Kuch log mithai laate hain. Kuch log shor.
+o Us dost ke liye jo subah 5 baje lene aaya tha.
+o Dene se pehle kabhi gift khola hai?
+o Ribbon baandho. Ya mat baandho. Koi dekhega nahi.
+o Naye padosi aaye hain. Jao, hello bol aao.
+o Ek mezbaan ke liye, ek wapsi ke raaste ke liye.
+o Bag mein chhoti cheez, darwaze par badi smile.
+o Ghar se tumhe snack kaun bhejta hai?
+o Haath mein pack ho toh sorry bolna aasaan hai.
+o Birthday? Farewell? Tuesday? Sab sahi wajah hain.
+o Us cousin ke liye pack karo jo hostel ja raha hai.
+o Bolenge "iski kya zaroorat thi". Phir khol lenge.
+o Ek bag mein teen flavour, kisi ko chunna nahi padega.
+o Aisa gift jo almaari mein wapas nahi jaata.
+b {p} ko bag mein ticket aur acchi shirt ke saath rakho.
+b {p} unki desk par chhod do, naam mat likho. Samajh jayenge.
+b {p} ke do pack: ek dene ke liye, ek taaki unka na khol do.
+l Card nahi chahiye, bas crunch
+l Woh share karenge. Shayad.
+w Jab kisi ko thank you bolna baaki ho
+w Us mulaqaat ke liye jo taal rahe the
+# asks
+Pehle kaunsa wala khologe?
+Batao, isse kisse chhupaoge?
+Aaj iske saath kya kha rahe ho?
+Usko bhejo jo sabse zyada awaaz karke khaata hai.
+Subah, shaam ya aadhi raat: tumhara snack time kab hai?
+Batao tumhare ghar ek pack kitni der chalta hai.
+# ctas
+Neeche batao
+Kaun kaun aa raha hai?
+Dost ko dikhao
+Tum kaunse wale ho?
+# flavour mint
+Pudina aaya aur shor machaya
+Zubaan par thanda, kamre mein loud
+Hara, thanda, aur kabhi chup nahi
+Group ka sabse cool banda
+Pudina, ek snap ke saath
+# flavour peri peri
+Har mutthi mein thodi aag
+Paani le aao. Ya himmat.
+Teekha dost jise sab bulate hain
+Laal, teekha aur jaldi mein
+Ek piece aur seedhe baith jaoge
+# flavour himalayan salt
+Kuch fancy nahi, bas crunch
+Chutki bhar pink, dher saara shor
+Simple rakho, loud rakho
+Unke liye jo seedha aur loud pasand karte hain
+Shaant dikhta hai, chup nahi rehta
+# flavour salt pepper
+Thoda namak, thoda drama
+Pehle mirch, sawaal baad mein
+Purani jodi mein abhi bhi dum hai
+Chhote kaale daane, badi baatein
+Namak shaant hai. Mirch nahi.
+# flavour cream onion
+Baatein smooth, khaana loud
+Tameezdar pyaaz
+Soft flavour, hard crunch
+Ungliyan chaatna allowed hai
+Pehle creamy, turant crunchy
+# flavour chocolate
+Chocolate jo jawab deti hai
+Dessert, par crunch wala
+Meethi, dark aur shor wali
+Dinner khatam. Yeh nahi.
+Sabziyon ke peeche chhupa do
+# flavour other
+Ek daalo aur dekho
+Gol, crunchy, aur rakhna mushkil
+Ek bowl, zero bacha hua
+Ek lo. Rukna mushkil hai.
+Chhote piece jo chuppi bhar dein
+# festival new-year
+Purana calendar neeche, naya upar, aur table ke aas paas acche log.
+Barah mahine accha saath aur khul ke hansi mubarak.
+# festival makar-sankranti
+Majboot manjha, saaf aasmaan, aur saamne ki chhat se aati awaaz.
+Unchi patang, meethi dhoop aur meethe bol mubarak.
+# festival pongal
+Pongal ka bartan chhalke aur ghar awaazon se bhara rahe.
+Darwaze par rangeen kolam aur paas mein parivaar mubarak.
+# festival republic-day
+Jhande upar, sar unche, parivaar saath.
+Us desh ke naam jo hum sabka hai, aur un logon ke naam jo ise ghar banate hain.
+# festival id-ul-fitr
+Aapka ghar parivaar, hansi aur doosri plate se bhara rahe.
+Darwaze par gale milna aur table par meetha mubarak.
+# festival holi
+Din rangeen ho, dost paas hon, aur safed shirt ka kuch na bache.
+Gulaabi gaal, loud gaane aur accha saath mubarak.
+# festival vaisakhi
+Dhol zor se baje aur poora parivaar naache.
+Rangeen pagdiyan, badi smile aur bhara aangan mubarak.
+# festival independence-day
+Aasmaan mein patang, aur sabse upar tiranga.
+Azaadi, parivaar aur un gaanon ke naam jo sabko yaad hain.
+# festival raksha-bandhan
+Har behen ke naam jo raakhi baandhti hai, aur har bhai ke naam jo gift bhool jaata hai.
+Purane mazaak, chhoti ladaiyan aur ek pakka dhaaga mubarak.
+# festival janmashtami
+Handi oonchi ho aur neeche ki team mazboot.
+Bansuri, ghantiyan aur thodi si shararat mubarak.
+# festival ganesh-chaturthi
+Bappa acchi shuruaat aur mehmaanon se bhara ghar laayein.
+Dhol, modak aur darwaze par padosi mubarak.
+# festival onam
+Aapka pookalam rangeen ho aur sadya lambi chale.
+Naav, geet aur sabka waqt par ghar aana mubarak.
+# festival dussehra
+Acchai jeete, aaj bhi aur aam dinon mein bhi.
+Roshan shaam aur mele mein acchi jagah mubarak.
+# festival diwali
+Diyon ki kataar, khule darwaze aur apne log mubarak.
+Roshni bahut ho aur shaam ko koi jaldi na ho.
+# festival bhai-dooj
+Lambi baatein, purane kisse aur thodi aur khinchai mubarak.
+Un bhai behnon ke naam jo door rehte hain aur aaj bhi call karte hain.
+# festival guru-nanak-jayanti
+Har ghar mein roshni ho aur table par sabke liye jagah.
+Shaant mann aur accha saath mubarak.
+# festival christmas
+Tree par ek star ho aur sabke liye ek kursi.
+Garam shaamein, purane carol aur accha saath mubarak.

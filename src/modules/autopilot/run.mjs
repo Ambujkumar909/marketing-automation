@@ -18,7 +18,8 @@ import { DIMS, seeded } from '../intel/playbook.mjs'
 import { localDay } from '../intel/calendar.mjs'
 import { MOMENTS } from './lines.mjs'
 import { allowed, compose, refusal, signedChannel, signedFacts, signedStudio, slotsFor } from './words.mjs'
-import { RULES, TRIP_TEXT, addDays, freePlaces, resumeAt, themeArms, verdict, writeRecipe } from './plan.mjs'
+import { keysOf, captionKey, loadPast, pictureKey, takeKeys, textKey } from './once.mjs'
+import { LOW_DAYS, RULES, TRIP_TEXT, addDays, freePlaces, resumeAt, supply, themeArms, verdict, writeRecipe } from './plan.mjs'
 
 const MIN = 60_000
 const DAY = 86400_000
@@ -88,6 +89,8 @@ export async function unfit(tx, s, row, post, limit, now = new Date()) {
   const concept = c.concepts[c.chosen]
   const no = refusal({ signed: s.signed, off: s.off_lines, recipe: row.recipe, caption: post.caption, concept, productId: c.product_id })
   if (no) return no
+  const past = (s.past ??= await loadPast(tx))
+  if (keysOf({ caption: post.caption, recipe: row.recipe, concept }).some((k) => past.has(k, post))) return 'The same caption or picture was posted before.'
   // Read once a round, however many posts wait.
   const live = (s.live ??= signedStudio(await studio(tx, { now }), s.signed))
   if (!live.products.some((p) => p.id === c.product_id)) return 'The product is switched off.'
@@ -112,35 +115,43 @@ export async function lastWord(tx, post, limit, now) {
   return unfit(tx, s, row, post, limit, now)
 }
 
-const recipes = (tx) => tx`select recipe, policy_hash from autopilot_posts where status <> 'dropped' or kind in ('unconfirmed') order by scheduled_at desc limit 200`
+/** For the publisher, in the step that marks the post as being sent: its caption and picture are its own from here on. */
+export async function takeWords(tx, post) {
+  const [a] = await tx`select x.recipe, c.concepts->c.chosen concept from autopilot_posts x join creatives c on c.post_id = x.post_id where x.post_id = ${post.id}`
+  return Boolean(a) && takeKeys(tx, post.org_id, post.id, keysOf({ caption: post.caption, recipe: a.recipe, concept: a.concept }))
+}
+/** A post a person made: noted, so that autopilot never says the same. Repeating oneself by hand is a person's choice. */
+export const noteCaption = (tx, post) => { const k = captionKey(post.caption); return k ? takeKeys(tx, post.org_id, post.id, [k]) : true }
 
 /**
- * Words and up to three designs for one place, or a reason why there are none. When every caption that fits was
- * used in the last 60 days, one from more than three weeks ago may come back. A greeting that cannot be drawn
- * becomes an ordinary post.
+ * Words and up to three designs for one place, or a reason why there are none. Never a caption, a text or a
+ * picture that another post had; post: the one these are for, whose own may be used again as it never went out.
+ * A greeting that cannot be drawn, or was sent in all its texts, becomes an ordinary post.
  */
 function design(o) {
-  let d = attempt(o)
-  if (d.reason && o.festival) d = attempt({ ...o, festival: null })
-  if (d.reason && o.recent) d = attempt({ ...o, festival: null, captions: o.recent })
-  return d
+  const d = attempt(o)
+  return d.reason && o.festival ? attempt({ ...o, festival: null }) : d
 }
-function attempt({ signed, off, studioData, playbook, arms, history, results, captions, at, timeZone, festival, carousel, plain, normal, skipProduct = null, now }) {
+const USED_UP = 'Every line that fits has been posted once, and Relay never repeats one. New lines are needed.'
+function attempt({ signed, off, studioData, playbook, arms, past, post = null, results, at, timeZone, festival, carousel, plain, normal, skipProduct = null, now }) {
   const lines = allowed(signed, off)
   let products = studioData.products
   if (skipProduct && products.length > 1) products = products.filter((p) => p.id !== skipProduct)
+  const taken = (r) => past.has(textKey(r), post)
   let why = 'No product you signed for has a usable photo yet.'
   // The product shown longest ago first; the next one when this one has nothing to draw.
   for (const product of [...products].sort((a, b) => (+a.lastUsed || 0) - (+b.lastUsed || 0) || a.id.localeCompare(b.id))) {
     for (let i = 0; i < 6; i++) {
-      const written = festival ? { recipe: { product: product.id, festival }, picks: {} } : writeRecipe({ lines, product, at, timeZone, playbook, arms, history, results, normal, plain })
-      if (!written) { why = 'No signed line suits this time of day.'; break }
+      const text = festival && (lines.festivals[festival]?.[2] || []).find((body) => !taken({ festival, body }))
+      if (festival && !text) { why = 'Every text for this festival was posted in an earlier year.'; break }
+      const written = festival ? { recipe: { product: product.id, festival, body: text }, picks: {} } : writeRecipe({ lines, product, at, timeZone, playbook, arms, history: past.recipes, taken, results, normal, plain })
+      if (!written) { why = writeRecipe({ lines, product, at, timeZone, playbook, arms, normal }) ? USED_UP : 'No signed line suits this time of day.'; break }
       const made = compose(signed, written.recipe)
-      if (captions.has(made.caption)) { why = 'Every line that fits was used lately.'; continue }
+      if (past.has(captionKey(made.caption), post)) { why = USED_UP; continue }
       const medium = made.medium || (carousel && !plain ? 'carousel' : 'photo')
       const pick = shortlist({ ...studioData, products, want: { medium, productId: product.id, question: /[?？]$/.test(made.words.hook) }, n: 12, seed: Math.floor(Math.abs(normal()) * 1e6), now })
       if (pick.reason) { why = pick.reason; break }
-      const options = pick.options.map((o) => ({ ...o, slots: slotsFor(o.template, made.words) })).filter((o) => o.slots)
+      const options = pick.options.map((o) => ({ ...o, slots: slotsFor(o.template, made.words) })).filter((o) => o.slots && !past.has(pictureKey(o), post))
       if (!options.length) { why = `${label(product)} needs another photo for these words.`; continue }
       // Three different designs first, then the same with other photos.
       const seen = new Set()
@@ -168,6 +179,12 @@ function planOf(d, { at, day, playbookRules, labels }) {
     predicted, problems: [],
     plan: { theme, format: picks.format.value, hook: picks.hook?.value ?? null, slot: picks.slot?.value ?? null, predicted, day, themeLabel: labels[theme] || theme, medium: carousel ? 'carousel' : 'photo', time: picks.slot ? slotWords(picks.slot.value) : null, range: null, why, brief: { hookLine: d.words.hook, cta: d.words.cta ?? null, visual: null, beats: [] }, picks, evidence: [], ads: [], moment: d.recipe.moment ?? null, at: at.toISOString() },
   }
+}
+
+/** Counts a new plan as posted for the rest of the round, with every design it may end up in. */
+function planned(past, id, d) {
+  past.recipes.unshift(d.recipe)
+  for (const k of [captionKey(d.caption), textKey(d.recipe), ...d.concepts.map(pictureKey)]) past.add(k, id)
 }
 
 /** Puts a design on the post and queues its drawing. No model writes anything: the words are there already. */
@@ -229,13 +246,10 @@ export async function runAutopilot(sql, orgId, { now = new Date(), seed = null, 
       const wide = gaps.themes.filter((g) => g.enough && g.gap > 1).map((g) => g.slug)
       const lines = allowed(s.signed, s.off_lines)
       const themes = [...new Set(Object.keys(lines.moments).map((m) => MOMENTS[m].theme))]
-      const past = await tx`select caption, coalesce(published_at, scheduled_at, created_at) > ${new Date(now - 21 * DAY)} recent from posts where coalesce(published_at, scheduled_at, created_at) > ${new Date(now - 60 * DAY)}`
-      const captions = new Set(past.map((x) => x.caption))
-      const recent = new Set(past.filter((x) => x.recent).map((x) => x.caption))
       return (kit = {
         signed: s.signed, off: s.off_lines, studioData: signedStudio(await studio(tx, { now }), s.signed), playbook, rules, arms: themeArms(playbook, themes, { rising, gaps: wide }),
         labels: Object.fromEntries(cats.map((c) => [c.slug, c.label])),
-        history: (await recipes(tx)).map((x) => x.recipe), captions, recent, timeZone: s.timezone, normal, now,
+        past: (s.past ??= await loadPast(tx)), timeZone: s.timezone, normal, now,
         results: await tx`select pp.plan->>'moment' moment, pp.outcome::float outcome from post_plans pp where pp.outcome is not null and pp.plan->>'moment' is not null order by pp.settled_at desc limit 200`,
       })
     }
@@ -320,17 +334,15 @@ export async function runAutopilot(sql, orgId, { now = new Date(), seed = null, 
       const tries = withdrawn ? 0 : row.tries + 1
       if (tries >= RULES.tries) { await end('picture', why); continue }
       const k = await tools()
-      // Its own caption may be used again: it never went out. The last try is an ordinary post in the plainest words.
+      // The last try is an ordinary post in the plainest words.
       const plain = tries === RULES.tries - 1
-      const without = (set) => new Set([...set].filter((x) => x !== p.caption))
-      const d = design({ ...k, captions: without(k.captions), recent: without(k.recent), at: row.scheduled_at, festival: plain || /festival/.test(why) ? null : row.recipe.festival, carousel: false, plain, skipProduct: row.recipe.product })
+      const d = design({ ...k, post: p, at: row.scheduled_at, festival: plain || /festival/.test(why) ? null : row.recipe.festival, carousel: false, plain, skipProduct: row.recipe.product })
       if (d.reason) { await end('picture', `${why} ${d.reason}`); continue }
       await tx`update posts set caption = ${d.caption}, updated_at = ${now}, version = version + 1 where id = ${p.id}`
       await savePlan(tx, orgId, p.id, planOf(d, { at: row.scheduled_at, day: row.day, playbookRules: k.rules, labels: k.labels }))
       await tx`update autopilot_posts set recipe = ${tx.json(d.recipe)}, tries = ${tries}, reason = ${String(why).slice(0, 500)}, policy_hash = ${hash}, updated_at = ${now} where day = ${row.day}::date and n = ${row.n}`
       await start(tx, orgId, p.id, d)
-      k.history.unshift(d.recipe)
-      k.captions.add(d.caption)
+      planned(k.past, p.id, d)
       r.retried++
     }
 
@@ -381,9 +393,7 @@ export async function runAutopilot(sql, orgId, { now = new Date(), seed = null, 
         if (fest) await tx`insert into calendar_drafts ${tx({ org_id: orgId, ref: fest.ref, post_id: p.id })} on conflict (org_id, ref) do update set post_id = excluded.post_id`
         await savePlan(tx, orgId, p.id, planOf(d, { at: f.at, day: f.day, playbookRules: k.rules, labels: k.labels }))
         await start(tx, orgId, p.id, d)
-        k.history.unshift(d.recipe)
-        k.captions.add(d.caption)
-        k.recent.add(d.caption)
+        planned(k.past, p.id, d)
         // The next product's turn, also within this round.
         const shown = k.studioData.products.find((x) => x.id === d.product.id)
         if (shown) shown.lastUsed = now
@@ -401,12 +411,22 @@ export async function runAutopilot(sql, orgId, { now = new Date(), seed = null, 
         r.quiet = { kind: 'quiet', reason: idle || d?.reason || 'The posts could not be made in time.' }
       }
     }
+    // Told once, a month ahead, when first lines will start to come back, and again when nothing unused will be left.
+    if (kit && !s.paused) {
+      const left = supply({ lines: allowed(s.signed, s.off_lines), history: s.past.recipes, taken: (x) => s.past.has(textKey(x)), perDay: s.per_day, times: s.times, products: s.signed.products, now, timeZone: s.timezone })
+      const low = left.all < LOW_DAYS ? 'all' : left.first < LOW_DAYS ? 'first' : null
+      if (low && low !== s.lines_low && s.lines_low !== 'all') {
+        await tx`update autopilot set lines_low = ${low}`
+        r.low = { kind: 'lines', low, days: low === 'all' ? left.all : left.first }
+      }
+    }
     if (idle !== s.idle) await tx`update autopilot set idle = ${idle}, updated_at = ${now}`
     return { ...r, idle }
   })
   for (const e of events) await audit(sql, { orgId, action: e.action, targetType: e.target ? 'post' : 'automation', targetId: e.target ?? null, meta: e.meta })
   if (out.tripped) await notify?.(out.tripped)
   if (out.quiet) await notify?.(out.quiet)
+  if (out.low) await notify?.(out.low)
   return out
 }
 

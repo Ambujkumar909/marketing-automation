@@ -19,7 +19,7 @@ function lineList(lines, off) {
     ...Object.entries(lines.moments).map(([id, m]) => ({ title: MOMENTS[id]?.label || id, parts: Object.entries(LINE_PARTS).map(([k, name]) => ({ name, lines: m[k].map(row) })) })),
     { title: 'About the flavour', parts: Object.entries(lines.flavours).map(([k, x]) => ({ name: k === 'other' ? 'Any other flavour' : k, lines: x.map(row) })) },
     { title: 'Asking people to join in', parts: [{ name: 'On the picture', lines: lines.ctas.map(row) }, { name: 'Caption', lines: lines.asks.map(row) }] },
-    { title: 'Festivals', parts: Object.values(lines.festivals).map((f) => ({ name: f[0], lines: f.slice(1).map(row) })) },
+    { title: 'Festivals', parts: Object.values(lines.festivals).map((f) => ({ name: f[0], lines: f.slice(1).flat().map(row) })) },
   ]
 }
 const everyLine = (lines) => new Set(lineList(lines, []).flatMap((g) => g.parts.flatMap((p) => p.lines.map((l) => l.text))).concat(Object.values(lines.festivals).map((f) => f[0])))
@@ -106,7 +106,7 @@ export function routes(app) {
       const cleared = await clearQueue(tx, ctx.org.id, 'Autopilot was signed again.')
       const p = { org_id: ctx.org.id, action: 'autopilot', ...row, policy_hash: hash }
       await tx`insert into automation_policies ${tx(p)} on conflict (org_id, action) do update set ${tx({ ...row, policy_hash: hash })}`
-      const s = { per_day: perDay, times: sorted, carousel_share: share, signed: tx.json(signed), off_lines: struck, trip_kind: null, resume_at: null, resumed_at: null, idle: null, quiet_at: null, updated_at: at }
+      const s = { per_day: perDay, times: sorted, carousel_share: share, signed: tx.json(signed), off_lines: struck, trip_kind: null, resume_at: null, resumed_at: null, idle: null, quiet_at: null, lines_low: null, updated_at: at }
       await tx`insert into autopilot ${tx({ org_id: ctx.org.id, ...s })} on conflict (org_id) do update set ${tx(s)}`
       await setReplies(tx, ctx, replies, at)
       return { on: true, policy: hash, cleared, products: signed.products.length }
@@ -131,7 +131,7 @@ export function routes(app) {
 
   // Strikes lines out, or brings back ones that were signed. What is queued is planned again without them.
   app.route('PUT', '/api/v1/autopilot/lines', { perm: 'automation.manage' }, async (ctx) => {
-    if (!Array.isArray(ctx.body.off) || ctx.body.off.length > 1000 || ctx.body.off.some((x) => typeof x !== 'string')) throw bad('Send the lines to leave out.')
+    if (!Array.isArray(ctx.body.off) || ctx.body.off.length > 2000 || ctx.body.off.some((x) => typeof x !== 'string')) throw bad('Send the lines to leave out.')
     const n = await ctx.tx(async (tx) => {
       await holdRounds(tx, ctx.org.id)
       const [s] = await tx`select signed, times, carousel_share from autopilot for update`

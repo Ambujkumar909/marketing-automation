@@ -26,6 +26,8 @@ create table autopilot (
   trips jsonb not null default '[]',
   -- Why nothing is being planned right now, in words for the page.
   idle text,
+  -- What the owner was told about lines running out: 'first' (opening lines soon come back), 'all' (soon nothing is left).
+  lines_low text check (lines_low in ('first','all')),
   -- When the owner was told that nothing has gone out for a while; empty again after the next post.
   quiet_at timestamptz,
   updated_at timestamptz not null default now()
@@ -54,10 +56,20 @@ create table autopilot_posts (
 );
 create unique index on autopilot_posts (post_id) where post_id is not null;
 
+-- What was posted, once and for all: the caption, the opening with its text, and the finished picture, as short
+-- fingerprints. The key is the promise that none goes out twice. Kept when a post or a channel is deleted.
+create table posted_once (
+  org_id uuid not null references orgs on delete cascade,
+  key text not null check (length(key) <= 60),
+  post_id uuid not null,
+  at timestamptz not null default now(),
+  primary key (org_id, key)
+);
+
 do $$
 declare t text;
 begin
-  foreach t in array array['autopilot','autopilot_posts'] loop
+  foreach t in array array['autopilot','autopilot_posts','posted_once'] loop
     execute format('alter table %I enable row level security', t);
     execute format('alter table %I force row level security', t);
     execute format('create policy tenant on %I using (app_system() or org_id = app_org()) with check (app_system() or org_id = app_org())', t);

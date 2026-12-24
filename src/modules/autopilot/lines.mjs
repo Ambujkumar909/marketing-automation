@@ -10,6 +10,8 @@
 // hooks: big words on the picture. openers: first line of the caption. lines, when: slides 2 and 3.
 // parts and days say when a moment makes sense; months are 1 to 12; not: flavours it does not suit.
 
+import { readFileSync } from 'node:fs'
+
 export const LANGUAGES = ['english', 'hinglish', 'hindi']
 
 export const MOMENTS = {
@@ -142,23 +144,23 @@ const english = {
     other: ['Every piece has something to say', 'Small round pieces, big round noise', 'Blink and the bowl is empty'],
   },
   festivals: {
-    'new-year': ['Happy New Year', 'Happy New Year from all of us at {b}.', 'May the year ahead be loud, warm and full of good company.', 'Here is to a crunchy year'],
-    'makar-sankranti': ['Happy Makar Sankranti', 'Happy Makar Sankranti from all of us at {b}.', 'Kites up, til laddoos out, everyone on the terrace.', 'See you on the terrace'],
-    pongal: ['Happy Pongal', 'Happy Pongal from all of us at {b}.', 'Wishing your home warmth, plenty and a table full of people.', 'Warm wishes to your home'],
-    'republic-day': ['Happy Republic Day', 'Happy Republic Day from all of us at {b}.', 'Wishing you a proud and happy day with the people you love.', 'With pride, from our family'],
-    'id-ul-fitr': ['Eid Mubarak', 'Eid Mubarak from all of us at {b}.', 'Wishing you a day of open doors, full plates and good company.', 'Warm wishes to your home'],
-    holi: ['Happy Holi', 'Happy Holi from all of us at {b}.', 'Play with colour, look after each other and keep the snacks dry.', 'Colours first, snacks after'],
-    vaisakhi: ['Happy Vaisakhi', 'Happy Vaisakhi from all of us at {b}.', 'Wishing you music, dancing and a full table.', 'Warm wishes to your home'],
-    'independence-day': ['Happy Independence Day', 'Happy Independence Day from all of us at {b}.', 'Wishing you a proud and happy day with the people you love.', 'With pride, from our family'],
-    'raksha-bandhan': ['Happy Raksha Bandhan', 'Happy Raksha Bandhan from all of us at {b}.', 'For the one who stole your snacks and still has your back.', 'For the one who stole your snacks'],
-    janmashtami: ['Happy Janmashtami', 'Happy Janmashtami from all of us at {b}.', 'Wishing your home music, joy and togetherness.', 'Warm wishes to your home'],
-    'ganesh-chaturthi': ['Happy Ganesh Chaturthi', 'Happy Ganesh Chaturthi from all of us at {b}.', 'Wishing your home joy, music and many visitors.', 'Warm wishes to your home'],
-    onam: ['Happy Onam', 'Happy Onam from all of us at {b}.', 'Wishing you flowers at the door and everyone at the table.', 'Warm wishes to your home'],
-    dussehra: ['Happy Dussehra', 'Happy Dussehra from all of us at {b}.', 'Wishing you a bright day with the people you love.', 'Warm wishes to your home'],
-    diwali: ['Happy Diwali', 'Happy Diwali from all of us at {b}.', 'May your home be bright, your evenings long and your guests hungry.', 'Light the lamps, call everyone'],
-    'bhai-dooj': ['Happy Bhai Dooj', 'Happy Bhai Dooj from all of us at {b}.', 'For the one you argue with and never stop feeding.', 'For the one you fight with most'],
-    'guru-nanak-jayanti': ['Happy Gurpurab', 'Happy Gurpurab from all of us at {b}.', 'Wishing your home peace, kindness and togetherness.', 'Warm wishes to your home'],
-    christmas: ['Merry Christmas', 'Merry Christmas from all of us at {b}.', 'Wishing you lights, songs and a table full of people.', 'Warm wishes to your home'],
+    'new-year': ['Happy New Year', 'Happy New Year from all of us at {b}.', ['May the year ahead be loud, warm and full of good company.'], 'Here is to a crunchy year'],
+    'makar-sankranti': ['Happy Makar Sankranti', 'Happy Makar Sankranti from all of us at {b}.', ['Kites up, til laddoos out, everyone on the terrace.'], 'See you on the terrace'],
+    pongal: ['Happy Pongal', 'Happy Pongal from all of us at {b}.', ['Wishing your home warmth, plenty and a table full of people.'], 'Warm wishes to your home'],
+    'republic-day': ['Happy Republic Day', 'Happy Republic Day from all of us at {b}.', ['Wishing you a proud and happy day with the people you love.'], 'With pride, from our family'],
+    'id-ul-fitr': ['Eid Mubarak', 'Eid Mubarak from all of us at {b}.', ['Wishing you a day of open doors, full plates and good company.'], 'Warm wishes to your home'],
+    holi: ['Happy Holi', 'Happy Holi from all of us at {b}.', ['Play with colour, look after each other and keep the snacks dry.'], 'Colours first, snacks after'],
+    vaisakhi: ['Happy Vaisakhi', 'Happy Vaisakhi from all of us at {b}.', ['Wishing you music, dancing and a full table.'], 'Warm wishes to your home'],
+    'independence-day': ['Happy Independence Day', 'Happy Independence Day from all of us at {b}.', ['Wishing you a proud and happy day with the people you love.'], 'With pride, from our family'],
+    'raksha-bandhan': ['Happy Raksha Bandhan', 'Happy Raksha Bandhan from all of us at {b}.', ['For the one who stole your snacks and still has your back.'], 'For the one who stole your snacks'],
+    janmashtami: ['Happy Janmashtami', 'Happy Janmashtami from all of us at {b}.', ['Wishing your home music, joy and togetherness.'], 'Warm wishes to your home'],
+    'ganesh-chaturthi': ['Happy Ganesh Chaturthi', 'Happy Ganesh Chaturthi from all of us at {b}.', ['Wishing your home joy, music and many visitors.'], 'Warm wishes to your home'],
+    onam: ['Happy Onam', 'Happy Onam from all of us at {b}.', ['Wishing you flowers at the door and everyone at the table.'], 'Warm wishes to your home'],
+    dussehra: ['Happy Dussehra', 'Happy Dussehra from all of us at {b}.', ['Wishing you a bright day with the people you love.'], 'Warm wishes to your home'],
+    diwali: ['Happy Diwali', 'Happy Diwali from all of us at {b}.', ['May your home be bright, your evenings long and your guests hungry.'], 'Light the lamps, call everyone'],
+    'bhai-dooj': ['Happy Bhai Dooj', 'Happy Bhai Dooj from all of us at {b}.', ['For the one you argue with and never stop feeding.'], 'For the one you fight with most'],
+    'guru-nanak-jayanti': ['Happy Gurpurab', 'Happy Gurpurab from all of us at {b}.', ['Wishing your home peace, kindness and togetherness.'], 'Warm wishes to your home'],
+    christmas: ['Merry Christmas', 'Merry Christmas from all of us at {b}.', ['Wishing you lights, songs and a table full of people.'], 'Warm wishes to your home'],
   },
 }
 
@@ -275,23 +277,23 @@ const hinglish = {
     other: ['Har piece kuch bolta hai', 'Chhote gol piece, bada gol shor', 'Palak jhapki, bowl khaali'],
   },
   festivals: {
-    'new-year': ['Happy New Year', '{b} parivaar ki taraf se Happy New Year.', 'Naya saal hansi, shor aur apnon se bhara ho.', 'Saal crunchy rahe'],
-    'makar-sankranti': ['Happy Makar Sankranti', '{b} parivaar ki taraf se Happy Makar Sankranti.', 'Patang upar, til ke laddoo bahar, sab chhat par.', 'Chhat par milte hain'],
-    pongal: ['Happy Pongal', '{b} parivaar ki taraf se Happy Pongal.', 'Aapke ghar mein khushi aur table par sab log hon.', 'Aapke ghar ko shubhkamnayein'],
-    'republic-day': ['Happy Republic Day', '{b} parivaar ki taraf se Happy Republic Day.', 'Apnon ke saath garv aur khushi ka din mubarak.', 'Garv ke saath, hamare parivaar se'],
-    'id-ul-fitr': ['Eid Mubarak', '{b} parivaar ki taraf se Eid Mubarak.', 'Khule darwaze, bhari plates aur apnon ka saath mubarak.', 'Aapke ghar ko dher saari duaein'],
-    holi: ['Happy Holi', '{b} parivaar ki taraf se Happy Holi.', 'Rang khelo, ek doosre ka khayal rakho, aur snacks sookhe rakho.', 'Pehle rang, phir snacks'],
-    vaisakhi: ['Happy Vaisakhi', '{b} parivaar ki taraf se Happy Vaisakhi.', 'Dhol, bhangra aur bhari table mubarak.', 'Aapke ghar ko shubhkamnayein'],
-    'independence-day': ['Happy Independence Day', '{b} parivaar ki taraf se Happy Independence Day.', 'Apnon ke saath garv aur khushi ka din mubarak.', 'Garv ke saath, hamare parivaar se'],
-    'raksha-bandhan': ['Happy Raksha Bandhan', '{b} parivaar ki taraf se Happy Raksha Bandhan.', 'Uske liye jo snacks churata hai aur saath bhi deta hai.', 'Snacks churane wale ke liye'],
-    janmashtami: ['Happy Janmashtami', '{b} parivaar ki taraf se Happy Janmashtami.', 'Aapke ghar mein sangeet, khushi aur saath bana rahe.', 'Aapke ghar ko shubhkamnayein'],
-    'ganesh-chaturthi': ['Ganpati Bappa Morya', '{b} parivaar ki taraf se Happy Ganesh Chaturthi.', 'Aapke ghar mein khushi, sangeet aur mehmaan bane rahein.', 'Aapke ghar ko shubhkamnayein'],
-    onam: ['Happy Onam', '{b} parivaar ki taraf se Happy Onam.', 'Darwaze par phool aur table par sab log mubarak.', 'Aapke ghar ko shubhkamnayein'],
-    dussehra: ['Happy Dussehra', '{b} parivaar ki taraf se Happy Dussehra.', 'Apnon ke saath ek roshan din mubarak.', 'Aapke ghar ko shubhkamnayein'],
-    diwali: ['Happy Diwali', '{b} parivaar ki taraf se Happy Diwali.', 'Ghar roshan, shaamein lambi aur mehmaan bhookhe rahein.', 'Diye jalao, sabko bulao'],
-    'bhai-dooj': ['Happy Bhai Dooj', '{b} parivaar ki taraf se Happy Bhai Dooj.', 'Uske liye jisse ladte bhi ho aur khilate bhi ho.', 'Sabse zyada ladne wale ke liye'],
-    'guru-nanak-jayanti': ['Happy Gurpurab', '{b} parivaar ki taraf se Happy Gurpurab.', 'Aapke ghar mein shaanti, daya aur saath bana rahe.', 'Aapke ghar ko shubhkamnayein'],
-    christmas: ['Merry Christmas', '{b} parivaar ki taraf se Merry Christmas.', 'Roshni, gaane aur bhari table mubarak.', 'Aapke ghar ko shubhkamnayein'],
+    'new-year': ['Happy New Year', '{b} parivaar ki taraf se Happy New Year.', ['Naya saal hansi, shor aur apnon se bhara ho.'], 'Saal crunchy rahe'],
+    'makar-sankranti': ['Happy Makar Sankranti', '{b} parivaar ki taraf se Happy Makar Sankranti.', ['Patang upar, til ke laddoo bahar, sab chhat par.'], 'Chhat par milte hain'],
+    pongal: ['Happy Pongal', '{b} parivaar ki taraf se Happy Pongal.', ['Aapke ghar mein khushi aur table par sab log hon.'], 'Aapke ghar ko shubhkamnayein'],
+    'republic-day': ['Happy Republic Day', '{b} parivaar ki taraf se Happy Republic Day.', ['Apnon ke saath garv aur khushi ka din mubarak.'], 'Garv ke saath, hamare parivaar se'],
+    'id-ul-fitr': ['Eid Mubarak', '{b} parivaar ki taraf se Eid Mubarak.', ['Khule darwaze, bhari plates aur apnon ka saath mubarak.'], 'Aapke ghar ko dher saari duaein'],
+    holi: ['Happy Holi', '{b} parivaar ki taraf se Happy Holi.', ['Rang khelo, ek doosre ka khayal rakho, aur snacks sookhe rakho.'], 'Pehle rang, phir snacks'],
+    vaisakhi: ['Happy Vaisakhi', '{b} parivaar ki taraf se Happy Vaisakhi.', ['Dhol, bhangra aur bhari table mubarak.'], 'Aapke ghar ko shubhkamnayein'],
+    'independence-day': ['Happy Independence Day', '{b} parivaar ki taraf se Happy Independence Day.', ['Apnon ke saath garv aur khushi ka din mubarak.'], 'Garv ke saath, hamare parivaar se'],
+    'raksha-bandhan': ['Happy Raksha Bandhan', '{b} parivaar ki taraf se Happy Raksha Bandhan.', ['Uske liye jo snacks churata hai aur saath bhi deta hai.'], 'Snacks churane wale ke liye'],
+    janmashtami: ['Happy Janmashtami', '{b} parivaar ki taraf se Happy Janmashtami.', ['Aapke ghar mein sangeet, khushi aur saath bana rahe.'], 'Aapke ghar ko shubhkamnayein'],
+    'ganesh-chaturthi': ['Ganpati Bappa Morya', '{b} parivaar ki taraf se Happy Ganesh Chaturthi.', ['Aapke ghar mein khushi, sangeet aur mehmaan bane rahein.'], 'Aapke ghar ko shubhkamnayein'],
+    onam: ['Happy Onam', '{b} parivaar ki taraf se Happy Onam.', ['Darwaze par phool aur table par sab log mubarak.'], 'Aapke ghar ko shubhkamnayein'],
+    dussehra: ['Happy Dussehra', '{b} parivaar ki taraf se Happy Dussehra.', ['Apnon ke saath ek roshan din mubarak.'], 'Aapke ghar ko shubhkamnayein'],
+    diwali: ['Happy Diwali', '{b} parivaar ki taraf se Happy Diwali.', ['Ghar roshan, shaamein lambi aur mehmaan bhookhe rahein.'], 'Diye jalao, sabko bulao'],
+    'bhai-dooj': ['Happy Bhai Dooj', '{b} parivaar ki taraf se Happy Bhai Dooj.', ['Uske liye jisse ladte bhi ho aur khilate bhi ho.'], 'Sabse zyada ladne wale ke liye'],
+    'guru-nanak-jayanti': ['Happy Gurpurab', '{b} parivaar ki taraf se Happy Gurpurab.', ['Aapke ghar mein shaanti, daya aur saath bana rahe.'], 'Aapke ghar ko shubhkamnayein'],
+    christmas: ['Merry Christmas', '{b} parivaar ki taraf se Merry Christmas.', ['Roshni, gaane aur bhari table mubarak.'], 'Aapke ghar ko shubhkamnayein'],
   },
 }
 
@@ -408,24 +410,38 @@ const hindi = {
     other: ['हर टुकड़ा कुछ बोलता है', 'छोटे गोल टुकड़े, बड़ा गोल शोर', 'पलक झपकी, कटोरा ख़ाली'],
   },
   festivals: {
-    'new-year': ['नया साल मुबारक', '{b} परिवार की तरफ़ से नया साल मुबारक।', 'नया साल हँसी, शोर और अपनों से भरा हो।', 'साल कुरकुरा रहे'],
-    'makar-sankranti': ['शुभ मकर संक्रांति', '{b} परिवार की तरफ़ से शुभ मकर संक्रांति।', 'पतंग ऊपर, तिल के लड्डू बाहर, सब छत पर।', 'छत पर मिलते हैं'],
-    pongal: ['पोंगल की शुभकामनाएँ', '{b} परिवार की तरफ़ से पोंगल की शुभकामनाएँ।', 'आपके घर में ख़ुशी और मेज़ पर सब लोग हों।', 'आपके घर को शुभकामनाएँ'],
-    'republic-day': ['गणतंत्र दिवस मुबारक', '{b} परिवार की तरफ़ से गणतंत्र दिवस की शुभकामनाएँ।', 'अपनों के साथ गर्व और ख़ुशी का दिन मुबारक।', 'गर्व के साथ, हमारे परिवार से'],
-    'id-ul-fitr': ['ईद मुबारक', '{b} परिवार की तरफ़ से ईद मुबारक।', 'खुले दरवाज़े, भरी थालियाँ और अपनों का साथ मुबारक।', 'आपके घर को ढेर सारी दुआएँ'],
-    holi: ['होली मुबारक', '{b} परिवार की तरफ़ से होली मुबारक।', 'रंग खेलो, एक-दूसरे का ख़याल रखो, और स्नैक्स सूखे रखो।', 'पहले रंग, फिर स्नैक्स'],
-    vaisakhi: ['बैसाखी मुबारक', '{b} परिवार की तरफ़ से बैसाखी मुबारक।', 'ढोल, भांगड़ा और भरी मेज़ मुबारक।', 'आपके घर को शुभकामनाएँ'],
-    'independence-day': ['स्वतंत्रता दिवस मुबारक', '{b} परिवार की तरफ़ से स्वतंत्रता दिवस की शुभकामनाएँ।', 'अपनों के साथ गर्व और ख़ुशी का दिन मुबारक।', 'गर्व के साथ, हमारे परिवार से'],
-    'raksha-bandhan': ['रक्षाबंधन मुबारक', '{b} परिवार की तरफ़ से रक्षाबंधन की शुभकामनाएँ।', 'उसके लिए जो स्नैक्स चुराता है और साथ भी देता है।', 'स्नैक्स चुराने वाले के लिए'],
-    janmashtami: ['शुभ जन्माष्टमी', '{b} परिवार की तरफ़ से शुभ जन्माष्टमी।', 'आपके घर में संगीत, ख़ुशी और साथ बना रहे।', 'आपके घर को शुभकामनाएँ'],
-    'ganesh-chaturthi': ['गणपति बप्पा मोरया', '{b} परिवार की तरफ़ से गणेश चतुर्थी की शुभकामनाएँ।', 'आपके घर में ख़ुशी, संगीत और मेहमान बने रहें।', 'आपके घर को शुभकामनाएँ'],
-    onam: ['ओणम की शुभकामनाएँ', '{b} परिवार की तरफ़ से ओणम की शुभकामनाएँ।', 'दरवाज़े पर फूल और मेज़ पर सब लोग मुबारक।', 'आपके घर को शुभकामनाएँ'],
-    dussehra: ['दशहरा मुबारक', '{b} परिवार की तरफ़ से दशहरे की शुभकामनाएँ।', 'अपनों के साथ एक रोशन दिन मुबारक।', 'आपके घर को शुभकामनाएँ'],
-    diwali: ['शुभ दीपावली', '{b} परिवार की तरफ़ से शुभ दीपावली।', 'घर रोशन, शामें लंबी और मेहमान भूखे रहें।', 'दीये जलाओ, सबको बुलाओ'],
-    'bhai-dooj': ['भाई दूज मुबारक', '{b} परिवार की तरफ़ से भाई दूज की शुभकामनाएँ।', 'उसके लिए जिससे लड़ते भी हो और खिलाते भी हो।', 'सबसे ज़्यादा लड़ने वाले के लिए'],
-    'guru-nanak-jayanti': ['गुरपुरब की बधाई', '{b} परिवार की तरफ़ से गुरपुरब की लख-लख बधाई।', 'आपके घर में शांति, दया और साथ बना रहे।', 'आपके घर को शुभकामनाएँ'],
-    christmas: ['मेरी क्रिसमस', '{b} परिवार की तरफ़ से मेरी क्रिसमस।', 'रोशनी, गाने और भरी मेज़ मुबारक।', 'आपके घर को शुभकामनाएँ'],
+    'new-year': ['नया साल मुबारक', '{b} परिवार की तरफ़ से नया साल मुबारक।', ['नया साल हँसी, शोर और अपनों से भरा हो।'], 'साल कुरकुरा रहे'],
+    'makar-sankranti': ['शुभ मकर संक्रांति', '{b} परिवार की तरफ़ से शुभ मकर संक्रांति।', ['पतंग ऊपर, तिल के लड्डू बाहर, सब छत पर।'], 'छत पर मिलते हैं'],
+    pongal: ['पोंगल की शुभकामनाएँ', '{b} परिवार की तरफ़ से पोंगल की शुभकामनाएँ।', ['आपके घर में ख़ुशी और मेज़ पर सब लोग हों।'], 'आपके घर को शुभकामनाएँ'],
+    'republic-day': ['गणतंत्र दिवस मुबारक', '{b} परिवार की तरफ़ से गणतंत्र दिवस की शुभकामनाएँ।', ['अपनों के साथ गर्व और ख़ुशी का दिन मुबारक।'], 'गर्व के साथ, हमारे परिवार से'],
+    'id-ul-fitr': ['ईद मुबारक', '{b} परिवार की तरफ़ से ईद मुबारक।', ['खुले दरवाज़े, भरी थालियाँ और अपनों का साथ मुबारक।'], 'आपके घर को ढेर सारी दुआएँ'],
+    holi: ['होली मुबारक', '{b} परिवार की तरफ़ से होली मुबारक।', ['रंग खेलो, एक-दूसरे का ख़याल रखो, और स्नैक्स सूखे रखो।'], 'पहले रंग, फिर स्नैक्स'],
+    vaisakhi: ['बैसाखी मुबारक', '{b} परिवार की तरफ़ से बैसाखी मुबारक।', ['ढोल, भांगड़ा और भरी मेज़ मुबारक।'], 'आपके घर को शुभकामनाएँ'],
+    'independence-day': ['स्वतंत्रता दिवस मुबारक', '{b} परिवार की तरफ़ से स्वतंत्रता दिवस की शुभकामनाएँ।', ['अपनों के साथ गर्व और ख़ुशी का दिन मुबारक।'], 'गर्व के साथ, हमारे परिवार से'],
+    'raksha-bandhan': ['रक्षाबंधन मुबारक', '{b} परिवार की तरफ़ से रक्षाबंधन की शुभकामनाएँ।', ['उसके लिए जो स्नैक्स चुराता है और साथ भी देता है।'], 'स्नैक्स चुराने वाले के लिए'],
+    janmashtami: ['शुभ जन्माष्टमी', '{b} परिवार की तरफ़ से शुभ जन्माष्टमी।', ['आपके घर में संगीत, ख़ुशी और साथ बना रहे।'], 'आपके घर को शुभकामनाएँ'],
+    'ganesh-chaturthi': ['गणपति बप्पा मोरया', '{b} परिवार की तरफ़ से गणेश चतुर्थी की शुभकामनाएँ।', ['आपके घर में ख़ुशी, संगीत और मेहमान बने रहें।'], 'आपके घर को शुभकामनाएँ'],
+    onam: ['ओणम की शुभकामनाएँ', '{b} परिवार की तरफ़ से ओणम की शुभकामनाएँ।', ['दरवाज़े पर फूल और मेज़ पर सब लोग मुबारक।'], 'आपके घर को शुभकामनाएँ'],
+    dussehra: ['दशहरा मुबारक', '{b} परिवार की तरफ़ से दशहरे की शुभकामनाएँ।', ['अपनों के साथ एक रोशन दिन मुबारक।'], 'आपके घर को शुभकामनाएँ'],
+    diwali: ['शुभ दीपावली', '{b} परिवार की तरफ़ से शुभ दीपावली।', ['घर रोशन, शामें लंबी और मेहमान भूखे रहें।'], 'दीये जलाओ, सबको बुलाओ'],
+    'bhai-dooj': ['भाई दूज मुबारक', '{b} परिवार की तरफ़ से भाई दूज की शुभकामनाएँ।', ['उसके लिए जिससे लड़ते भी हो और खिलाते भी हो।'], 'सबसे ज़्यादा लड़ने वाले के लिए'],
+    'guru-nanak-jayanti': ['गुरपुरब की बधाई', '{b} परिवार की तरफ़ से गुरपुरब की लख-लख बधाई।', ['आपके घर में शांति, दया और साथ बना रहे।'], 'आपके घर को शुभकामनाएँ'],
+    christmas: ['मेरी क्रिसमस', '{b} परिवार की तरफ़ से मेरी क्रिसमस।', ['रोशनी, गाने और भरी मेज़ मुबारक।'], 'आपके घर को शुभकामनाएँ'],
   },
 }
 
 export const LINES = { english, hinglish, hindi }
+
+// The rest of the lines, one a row, in lines/<language>.txt: "# moment", then h on the picture, o first line,
+// b text, l and w for slides 2 and 3. Festivals have one text a year, so that no greeting is ever posted twice.
+const ROLE = { h: 'hooks', o: 'openers', b: 'bodies', l: 'lines', w: 'when' }
+for (const [language, L] of Object.entries(LINES)) {
+  let put
+  for (const row of readFileSync(new URL(`./lines/${language}.txt`, import.meta.url), 'utf8').split('\n').filter(Boolean)) {
+    if (row.startsWith('# ')) {
+      const [, what, name] = /^# (\S+) ?(.*)$/.exec(row)
+      const list = what === 'flavour' ? L.flavours[name] : what === 'festival' ? L.festivals[name][2] : L[what]
+      put = list ? (x) => list.push(x) : (x) => L.moments[what][ROLE[x[0]]].push(x.slice(2))
+    } else put(row)
+  }
+}

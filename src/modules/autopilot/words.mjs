@@ -98,7 +98,8 @@ export function allowed(signed, off = []) {
     const k = Object.fromEntries(['hooks', 'openers', 'lines', 'when', 'bodies'].map((r) => [r, keep(m[r])]))
     if (Object.values(k).every((x) => x.length)) moments[id] = k
   }
-  const festivals = Object.fromEntries(Object.entries(L.festivals).filter(([, f]) => f.every((x) => !no.has(x))))
+  // A greeting needs its three fixed lines and at least one of its texts.
+  const festivals = Object.fromEntries(Object.entries(L.festivals).map(([k, [hook, opener, texts, line]]) => [k, [hook, opener, keep(texts), line]]).filter(([, f]) => f[2].length && [f[0], f[1], f[3]].every((x) => !no.has(x))))
   return { moments, ctas: keep(L.ctas), asks: keep(L.asks), flavours: Object.fromEntries(Object.entries(L.flavours).map(([k, x]) => [k, keep(x)])), festivals }
 }
 
@@ -110,7 +111,7 @@ export const suits = (moment, product) => !(MOMENTS[moment]?.not || []).some((w)
 
 /**
  * The caption and the words for the picture. recipe: { product, moment, opener, body, ask, hook, line,
- * taste, when, cta } or { product, festival }, holding the lines themselves.
+ * taste, when, cta } or { product, festival, body }, holding the lines themselves.
  */
 export function compose(signed, recipe) {
   const product = signed.products.find((p) => p.id === recipe.product)
@@ -118,9 +119,9 @@ export function compose(signed, recipe) {
   const fill = (t) => String(t).replaceAll('{p}', () => label(product)).replaceAll('{b}', () => signed.brand)
   const tags = [...new Set([tag(signed.brand), tag(product.name), tag(product.flavour), '#SnackTime'].filter(Boolean))].slice(0, 4).join(' ')
   if (recipe.festival) {
-    const [hook, opener, body, line] = signed.lines.festivals[recipe.festival] || []
+    const [hook, opener, , line] = signed.lines.festivals[recipe.festival] || []
     if (!hook) return null
-    return { caption: [`${fill(opener)}\n${fill(body)}`, tags].join('\n\n'), words: { hook, line }, medium: 'photo' }
+    return { caption: [`${fill(opener)}\n${fill(recipe.body)}`, tags].join('\n\n'), words: { hook, line }, medium: 'photo' }
   }
   const r = recipe
   return {
@@ -155,7 +156,7 @@ export function onList(signed, off, recipe) {
   const a = allowed(signed, off)
   const product = signed.products.find((p) => p.id === recipe?.product)
   if (!product) return false
-  if (recipe.festival) return Boolean(Object.hasOwn(a.festivals, recipe.festival))
+  if (recipe.festival) return Boolean(Object.hasOwn(a.festivals, recipe.festival) && a.festivals[recipe.festival][2].includes(recipe.body))
   const m = Object.hasOwn(a.moments, recipe.moment) ? a.moments[recipe.moment] : null
   return Boolean(m && suits(recipe.moment, product) && m.openers.includes(recipe.opener) && m.bodies.includes(recipe.body) && m.hooks.includes(recipe.hook) && m.lines.includes(recipe.line) && m.when.includes(recipe.when) &&
     a.flavours[flavourKey(product.flavour, a.flavours)]?.includes(recipe.taste) && a.ctas.includes(recipe.cta) && a.asks.includes(recipe.ask))

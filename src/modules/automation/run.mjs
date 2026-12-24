@@ -9,6 +9,7 @@ import { channelCreds } from '../channels.mjs'
 import { ProviderError } from '../../channels/net.mjs'
 import { classify, acceptModel, intentSchema, INTENT_INSTRUCTIONS, AUTO_INTENTS } from './intent.mjs'
 import { postChecks, provenFor } from './checks.mjs'
+import { pictureKey, plainText } from '../autopilot/once.mjs'
 import { loadPolicy, gate, breakerVerdict, AUTO_SOURCES, BREAKER, ACTIONS } from './policy.mjs'
 
 const HOUR = 3600_000
@@ -158,7 +159,7 @@ export async function autoPublish(sql, orgId, { now = new Date(), limits = {} } 
     const competitors = await tx`select handle, display_name from competitors`
     const captions = (await tx`select caption from media where account_kind = 'competitor' and published_at > ${new Date(now - 90 * DAY)} and length(caption) > 40`).map((r) => r.caption)
     for (const p of posts) {
-      const [made] = await tx`select status, problems, product_id, concepts->chosen->'slots' slots from creatives where post_id = ${p.id}`
+      const [made] = await tx`select status, problems, product_id, concepts->chosen->'slots' slots, concepts->chosen concept from creatives where post_id = ${p.id}`
       if (made?.status === 'queued') continue // its picture is still being made
       // A person approves every picture Relay made, until the owner says otherwise in Settings.
       const hold = made && !creative_auto ? 'Relay made this picture, so a person approves it.' : made?.status === 'held' ? 'The last look at the picture found something: ' + made.problems.join(' ') : null
@@ -180,7 +181,14 @@ export async function autoPublish(sql, orgId, { now = new Date(), limits = {} } 
       const picture = [...Object.values(made?.slots || {}), ...alts.map((x) => x.alt_text)].filter(Boolean).join('\n')
       const proven = provenFor(claims, { productId: made?.product_id ?? null, text: p.caption })
       const r = postChecks({ caption: p.caption, picture, proven, limit, brand, competitors, competitorCaptions: captions })
-      if (!r.pass) {
+      // The same caption or picture again on one account is for a person to decide.
+      const said = plainText(p.caption)
+      const before = said && (await tx`select caption from posts where channel_id = ${p.channel_id} and id <> ${p.id} and status::text in ('scheduled', 'publishing', 'published', 'needs_review')
+        union all select caption from media where account_kind = 'channel' and account_id = ${p.channel_id} and post_id is distinct from ${p.id}`).some((x) => plainText(x.caption) === said)
+      if (before) r.problems.push('This caption was posted on this account before.')
+      const drawn = made?.concept && (await tx`select c.concepts->c.chosen concept from creatives c join posts p on p.id = c.post_id where p.channel_id = ${p.channel_id} and p.id <> ${p.id} and c.status = 'ready' and p.status::text in ('scheduled', 'publishing', 'published', 'needs_review')`).some((x) => x.concept && pictureKey(x.concept) === pictureKey(made.concept))
+      if (drawn) r.problems.push('This picture was posted on this account before.')
+      if (!r.pass || before || drawn) {
         await logRun(tx, orgId, 'calendar_publish', p.id, 'held', r.problems.join(' '), policy)
         out.held++
         continue

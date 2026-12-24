@@ -227,8 +227,9 @@ test('rules save and judge again', async () => {
 })
 
 test('a wrong kind is put right where it is seen, and the post stops being a winner', async () => {
-  // Labelling above judged every post again, so one is made a winner by hand here.
-  await env.superDb`update media_understanding set verdict = 'winner', ratio = 2 where media_id = (select media_id from media_understanding order by media_id limit 1)`
+  // Labelling above judged every post again, so one is made a winner by hand here: one without a label yet, because a
+  // label given to a random sample stays part of the sample when it is corrected.
+  await env.superDb`update media_understanding set verdict = 'winner', ratio = 2 where media_id = (select media_id from media_understanding u where not exists (select 1 from purpose_labels l where l.media_id = u.media_id) order by media_id limit 1)`
   const [w, l] = await load()
   const el = M.winnersModule(w, l, reload)
   doc.body.append(el)

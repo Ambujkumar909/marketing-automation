@@ -30,7 +30,7 @@ import { rendererFrom } from './modules/creative/renderer.mjs'
 import { processPhoto, queueOlderPhotos } from './modules/creative/intake.mjs'
 import { processCreative, sweepCreatives, sweepRenders } from './modules/creative/flow.mjs'
 import { creativeFor } from './modules/creative/start.mjs'
-import { autopilotOrgs, lastWord, runAutopilot, settleUncertain } from './modules/autopilot/run.mjs'
+import { autopilotOrgs, lastWord, noteCaption, runAutopilot, settleUncertain, takeWords } from './modules/autopilot/run.mjs'
 
 const hasFiles = (p) => Boolean(p.mediaUrl || p.thumbnailUrl || p.children?.some?.((c) => c?.mediaUrl || c?.thumbnailUrl))
 
@@ -331,6 +331,13 @@ async function notifyAutopilot(sql, orgId, t) {
       await sendMail(p.email, `Autopilot has not posted for two days in ${p.org}`, `${t.reason}\n\nIt keeps trying by itself. If this goes on, please take a look:\n${link('/autopilot')}`).catch((e) => log({ level: 'warn', task: 'autopilot', error: 'mail failed: ' + e.message }))
       continue
     }
+    if (t.kind === 'lines') {
+      const [subject, text] = t.low === 'all'
+        ? [`Autopilot has about ${t.days} days of new posts left in ${p.org}`, 'After that it stops, because Relay never posts a caption twice.']
+        : [`Autopilot will soon reuse first lines in ${p.org}`, `In about ${t.days} days every first line has been used once. Then they start to come back, each time with another text and picture. A whole caption is never posted twice.`]
+      await sendMail(p.email, subject, `${text}\n\nUpdate Relay to a version with more lines, then look at them and save the settings again:\n${link('/autopilot')}`).catch((e) => log({ level: 'warn', task: 'autopilot', error: 'mail failed: ' + e.message }))
+      continue
+    }
     const when = t.resume && new Intl.DateTimeFormat('en-GB', { timeZone: p.timezone, dateStyle: 'medium', timeStyle: 'short' }).format(t.resume)
     await sendMail(p.email, `Autopilot ${when ? 'paused' : 'stopped'} in ${p.org}`,
       `${t.reason}\n\n${when ? `It starts again by itself on ${when}. You do not have to do anything.` : 'It will not start again by itself: please look first, then turn it back on.'}\n${link('/autopilot')}`,
@@ -485,19 +492,24 @@ export async function publishOne(sql, post, { now = () => new Date() } = {}) {
   const checkpoint = async (fields) => {
     const auto = fields.sent_at && post.source === 'autopilot'
     // The signature it was made under still has to be the one in force.
-    const kept = await tenant(sql, orgId, (tx) => tx`update posts set ${tx(fields)} where id = ${post.id} and status = 'publishing' and attempts = ${post.attempts}
+    await tenant(sql, orgId, async (tx) => {
+      const kept = await tx`update posts set ${tx(fields)} where id = ${post.id} and status = 'publishing' and attempts = ${post.attempts}
       ${auto ? tx`and exists (select 1 from automation_policies a join orgs o on o.id = a.org_id join autopilot_posts x on x.post_id = posts.id and x.policy_hash = a.policy_hash
-        where a.action = 'autopilot' and a.mode = 'auto' and a.breaker_tripped_at is null and not o.paused)` : tx``} returning id`)
-    if (!kept.length) throw new NotNow()
+        where a.action = 'autopilot' and a.mode = 'auto' and a.breaker_tripped_at is null and not o.paused)` : tx``} returning id`
+      if (!kept.length) throw new NotNow()
+      // In the same step the caption and the picture become this post's, for good. Undone together if they are not free.
+      if (auto && !(await takeWords(tx, post))) throw new NotNow('The same caption or picture was posted before.')
+      if (fields.sent_at && !auto) await noteCaption(tx, post)
+    })
   }
   try {
     const creds = await freshCreds(sql, result.ch)
     let out = null
     if (post.source === 'autopilot') {
-      const why = await tenant(sql, orgId, (tx) => lastWord(tx, post, a.limit, now()))
-      if (why) throw new NotNow(why)
       // Already on the account, as after restoring a backup from before it went out: noted, not sent again.
       if (!post.container_id) out = await a.lookUp?.(creds, post, +post.scheduled_at).catch(() => null)
+      const why = out ? null : await tenant(sql, orgId, (tx) => lastWord(tx, post, a.limit, now()))
+      if (why) throw new NotNow(why)
     }
     out ||= await a.publish(creds, post, mediaOf(sql, result.files, result.cover), checkpoint, { now: () => +now() })
     await tenant(sql, orgId, async (tx) => {

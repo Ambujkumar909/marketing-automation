@@ -1,6 +1,6 @@
 // What autopilot posts next and when. Code only, no model: the playbook (competitors' results, moved by the
 // brand's own) picks the theme, the kind of opening and the time; the theme's moments and lines then take
-// turns, so nothing comes back until the rest has been used.
+// turns: a first line comes back only when every other one that fits has been used, and never with the same text.
 import { choose, localParts, slotOf, DAYPARTS, PLAY, TEXT_HOOKS } from '../intel/playbook.mjs'
 import { hookType } from '../intel/hooks.mjs'
 import { localDay, zonedTime } from '../intel/calendar.mjs'
@@ -14,6 +14,7 @@ export const RULES = {
   gapMs: 3 * HOUR, // between two automatic posts
   graceMs: 2 * HOUR, // a post later than this is dropped, never sent in a burst
   tries: 3, // different pictures for one place before it is left empty
+  apart: 150, // posts before a first line may come back, while there is any other
   nudge: 0.15, // how much a rising theme or a gap moves the choice (log scale, about 16%)
 }
 
@@ -88,20 +89,33 @@ export function momentsAt({ lines, at, timeZone, product, themes = null }) {
   })
 }
 
+/** How often each first line was used (once more for one of the last posts), and which still have a text they never went out with. */
+export function openings({ lines, history = [], taken = () => false }) {
+  const times = new Map()
+  for (const h of history) if (h.opener) times.set(h.opener, (times.get(h.opener) || 0) + 1)
+  for (const x of new Set(history.slice(0, RULES.apart).map((h) => h.opener).filter(Boolean))) times.set(x, times.get(x) + 1)
+  const left = (m) => lines.moments[m].openers.filter((opener) => lines.moments[m].bodies.some((body) => !taken({ opener, body })))
+  return { times: (x) => times.get(x) || 0, left }
+}
+
 /**
- * One post's words, as lines from the list. lines: allowed(signed, off). history: recipes, newest first.
+ * One post's words, as lines from the list. lines: allowed(signed, off). history: every recipe so far, newest
+ * first. taken({ opener, body }): whether the two went out together before, which never happens again.
  * results: [{ moment, outcome }] of the brand's own settled posts. Returns { recipe, picks } or null.
  */
-export function writeRecipe({ lines, product, at, timeZone, playbook, arms, history = [], results = [], normal, plain = false }) {
+export function writeRecipe({ lines, product, at, timeZone, playbook, arms, history = [], taken = () => false, results = [], normal, plain = false }) {
   const used = (k) => history.map((h) => h[k]).filter(Boolean)
-  // Moments rest: none of the last three again, and none whose openings were all used in the last 30 posts.
-  // When that leaves nothing, the rule gives way, the shorter rest first.
-  const fits = momentsAt({ lines, at, timeZone, product })
-  const lately = new Set(used('opener').slice(0, 30))
-  const unused = fits.filter((m) => lines.moments[m].openers.some((x) => !lately.has(x)))
-  const rested = unused.filter((m) => !used('moment').slice(0, 3).includes(m))
-  const open = [rested, unused, fits].find((x) => x.length) || []
-  if (!open.length || !lines.ctas.length || !lines.asks.length) return null
+  const o = openings({ lines, history, taken })
+  const fits = momentsAt({ lines, at, timeZone, product }).map((m) => ({ m, left: o.left(m) })).filter((x) => x.left.length)
+  if (!fits.length || !lines.ctas.length || !lines.asks.length) return null
+  // First the moments whose first lines were used least, so a new first line goes before any comes back. Among
+  // them none of the last three again, or at least not the last one.
+  const least = (x) => Math.min(...x.left.map(o.times))
+  const floor = Math.min(...fits.map(least))
+  const last = used('moment')
+  const fewest = fits.filter((x) => least(x) === floor)
+  const rested = (list, n) => list.filter((x) => !last.slice(0, n).includes(x.m))
+  const open = ([rested(fewest, 3), rested(fewest, 1), rested(fits, 1), fits].find((x) => x.length)).map((x) => x.m)
   const taste = lines.flavours[flavourKey(product.flavour, lines.flavours)] || []
   if (!taste.length) return null
   const theme = choose(arms.filter((a) => open.some((m) => MOMENTS[m].theme === a.value)), normal)
@@ -113,16 +127,16 @@ export function writeRecipe({ lines, product, at, timeZone, playbook, arms, hist
     return { value, mean: ys.reduce((a, b) => a + b, 0) / (ys.length + 1), sd: Math.sqrt(1 / (precision * (ys.length + 1))) }
   }), normal).value
   const m = lines.moments[moment]
-  // The opening: one not used lately, and among those the kind of opening that does best.
-  const fresh = m.openers.filter((x) => !lately.has(x))
-  const pool = fresh.length ? fresh : [turn(m.openers, used('opener'), normal)]
+  // The opening: one of those used least, and among them the kind of opening that does best.
+  const free = o.left(moment)
+  const pool = free.filter((x) => o.times(x) === Math.min(...free.map(o.times)))
   const kinds = [...new Set(pool.map(hookType))].filter((k) => TEXT_HOOKS.includes(k))
   const hook = choose(kinds.map((value) => (playbook.hook || []).find((a) => a.value === value) || { value, mean: 0, sd: PLAY.sigma, lift: 1, own: 0, competitor: 0, evidence: [], examples: [] }), normal)
   const opener = turn(hook ? pool.filter((x) => hookType(x) === hook.value) : pool, used('opener'), normal)
-  const short = (list) => (plain ? [[...list].sort((a, b) => a.length - b.length)[0]] : list)
+  const short = (list) => (plain ? [...list].sort((a, b) => a.length - b.length).slice(0, 4) : list)
   const recipe = {
     product: product.id, moment, opener,
-    body: turn(m.bodies, used('body'), normal), ask: turn(lines.asks, used('ask'), normal),
+    body: turn(m.bodies.filter((body) => !taken({ opener, body })), used('body'), normal), ask: turn(lines.asks, used('ask'), normal),
     hook: turn(short(m.hooks), used('hook'), normal), line: turn(m.lines, used('line'), normal),
     taste: turn(taste, used('taste'), normal), when: turn(m.when, used('when'), normal), cta: turn(lines.ctas, used('cta'), normal),
   }
@@ -130,6 +144,20 @@ export function writeRecipe({ lines, product, at, timeZone, playbook, arms, hist
   const slot = slotOf(t.hour, t.weekday)
   return { recipe, picks: { theme, hook, slot: (playbook.slot || []).find((a) => a.value === slot) || { value: slot, mean: 0, sd: PLAY.sigma, lift: 1, own: 0, competitor: 0, evidence: [], examples: [] } } }
 }
+
+/**
+ * How long the lines last, about: { first, all } in days. first: until a first line comes back. all: until
+ * nothing is left that was never posted. Only moments that fit the hours and the month count.
+ */
+export function supply({ lines, history, taken, perDay, times = [], products, now, timeZone }) {
+  const o = openings({ lines, history, taken })
+  const parts = times.length ? times.map((h) => partOf(h)) : null
+  const month = Number(localDay(now, timeZone).slice(5, 7))
+  const fits = Object.keys(lines.moments).filter((id) => { const m = MOMENTS[id]; return products.some((p) => suits(id, p)) && (!parts || !m.parts || m.parts.some((p) => parts.includes(p))) && (!m.months || m.months.includes(month)) })
+  const count = (f) => Math.floor(fits.reduce((n, id) => n + o.left(id).reduce((k, x) => k + f(id, x), 0), 0) / perDay)
+  return { first: count((id, x) => (o.times(x) ? 0 : 1)), all: count((id, opener) => lines.moments[id].bodies.filter((body) => !taken({ opener, body })).length) }
+}
+export const LOW_DAYS = 30
 
 export const TRIP = {
   errors: { hours: 6, manualAfter: 2, within: 7 }, // the third in a week waits for a person

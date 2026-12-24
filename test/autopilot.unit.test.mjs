@@ -7,7 +7,8 @@ process.env.APP_SECRET ||= Buffer.alloc(32, 7).toString('base64')
 process.env.DATABASE_URL ||= 'postgres://unused/unused'
 const { LINES, LANGUAGES, MOMENTS } = await import('../src/modules/autopilot/lines.mjs')
 const { allowed, compose, onList, refusal, signProblems, signedHash, slotsFor, snapshot, flavourKey, suits } = await import('../src/modules/autopilot/words.mjs')
-const { RULES, addDays, freePlaces, momentsAt, resumeAt, themeArms, turn, verdict, writeRecipe } = await import('../src/modules/autopilot/plan.mjs')
+const { RULES, addDays, freePlaces, momentsAt, resumeAt, themeArms, supply, turn, verdict, writeRecipe } = await import('../src/modules/autopilot/plan.mjs')
+const { captionKey, pictureKey, plainText, textKey } = await import('../src/modules/autopilot/once.mjs')
 const { claimProblems, strayAmounts, postChecks, NEVER, PROVE } = await import('../src/modules/automation/checks.mjs')
 const { slotProblems, wrongFlavours } = await import('../src/modules/creative/words.mjs')
 const { hookType } = await import('../src/modules/intel/hooks.mjs')
@@ -25,12 +26,12 @@ const rng = (seed) => { let x = seed >>> 0 || 1; return () => ((x = (x * 1664525
 const pick = (r, list) => list[Math.floor(r() * list.length)]
 const everyText = (lang) => {
   const L = LINES[lang]
-  return [...Object.values(L.moments).flatMap((m) => Object.values(m).flat()), ...L.ctas, ...L.asks, ...Object.values(L.flavours).flat(), ...Object.values(L.festivals).flat()]
+  return [...Object.values(L.moments).flatMap((m) => Object.values(m).flat()), ...L.ctas, ...L.asks, ...Object.values(L.flavours).flat(), ...Object.values(L.festivals).flat(2)]
 }
 const anyRecipe = (r, signed, off = []) => {
   const a = allowed(signed, off)
   const product = pick(r, signed.products)
-  if (r() < 0.1) return { product: product.id, festival: pick(r, Object.keys(a.festivals)) }
+  if (r() < 0.1) { const festival = pick(r, Object.keys(a.festivals)); return { product: product.id, festival, body: pick(r, a.festivals[festival][2]) } }
   const moment = pick(r, Object.keys(a.moments).filter((m) => suits(m, product)))
   const m = a.moments[moment]
   return { product: product.id, moment, opener: pick(r, m.openers), body: pick(r, m.bodies), ask: pick(r, a.asks), hook: pick(r, m.hooks), line: pick(r, m.lines), taste: pick(r, a.flavours[flavourKey(product.flavour, a.flavours)]), when: pick(r, m.when), cta: pick(r, a.ctas) }
@@ -64,7 +65,8 @@ describe('the lines', () => {
       const max = (list, n) => list.forEach((t) => assert.ok([...t].length <= n && !t.includes('{'), `${t} (${[...t].length} of ${n})`))
       for (const [id, m] of Object.entries(L.moments)) {
         assert.ok(MOMENTS[id], id)
-        assert.deepEqual([m.hooks.length, m.openers.length, m.lines.length, m.when.length, m.bodies.length], [4, 4, 2, 2, 2], id)
+        assert.deepEqual([m.hooks.length, m.openers.length, m.lines.length, m.when.length, m.bodies.length], [12, 24, 4, 4, 5], id)
+        for (const [k, x] of Object.entries(m)) assert.equal(new Set(x).size, x.length, `${id} ${k}: a line twice`)
         max(m.hooks, 34)
         max(m.lines, 54)
         max(m.when, 58)
@@ -76,7 +78,8 @@ describe('the lines', () => {
       }
       max(L.ctas, 24)
       Object.values(L.flavours).forEach((x) => max(x, 54))
-      Object.values(L.festivals).forEach((f) => { assert.equal(f.length, 4); max([f[0]], 30); max([f[3]], 54); assert.ok(f[1].includes('{b}')) })
+      Object.values(L.festivals).forEach((f) => { assert.equal(f.length, 4); assert.equal(new Set(f[2]).size, 3); max([f[0]], 30); max([f[3]], 54); assert.ok(f[1].includes('{b}')) })
+      assert.deepEqual([new Set(L.asks).size, new Set(L.ctas).size], [12, 10])
       const all = Object.values(L.moments).flatMap((m) => m.openers)
       assert.equal(new Set(all).size, all.length, 'no opening twice')
     })
@@ -188,8 +191,10 @@ describe('the gate', () => {
   test('names that look like objects or patterns do no harm', () => {
     const signed = sign('english', { name: '$& {p} \\1' })
     for (const moment of ['__proto__', 'constructor', 'toString']) assert.equal(onList(signed, [], { ...anyRecipe(r, signed), festival: undefined, moment }), false)
-    for (const festival of ['__proto__', 'constructor']) assert.equal(onList(signed, [], { product: 'p0', festival }), false)
-    assert.ok(compose(signed, { product: 'p0', festival: 'diwali' }).caption.includes('$&'))
+    for (const festival of ['__proto__', 'constructor']) assert.equal(onList(signed, [], { product: 'p0', festival, body: 'x' }), false)
+    assert.equal(onList(signed, [], { product: 'p0', festival: 'holi' }), false)
+    assert.equal(onList(signed, [], { product: 'p0', festival: 'holi', body: LINES.english.festivals.diwali[2][0] }), false, 'the text of another festival')
+    assert.ok(compose(signed, { product: 'p0', festival: 'diwali', body: LINES.english.festivals.diwali[2][0] }).caption.includes('$&'))
   })
   test('what cannot be signed: claims, medical words and placeholders in the names, line or closing', () => {
     assert.deepEqual(signProblems(sign()), [])
@@ -234,7 +239,7 @@ describe('the words, letter for letter', () => {
     assert.doesNotMatch(compose(same, recipe('a')).caption, /\n\n\n/)
   })
   test('a greeting', () => {
-    const g = compose(signed, { product: 'a', festival: 'holi' })
+    const g = compose(signed, { product: 'a', festival: 'holi', body: LINES.english.festivals.holi[2][0] })
     assert.equal(g.caption, 'Happy Holi from all of us at Moomba.\nPlay with colour, look after each other and keep the snacks dry.\n\n#Moomba #CrunchyMakhana #Mint #SnackTime')
     assert.deepEqual([g.words, g.medium], [{ hook: 'Happy Holi', line: 'Colours first, snacks after' }, 'photo'])
     assert.equal(compose(signed, { product: 'a', festival: 'nope' }), null)
@@ -254,7 +259,7 @@ describe('the words, letter for letter', () => {
     assert.equal(slotsFor('carousel-4', { ...w, taste: 'x'.repeat(max + 1) }), null)
   })
   test('striking one line of a greeting drops that greeting only; a moment without lines of a kind is gone', () => {
-    const a = allowed(signed, [LINES.english.festivals.holi[2]])
+    const a = allowed(signed, [LINES.english.festivals.holi[1]])
     assert.equal(a.festivals.holi, undefined)
     assert.equal(Object.keys(a.festivals).length, Object.keys(LINES.english.festivals).length - 1)
     const b = allowed(signed, m.when)
@@ -304,7 +309,7 @@ describe('what and when', () => {
     }
   })
   test('the numbers the rest relies on', () => {
-    assert.deepEqual(RULES, { leadMs: 30 * 60_000, gapMs: 3 * HOUR, graceMs: 2 * HOUR, tries: 3, nudge: 0.15 })
+    assert.deepEqual(RULES, { leadMs: 30 * 60_000, gapMs: 3 * HOUR, graceMs: 2 * HOUR, tries: 3, apart: 150, nudge: 0.15 })
     assert.equal(addDays('2027-02-28', 1), '2027-03-01')
     assert.equal(addDays('2027-01-01', -1), '2026-12-31')
   })
@@ -364,19 +369,70 @@ describe('what and when', () => {
     assert.ok(satNight.includes('midnight') && satNight.includes('weekend') && satNight.includes('rain') && satNight.includes('study') && !satNight.includes('desk'))
     assert.ok(!momentsAt({ lines, at: new Date('2027-01-04T03:30:00Z'), timeZone: 'Asia/Kolkata', product: PRODUCTS[5] }).includes('bowl'))
   })
-  test('60 days of posts: no opening comes back within 30 posts, no moment twice running, every product suits', () => {
-    for (const seed of [1, 2, 3]) {
-      const normal = seeded(seed)
-      const history = []
-      for (let i = 0; i < 60; i++) {
-        const product = PRODUCTS[i % PRODUCTS.length]
-        const d = writeRecipe({ lines, product, at: new Date(Date.parse('2027-01-04T13:30:00Z') + i * 24 * HOUR), timeZone: 'Asia/Kolkata', playbook: {}, arms: themeArms({}, ['taste', 'recipe', 'gifting']), history, normal })
-        assert.ok(!history.slice(0, 30).some((h) => h.opener === d.recipe.opener), `day ${i}: ${d.recipe.opener}`)
-        assert.notEqual(history[0]?.moment, d.recipe.moment)
-        assert.ok(onList(sign(), [], d.recipe))
-        history.unshift(d.recipe)
-      }
+  // Years of planning without a database: what comes back, when, and what never does.
+  const plan = (language, { days, perDay, seed, hours = null }) => {
+    const signed = sign(language)
+    const lines = allowed(signed)
+    const normal = seeded(seed)
+    const r = rng(seed)
+    const history = []
+    const texts = new Set()
+    const captions = new Set()
+    const taken = (x) => texts.has(textKey(x))
+    const out = { posts: 0, first: null, closest: Infinity, end: null }
+    const last = new Map()
+    for (let d = 0; d < days; d++) for (let k = 0; k < perDay; k++) {
+      const hour = hours ? hours[k] : pick(r, [[9, 13], [18, 21]][perDay > 1 ? k : Math.floor(r() * 2)])
+      const at = new Date(Date.parse('2027-01-01T00:00:00Z') + d * 24 * HOUR + (hour - 5.5) * HOUR)
+      const x = writeRecipe({ lines, product: PRODUCTS[out.posts % 7], at, timeZone: 'Asia/Kolkata', playbook: {}, arms: themeArms({}, ['taste', 'recipe', 'gifting']), history, taken, normal })
+      if (!x) { out.end ??= d; continue }
+      const { recipe } = x
+      const key = captionKey(compose(signed, recipe).caption)
+      assert.ok(!captions.has(key) && !taken(recipe), `day ${d}: ${recipe.opener}`)
+      if (last.has(recipe.opener)) { out.first ??= d; out.closest = Math.min(out.closest, d - last.get(recipe.opener)) }
+      if (history[0]) assert.notEqual(history[0].moment, recipe.moment, 'day ' + d)
+      captions.add(key)
+      texts.add(textKey(recipe))
+      last.set(recipe.opener, d)
+      history.unshift(recipe)
+      out.posts++
     }
+    return out
+  }
+  for (const language of LANGUAGES)
+    test(`${language}: a year and a half of posts without one caption, or one first line with its text, twice`, (t) => {
+      for (const [seed, perDay] of [[1, 1], [2, 2], [3, 2]]) {
+        const got = plan(language, { days: 540, perDay, seed })
+        t.diagnostic(`${perDay} a day: ${got.posts} posts, a first line comes back on day ${got.first}, soonest after ${got.closest} days`)
+        assert.equal(got.posts, 540 * perDay)
+        assert.ok(got.first >= 280 / perDay && got.closest >= 90 / perDay && got.first <= 336 / perDay, JSON.stringify(got))
+      }
+    })
+  test('the least used first line goes first, and one is never used with the same text again', () => {
+    const at = new Date('2027-01-05T13:30:00Z')
+    const go = (history, taken) => writeRecipe({ lines, product: PRODUCTS[0], at, timeZone: 'Asia/Kolkata', playbook: {}, arms: themeArms({}, ['taste', 'recipe', 'gifting']), history, taken, normal: seeded(3) })
+    const fits = momentsAt({ lines, at, timeZone: 'Asia/Kolkata', product: PRODUCTS[0] })
+    const all = fits.flatMap((moment) => lines.moments[moment].openers.map((opener) => ({ moment, opener })))
+    // Everything used once but one line: that one, even though its moment rests only one post.
+    const only = { moment: 'chai', opener: lines.moments.chai.openers[20] }
+    const others = all.filter((x) => x.opener !== only.opener)
+    assert.equal(go([...others].reverse().map((x) => ({ ...x }))).recipe.opener, only.opener)
+    // Used by the post just before: another moment first.
+    assert.notEqual(go([{ moment: 'chai', opener: lines.moments.chai.openers[0] }, ...others]).recipe.moment, 'chai')
+    // Four of its five texts went out: the fifth. All five: not this line any more.
+    const texts = lines.moments.chai.bodies
+    assert.equal(go(others, (x) => x.opener === only.opener && x.body !== texts[2]).recipe.body, texts[2])
+    assert.notEqual(go(others, (x) => x.opener === only.opener).recipe.opener, only.opener)
+    assert.equal(go([], () => true), null, 'nothing left: no post, never an old one')
+  })
+  test('how long the lines last: counted in days, for the hours and the month there are', () => {
+    const o = { lines, history: [], taken: () => false, products: PRODUCTS, now: new Date('2027-01-05T06:00:00Z'), timeZone: 'Asia/Kolkata' }
+    assert.deepEqual(supply({ ...o, perDay: 1 }), { first: 13 * 24, all: 13 * 24 * 5 }) // no rain in January
+    assert.deepEqual(supply({ ...o, perDay: 1, now: new Date('2027-07-05T06:00:00Z') }), { first: 14 * 24, all: 14 * 24 * 5 })
+    assert.deepEqual(supply({ ...o, perDay: 2, times: [9, 13] }), { first: 11 * 12, all: 11 * 60 }) // nor films and late nights at 9 and 1
+    assert.equal(supply({ ...o, perDay: 1, products: [PRODUCTS[5]] }).first, 12 * 24) // chocolate on chaat: never
+    const used = lines.moments.crunch.openers.map((opener) => ({ opener, moment: 'crunch' }))
+    assert.deepEqual(supply({ ...o, perDay: 1, history: used, taken: (x) => used[0].opener === x.opener }), { first: 12 * 24, all: 13 * 120 - 5 })
   })
   test('results move the choice: a theme and a moment that did well come up more', () => {
     const count = (arms, results = []) => {
@@ -400,7 +456,7 @@ describe('what and when', () => {
   test('the last try is plain: the shortest words, so they fit any design', () => {
     const d = writeRecipe({ lines, product: PRODUCTS[0], at: new Date('2027-01-05T13:30:00Z'), timeZone: 'Asia/Kolkata', playbook: {}, arms: themeArms({}, ['taste', 'recipe', 'gifting']), normal: seeded(4), plain: true })
     const m = lines.moments[d.recipe.moment]
-    assert.equal(d.recipe.hook.length, Math.min(...m.hooks.map((x) => x.length)))
+    assert.ok([...m.hooks].sort((a, b) => a.length - b.length).slice(0, 4).includes(d.recipe.hook))
   })
   test('the kind of opening that does best is used, among those not used lately', () => {
     const kinds = {}
@@ -467,5 +523,31 @@ describe('stopping and starting again', () => {
     assert.equal(resumeAt('weak', [1, 5, 9, 13, 17].map((d) => ({ kind: 'weak', at: at(24 * d) })), now) - now, 72 * HOUR)
     assert.equal(verdict({ outcomes: [0.4, 0.3] }), null)
     assert.equal(verdict({ finished: ['late', 'publish', 'publish'] }), null)
+  })
+})
+
+describe('the same again', () => {
+  test('a caption is the same whatever its capitals, spacing, marks, emoji and hashtags', () => {
+    const a = 'Turn the volume up. Or just open the pack.\n\nOrder at moomba.in\n\n#Moomba #SnackTime'
+    for (const b of ['turn the VOLUME up, or just open the pack! Order at moomba.in', 'Turn the volume up 🔊🔊 Or just open the pack… Order at moomba.in #new #चाय', '  Turn  the volume\tup. Or just open the pack. Order at moomba.in  '])
+      assert.equal(captionKey(a), captionKey(b), b)
+    assert.notEqual(captionKey(a), captionKey(a.replace('volume', 'music')))
+    assert.equal(plainText('चाय के साथ क्या? जवाब यह रहा। #चाय'), 'चाय के साथ क्या जवाब यह रहा')
+    assert.notEqual(captionKey('चाय के साथ क्या'), captionKey('चाय क साथ क्या'), 'vowel signs count')
+    assert.equal(captionKey('Ｃｒｕｎｃｈ １'), captionKey('crunch 1'))
+    assert.equal(captionKey('🔥🔥 #wow'), '', 'nothing said, nothing to compare')
+    assert.equal(captionKey(null), '')
+  })
+  test('text: the first line with its text, not the product, the question or the closing line', () => {
+    const x = { product: 'a', opener: 'One.', body: 'Two {p}.', ask: 'Three?' }
+    assert.equal(textKey(x), textKey({ ...x, product: 'b', ask: 'Four?' }))
+    assert.notEqual(textKey(x), textKey({ ...x, body: 'Two.' }))
+    assert.notEqual(textKey(x), textKey({ ...x, opener: 'Two.' }))
+    assert.notEqual(textKey({ festival: 'holi', body: 'x' }), textKey({ festival: 'diwali', body: 'x' }))
+  })
+  test('picture: the design, its photos and its words', () => {
+    const x = { template: 'pack-hero', version: 1, files: { pack: 'p1', bowl: 'b1' }, slots: { hook: 'Hear that?', line: 'x' }, hero: 'p1' }
+    assert.equal(pictureKey(x), pictureKey({ template: 'pack-hero', files: { bowl: 'b1', pack: 'p1' }, slots: { line: 'X', hook: 'hear that' } }))
+    for (const y of [{ template: 'closeup-line' }, { files: { pack: 'p2', bowl: 'b1' } }, { slots: { hook: 'Hear this?', line: 'x' } }]) assert.notEqual(pictureKey(x), pictureKey({ ...x, ...y }))
   })
 })

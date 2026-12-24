@@ -21,7 +21,7 @@ test('C1 the owner keeps only a few lines: posting carries on, or the owner is t
   await w.midnight()
   const a = await w.fresh({ products: ['Mint'], scenes: 3 }, { perDay: 1, times: [9] })
   const L = (await db`select signed from autopilot where org_id = ${a.org}`)[0].signed.lines
-  const off = Object.entries(L.moments).flatMap(([id, m]) => (id === 'crunch' ? m.openers.slice(1).concat(m.bodies.slice(1)) : Object.values(m).flat())).concat(L.asks.slice(2), Object.values(L.festivals).flatMap((f) => f.slice(1)))
+  const off = Object.entries(L.moments).flatMap(([id, m]) => (id === 'crunch' ? m.openers.slice(1).concat(m.bodies.slice(1)) : Object.values(m).flat())).concat(L.asks.slice(2), Object.values(L.festivals).flatMap((f) => f.slice(1).flat()))
   assert.equal((await a.c.put('/api/v1/autopilot/lines', { off })).status, 200)
   mail.length = 0
   await a.run(24 * 6, { step: 60 })

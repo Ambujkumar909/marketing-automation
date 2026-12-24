@@ -56,7 +56,11 @@ test(`${WEEKS} weeks, ${PER_DAY} a day, with everything failing now and then`, a
   for (const x of ended.filter((x) => x.status === 'dropped')) left[x.kind] = (left[x.kind] || 0) + 1
   t.diagnostic(JSON.stringify({ planned: WEEKS * 7 * PER_DAY, published: a.ig.posts.length, daysWithout: WEEKS * 7 - Object.keys(days).length, leftOut: left, carousels: a.ig.posts.filter((p) => p.carousel).length, comments: a.ig.comments.length, answered: a.ig.replies.length, computerOffHours: Math.round(offHours), looks: u.n, looksPerPost: +(u.n / a.ig.posts.length).toFixed(2), otherCalls: (await db`select task, count(*)::int n from ai_usage where org_id = ${a.org} and created_at > ${new Date(start)} and task <> 'autopilot_look' group by task`).map((x) => `${x.task} ${x.n}`) }))
   // Never twice, never too often, never close together, nothing left hanging.
-  assert.equal(new Set(a.ig.posts.map((p) => p.caption)).size, a.ig.posts.length)
+  const { captionKey, pictureKey, textKey } = await import('../src/modules/autopilot/once.mjs')
+  assert.equal(new Set(a.ig.posts.map((p) => captionKey(p.caption))).size, a.ig.posts.length)
+  const out = await db`select x.recipe, c.concepts->c.chosen concept from autopilot_posts x join posts p on p.id = x.post_id join creatives c on c.post_id = p.id where x.org_id = ${a.org} and p.status = 'published'`
+  assert.equal(new Set(out.map((x) => textKey(x.recipe))).size, out.length)
+  assert.equal(new Set(out.map((x) => pictureKey(x.concept))).size, out.length)
   for (const [d, list] of Object.entries(days)) assert.ok(list.length <= PER_DAY, `${list.length} on ${d}`)
   for (const [i, p] of a.ig.posts.entries()) if (i) assert.ok(p.at - a.ig.posts[i - 1].at >= HOUR)
   assert.deepEqual(ended.filter((x) => ['making', 'scheduled'].includes(x.status)), [])

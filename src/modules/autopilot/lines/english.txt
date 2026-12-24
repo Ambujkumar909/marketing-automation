@@ -1,0 +1,609 @@
+# crunch
+h Hear that?
+h The loud snack is here
+h Shh. Never mind.
+h Who said that? The bowl.
+h Crunch o'clock
+h How loud is too loud?
+h Silence was nice
+h One more. Then one more.
+o Someone in this house is eating loudly. It is everyone.
+o How do you eat a crunchy snack quietly? You do not.
+o The quiet part of the day is over.
+o We tried to describe the sound. We gave up and opened another pack.
+o Can your neighbours hear you snack?
+o A crunch so loud the cat left the room.
+o Good snacks are seen. Great fun is heard.
+o Do you eat them one by one or by the handful?
+o If you can hear this post, you are one of us.
+o Three sounds of the day: the bell, the laugh, the crunch.
+o First comes the crunch, then comes the smile.
+o Why does the last piece always make the loudest sound?
+o Headphones on, and we can still hear it.
+o There is background music, and there is this.
+o Somebody asked for a quiet snack. Wrong page.
+o Are you a slow chewer or a fast one?
+o One pack, one room, no silence.
+o The remote is lost, but we found the crunch.
+o Ears first. Then the hand goes back in.
+o What sound makes you happiest at home?
+b You will hear {p} before you see it.
+b {p} never learned to whisper.
+b Give {p} a quiet room and it will fix that.
+l The whole room knows by now
+l No whispering in this bowl
+w When the day has been too polite
+w Any time the house goes silent
+# sharing
+h Whose hand is that?
+h Pass it. Pass it now.
+h Counting the pieces?
+h The last piece vote
+h Friends until the last piece
+h Who gets the bowl?
+h Hands off, please
+h Caught with the pack
+o The pack was full when it left the kitchen.
+o Do you share the last piece or look away?
+o Five friends, one pack, a lot of eye contact.
+o "Just one," they said, and sat down next to it.
+o Who in your group always arrives when the pack opens?
+o We shared. Then we regretted it a little.
+o An empty bowl has many suspects.
+o Someone is eating with both hands. We saw it.
+o Is it still sharing if you hold the bowl?
+o Love is offering the last piece. Real love is not taking it.
+o The youngest gets the first handful. The fastest gets the rest.
+o Who taught you to hide snacks behind the rice tin?
+o Two friends became five the moment the pack opened.
+o Pass it left. No, the other left.
+o There is always one person who says no and then eats the most.
+o Would you trust your best friend with an open pack?
+o The bowl went round once and never came back.
+o Sit close. The bowl does not travel far.
+o Family meeting: who took the big pieces?
+o Three people reached for the last piece. Nobody blinked.
+b Put {p} down for one minute and count the hands.
+b {p} makes a circle out of any room.
+b Bring {p} and nobody will ask what else you brought.
+l Quick hands sit closest
+l The last piece needs a vote
+w When everyone lands at one house
+w For evenings with one bowl and many hands
+# midnight
+h Shh, it is snack time
+h Lights off, pack open
+h Who is in the kitchen?
+h One more episode?
+h The late shift snack
+h Moonlight and munching
+h Everyone is asleep. Almost.
+h Caught by the fridge light
+o It is late, the house is dark and somebody is hungry.
+o Do you check the kitchen before bed, just in case?
+o The clock says sleep. The shelf says hello.
+o Every house has one person who snacks after midnight.
+o The whole building is dark except for one kitchen.
+o Who walked past the kitchen three times tonight?
+o The floor creaks only when you are carrying snacks.
+o 12:10. Socks on. Kitchen, here we come.
+o What do you eat when dinner was hours ago?
+o Good night to everyone except the snack shelf.
+o The night is long and so is the group chat.
+o Somewhere a pack is being opened very slowly.
+o Is it a late snack or a very early breakfast?
+o Two in the kitchen, both pretending to drink water.
+o The moon is up. So are we.
+o You said five minutes. That was two episodes ago.
+o Why is the pack so loud only at night?
+o The quietest walk in the world is the one back from the kitchen.
+o One last scroll, one last handful.
+o Nobody is hungry at 9. Everybody is hungry at 11.
+b Leave {p} on the table before bed. You know you will be back.
+b {p} keeps the same hours as you do.
+b If you meet someone in the kitchen, offer them {p} and say nothing.
+l The fridge light saw everything
+l Walk softly, crunch bravely
+w For the second half of a long night
+w When sleep is running late
+# movie
+h Nobody talks, all crunch
+h Who picked this film?
+h Lights, sofa, bowl
+h Skip the intro, not this
+h The opening scene snack
+h Spoiler: the bowl ends
+h Best seat, full bowl
+h Is this seat taken?
+o Forty minutes to choose the film. Four to finish the bowl.
+o Who always asks what is happening in the film?
+o The hero has entered. So have the snacks.
+o Dim the lights and hold on to your bowl.
+o Do you watch the songs or go for a refill?
+o Sad film, happy snack. It evens out.
+o One blanket, two people, one very popular bowl.
+o What film can you watch again and again?
+o Somebody always crunches in the silent scene. Hello.
+o The plot is thick. The bowl is getting thin.
+o Three things for tonight: a film, a sofa, this.
+o Pause it. The bowl is empty.
+o Are you a front row person or a back row person?
+o Old film, same sofa, another pack.
+o The villain is talking. This is your moment to eat.
+o Every family has one person who falls asleep before the interval.
+o Would you rather lose the remote or the snacks?
+o The credits are rolling and nobody wants to get up.
+o First day, first show, first handful.
+o We came for the story and stayed for the snacks.
+b Fill the bowl with {p} before the first scene, not after.
+b {p} plays every role: hero, friend and comic relief.
+b Keep {p} in the middle of the sofa, where both sides can reach.
+l A supporting role, stealing the show
+l No ticket needed for this seat
+w During the scene you have seen ten times
+w When the family finally agrees on a film
+# match
+h Are you watching this?
+h Sit down. We cannot see.
+h Free hit, free hand
+h Do not jinx it
+h Extra cover, extra crunch
+h Who dropped that?
+h The whole street is watching
+h Cheer first, chew later
+o Nobody move. This is the lucky sofa position.
+o Do you have a lucky seat on match days?
+o The score is tight and so is the grip on the bowl.
+o Every home has one expert who has never played.
+o Who shouts at the screen the loudest in your house?
+o Big match, small sofa, one bowl.
+o You cannot clap with a full hand. We tried.
+o The umpire is thinking. We are eating.
+o What do you eat when the match gets tense?
+o Missed a wicket because of the kitchen? Keep the pack close.
+o Somebody left the room and a wicket fell. They may not come back.
+o Is it the commentary or the crunch we are hearing?
+o Three things on the table: remote, phone, this.
+o Turn the volume up, we said. The bowl agreed.
+o Rain delay. The snacks continue.
+o One over can finish a whole bowl.
+o Which match will you never forget?
+o The neighbours cheered first. Their screen is faster.
+o Half the room is holding its breath. The other half is chewing.
+o Win or lose, somebody has to finish the pack.
+b Set {p} within reach before the first ball.
+b {p} is the calmest thing in the room on match day.
+b When the replay comes on, pass {p} around.
+l Nails are not a snack. This is.
+l The twelfth man is a bowl
+w At the drinks break, or before it
+w For the match everyone stays home for
+# chai
+h One cup, one handful
+h Is the chai ready?
+h Sip, crunch, sip
+h Two sips and a story
+h Tea time, crunch time
+h Who wants a second cup?
+h Cutting chai, full crunch
+h The cup is never alone
+o Good conversations start with "chai?"
+o How do you take your chai: strong, sweet or both?
+o Ginger in the cup, crunch on the side.
+o Somebody said chai and the whole house appeared.
+o Do you drink chai hot or forget it on the table?
+o First sip slow. First handful fast.
+o Rain or no rain, the kettle has plans.
+o There are meetings, and there are chai meetings.
+o One cup for you, one for the person who followed the smell.
+o What time is chai time at your place?
+o The kettle whistled and nobody asked twice.
+o Balcony, cup, bowl. The day can end now.
+o The newspaper is optional. The chai is not.
+o Who makes the chai at home, and who only says they will?
+o Good chai needs a quiet minute and a loud snack.
+o Two cups on the table and a lot to talk about.
+o Is it a break if there is no chai in it?
+o The cup is small, the talk is long, the bowl is deep.
+o Three sips in and everybody has an opinion.
+o Chai is ready. Shoes at the door, phones face down.
+b Set {p} next to the kettle and see who turns up first.
+b {p} waits for the first sip, then it is every hand for itself.
+b One cup, a little {p}, and the news can wait.
+l Every sip wants a crunch
+l The saucer finally has a job
+w When someone says "just five minutes"
+w At the hour when the light turns gold
+# desk
+h Back to back meetings?
+h This could be an email
+h The drawer has secrets
+h Lunch was long ago
+h Tabs open, pack open
+h Who ate from my drawer?
+h Reply all: snacks here
+h Is it Friday yet?
+o The laptop has 40 tabs open. We have one pack.
+o How many meetings today? Do not answer that.
+o There is a drawer in every office that everybody knows about.
+o You are on mute. Thankfully.
+o Who in your office always knows where the snacks are?
+o The printer is stuck. The snack is not.
+o Can everyone see my screen? Can everyone see my snack?
+o The to-do list is long. The bowl is right here.
+o What is the first thing you eat after a long call?
+o One colleague came to ask a question and stayed for the pack.
+o Lunch feels like it happened last week.
+o The office plant has seen you snack. It will not talk.
+o Are you a morning snacker or a 4 pm snacker?
+o Calendar full. Drawer also full.
+o "Quick call?" No such thing. Bring snacks.
+o Typing with one hand is a skill.
+o Three people at one desk can only mean one thing.
+o Do you share your desk snacks or guard them?
+o The deadline moved. The pack did not.
+o Good work deserves a small, noisy break.
+b {p} fits in the drawer next to the charger you lost.
+b Open {p} and watch the whole row turn around.
+b Put {p} on the meeting agenda. Nobody will object.
+l The only meeting we join early
+l Works well with bad wifi
+w Between the last call and the next one
+w When the inbox wins the morning
+# train
+h Long road, loud snack
+h Who brought snacks?
+h The bag checks out
+h Next stop: this pack
+h Road trip rule one
+h Tickets? Snacks? Go.
+h Two hours to go?
+h Songs on, pack open
+o Every road trip is really about the bag of snacks.
+o Who opens the snacks before the car leaves the lane?
+o The train is late. The snacks are on time.
+o Every trip has a driver, a singer and a snack manager.
+o Are you the window seat or the snack bag person?
+o Somebody packed three jackets and no snacks. Not us.
+o The map says two hours. The pack says less.
+o Old songs, open road, one pack going round.
+o What was the longest journey you ever took?
+o The bus stopped for ten minutes. The pack did not make it.
+o Bags on the rack, snacks on the lap.
+o Did we lock the door? Did we pack the snacks?
+o A journey begins with one step and one open pack.
+o The person asleep on your shoulder wakes up for this.
+o Five hundred photos of the view, one of the snacks.
+o Who gets the aux and who gets the pack?
+o Platform, chai, pack, whistle.
+o Leave early, they said. We left with snacks.
+o One good view out of the window, another one in the bag.
+o How many snacks is too many for one trip?
+b Keep {p} where the driver cannot reach and the others can.
+b {p} has seen more of the road than your suitcase.
+b Share {p} with the next seat and you have a friend till the last stop.
+l Fits in every bag, stays in none
+l The view tastes better with this
+w When the playlist starts to repeat
+w Somewhere between home and there
+# study
+h Page 1 of many
+h Is it break time yet?
+h One more chapter, maybe
+h The library is not looking
+h Group study, group snack
+h Did you revise this?
+h Books here, bowl there
+h The real subject today
+o The timetable is ready. The studying is not.
+o Do you study better at night or in the morning?
+o Group study means four books and one bowl.
+o The pen stopped working. So did we. Break time.
+o How long is a five minute break, honestly?
+o Chapter one was easy. Chapter two needs a snack.
+o Everybody has that one friend with all the notes.
+o Underline it, close the book, open the pack.
+o Which subject made you the hungriest?
+o Study table: books, lamp, water, this.
+o The highlighter is dry and the bowl is full.
+o Tomorrow we start early. Today we snack.
+o Are you a last night student or a first week student?
+o Somewhere a student is counting pages and pieces.
+o Every formula is easier to forget than this sound.
+o The desk is clean. That took two hours. Break.
+o Who else reads the same line four times?
+o A good break has a start, an end and a crunch.
+o The alarm for the break rang first.
+o Two pages forward, one handful back.
+b {p} on the left, notes on the right, you in the middle.
+b Put {p} at the end of the chapter and walk towards it.
+b {p} knows nothing about the exam and does not ask.
+l No questions from this chapter
+l Take the break. Then take another piece.
+w After the page that made no sense
+w When the whole group goes quiet
+# guests
+h How many are coming?
+h Table ready. Almost.
+h Come in, sit, crunch
+h Who invited everyone?
+h The good bowl is out
+h They said five minutes
+h Doorbell. Bowl. Done.
+h One bowl, full house
+o They said "do not make anything". We opened a pack.
+o How many guests is a full house at your place?
+o The doorbell rings exactly when the house is a mess.
+o The good plates came out. So did the stories.
+o What is the first thing you put on the table for guests?
+o Two came. Seven stayed.
+o Somebody dropped in "just to say hi". That was at four.
+o The aunties approved the bowl. That never happens.
+o Shoes at the door, laughter in the room.
+o Do your guests finish everything or say they are full?
+o The host sits down last. The bowl empties first.
+o "No no, we just ate." The bowl knows better.
+o Sofa full, floor full, bowl not full for long.
+o Who in your family can host twenty people without notice?
+o The house gets louder one guest at a time.
+o One bowl in every corner and nobody has to get up.
+o Kids under the table, grown-ups around the bowl.
+o They were leaving an hour ago. Then came another round.
+o Is there any goodbye that takes less than thirty minutes?
+o A full table starts with one open pack.
+b Set out {p} first and take your time with the rest.
+b {p} keeps everyone busy while you look for the glasses.
+b A bowl of {p} by the door, and nobody arrives shy.
+l Refill it before they ask
+l Goodbyes take longer near this bowl
+w When the guests arrive before the food
+w For the hour before dinner is ready
+# rain
+h The clouds brought plans
+h Wet shoes, warm cup
+h Did you hear thunder?
+h Balcony weather
+h Umbrella up, pack open
+h Pouring outside, and in
+h Who forgot the umbrella?
+h Drip, drop, crunch
+o The clouds are dark and the kettle knows what to do.
+o Do you run from the rain or walk in it?
+o The power went. The snacks stayed.
+o First rain, first cup, first handful.
+o Every window in the house is taken.
+o What does the first rain remind you of?
+o The clothes are still outside. The snacks are inside. Priorities.
+o It started raining the minute we stepped out. We stepped back in.
+o Thunder outside. Louder things inside.
+o Wet umbrella at the door, dry pack on the table.
+o Is there a better sound than rain on the roof?
+o Puddles for the kids, a bowl for the rest.
+o The cricket is cancelled. The snacking is not.
+o Grey sky, yellow light, full bowl.
+o Traffic is stuck and we are home. Pass the bowl.
+o Who else opens the window just to smell the rain?
+o One long shower and nobody has anywhere to go.
+o The street is a river and the sofa is a boat.
+o Paper boats first. Then snacks.
+o Two sounds today: the rain and the bowl.
+b Rain on the glass, {p} in the bowl, feet up.
+b {p} stays dry. That is all we ask of it.
+b Watch the rain with {p} and let the phone ring.
+l Louder than the thunder
+l Stay in. Bring the bowl.
+w Before the power comes back
+w When the office says stay home
+# weekend
+h Alarm off, pack open
+h Is it still Saturday?
+h The sofa has a shape now
+h Pyjamas all day
+h Plans? Cancelled.
+h Late start, loud start
+h Monday is far away
+h Who is up before ten?
+o Nothing on the calendar. Exactly as planned.
+o Are you a sleep-in person or an up-at-six person?
+o Saturday has one job: go slowly.
+o We made a list for today. It says "sit".
+o The laundry is looking at us. We are looking away.
+o What did you promise yourself for this weekend?
+o Breakfast at eleven is still breakfast.
+o The sofa called. We answered on the first ring.
+o Sunday mood: slow feet, fast hands.
+o One nap down. One to go.
+o How many naps make a good Sunday?
+o Good plans start with "let us stay home".
+o Slippers, sunlight, snacks. In that order.
+o Friends said brunch. We said come over.
+o Half the weekend is gone and we have not stood up.
+o Who does the dishes on a Sunday? Asking for a friend.
+o Weekend rule: nobody asks what time it is.
+o Two days, one sofa, a few packs.
+o Old T-shirt, old songs, open pack.
+o The city is resting. Join in.
+b Carry {p} to the balcony and call it an outing.
+b {p} asks for nothing. Neither does Sunday.
+b Start the day with chai and end up with {p}. It happens.
+l Effort level: open the pack
+l Sunday has a sound now
+w Whenever you finally get up
+w In the long, slow middle of Sunday
+# bowl
+h What goes on top?
+h Crunch on top, please
+h Chaat first or this first?
+h Big bowl, bigger plans
+h Toss it, top it, eat it
+h The topping steals it
+h Who needs a spoon?
+h Mix, sprinkle, vanish
+o Your salad has been very quiet. Fix that.
+o What would you put this on first?
+o Bhel tonight? Add this at the end and listen.
+o Soup is soft. This is not. They get along.
+o The chaat was ready. Then we added one more thing.
+o Do you like it plain or on top of everything?
+o Raita on the side, crunch on the top.
+o Every bowl has a boring corner. Not this one.
+o Onion, tomato, lemon, this.
+o Someone ate the topping before the chaat was ready.
+o Who is in charge of the chaat in your house?
+o One bowl for the table and one for the cook.
+o Sprinkle a little. Then stop pretending and add more.
+o A squeeze of lemon and a loud handful.
+o Have you tried it in curd yet?
+o The recipe is short: open, tip, eat.
+o Small bowl for guests, big bowl for you.
+o Four things in the bowl and one of them makes noise.
+o How big is your snack bowl, really?
+o The spoon came along. Nobody used it.
+b Crush a little {p} over your curd bowl and hear the difference.
+b Toss {p} with onion, tomato and a little lemon.
+b {p} goes on last, so it stays as loud as you are.
+l Soft bowl, loud top
+l The garnish everyone picks out first
+w Right before it reaches the table
+w When dinner needs one more sound
+# gifting
+h Bring this, not flowers
+h Who is it for?
+h Say thanks, loudly
+h Sorry comes in packs
+h Hostel parcel, sorted
+h A bag full of hellos
+h Guess what is inside?
+h Hand it over, slowly
+o Going to a friend's place? Take something that talks.
+o What do you take when you visit someone?
+o The parcel from home always has snacks in it.
+o Say thank you with something they can finish today.
+o Who in your life deserves a surprise pack?
+o We bought it as a gift. Then we were hungry.
+o Some people bring sweets. Some people bring noise.
+o For the friend who picked you up at 5 am.
+o Have you ever opened a gift before giving it?
+o Tie a ribbon on it. Or do not. They will not notice.
+o Somebody just moved in next door. Go and say hello.
+o One for the host, one for the ride home.
+o A small thing in the bag, a big smile at the door.
+o Who sends you snacks from home?
+o Sorry is easier with a pack in your hand.
+o Birthday? Farewell? Tuesday? All good reasons.
+o Pack it for the cousin who is leaving for the hostel.
+o They will say "you should not have". Then they will open it.
+o Three flavours in one bag and nobody has to choose.
+o A gift nobody puts back in the cupboard.
+b Put {p} in the bag with the return ticket and the good shirt.
+b Leave {p} on their desk with no name. They will know.
+b Two packs of {p}: one to give, one so you do not open theirs.
+l No card needed, just crunch
+l They will share it. Maybe.
+w When you owe someone a thank you
+w For the visit you kept postponing
+# asks
+Which one would you open first?
+Tell us who you would hide this from.
+What are you eating it with today?
+Send this to the loudest eater you know.
+Morning, evening or midnight: when is your snack time?
+Tell us how long a pack lasts at your place.
+# ctas
+Tell us below
+Who is in?
+Show a friend
+Which one is you?
+# flavour mint
+Pudina walked in and made noise
+Cool on the tongue, loud in the room
+Green, cool and never quiet
+The cool one in the group
+Pudina with a snap
+# flavour peri peri
+A little fire in every handful
+Bring water. Or be brave.
+The spicy friend everyone invites
+Red, hot and in a hurry
+One piece in and you sit up straight
+# flavour himalayan salt
+Nothing fancy, just crunch
+A pinch of pink, a lot of noise
+Keep it simple, keep it loud
+For people who like it plain and loud
+The calm one that still makes noise
+# flavour salt pepper
+A little salt, a little drama
+Pepper first, questions later
+The old pair still has it
+Small black dots, big opinions
+Salt is calm. Pepper is not.
+# flavour cream onion
+Smooth talker, loud eater
+Onion with good manners
+Soft flavour, hard crunch
+Licked fingers are allowed
+Creamy at first, crunchy at once
+# flavour chocolate
+Chocolate that talks back
+Dessert, but make it crunch
+Sweet, dark and noisy
+Dinner is over. This is not.
+Hide it behind the vegetables
+# flavour other
+Pop one in and see
+Round, crunchy and hard to put down
+One bowl, zero leftovers
+Take one. Good luck stopping.
+Small bites that fill the silence
+# festival new-year
+Old calendar down, new one up, good people around the table.
+Wishing you twelve months of good company and loud laughter.
+# festival makar-sankranti
+Strong thread, clear sky and someone shouting from the next terrace.
+Wishing you high kites, warm sun and sweet words.
+# festival pongal
+May the pot overflow and the house be full of voices.
+Wishing you a bright kolam at the door and family close by.
+# festival republic-day
+Flags up, heads high, families together.
+Here is to the country we share and the people who make it home.
+# festival id-ul-fitr
+May your home be full of family, laughter and second helpings.
+Wishing you hugs at the door and sweetness at the table.
+# festival holi
+May your day be bright, your friends close and your white shirt gone.
+Wishing you pink cheeks, loud music and good company.
+# festival vaisakhi
+May the dhol be loud and the whole family on its feet.
+Wishing you bright turbans, big smiles and a full courtyard.
+# festival independence-day
+Kites in the sky and the tricolour above them all.
+Here is to freedom, family and the songs we all know.
+# festival raksha-bandhan
+To every sister who ties the knot and every brother who forgets the gift.
+Wishing you old jokes, small fights and a thread that holds.
+# festival janmashtami
+May the handi be high and the team below it strong.
+Wishing you flutes, bells and a little mischief.
+# festival ganesh-chaturthi
+May he bring good beginnings and a house full of guests.
+Wishing you drums, modaks and neighbours at the door.
+# festival onam
+May your pookalam be bright and your sadya long.
+Wishing you boats, songs and everyone home in time.
+# festival dussehra
+May good win, today and on the ordinary days too.
+Wishing you bright evenings and a good place in the crowd.
+# festival diwali
+Wishing you rows of lamps, open doors and people you love.
+May the lights be many and the evening unhurried.
+# festival bhai-dooj
+Wishing you long talks, old stories and one more round of teasing.
+To brothers and sisters who live far apart and still call today.
+# festival guru-nanak-jayanti
+May there be light in every home and room for everyone at the table.
+Wishing you a calm heart and kind company.
+# festival christmas
+May there be a star on the tree and a chair for everyone.
+Wishing you warm evenings, old carols and good company.
