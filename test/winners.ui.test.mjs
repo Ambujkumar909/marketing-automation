@@ -175,6 +175,8 @@ describe('labelling', () => {
     assert.doesNotMatch(at({ n: 4, right: 3, doubtful: false }), /posts you checked/)
   })
   test('buttons and keys label, back and skip work, and progress counts up', async () => {
+    // Posts come in a random order. One has not been sorted; answered first, it would rightly show no figure yet.
+    await env.superDb`update media_understanding set purpose = 'brand_push' where purpose is null`
     const [w, l] = await load()
     const el = M.winnersModule(w, l, reload)
     doc.body.append(el)
