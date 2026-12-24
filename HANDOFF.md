@@ -63,9 +63,20 @@ Still a person, always: turning it on, complaints (never answered by itself), co
 - Publishing: every step is written only while the claim still holds the post (`attempts` is the fencing number), so a slow worker that lost its claim cannot publish or undo anything.
 - A task of the worker that runs for more than 30 minutes ends the process, and Docker starts it again. The database driver can wait for ever on a connection that was cut in the middle of a transaction (a restarted container, a computer that slept); before this, that would have stopped everything silently.
 
+### Nothing twice
+
+The owner's rule: no repeated post, no repeated caption. `once.mjs` compares what a reader sees (capitals, spacing, marks, emoji and hashtags do not count).
+
+- **Never again:** a whole caption, a first line together with its text, a finished picture (design, photos and words). Compared with every post in Relay, every post synced from the account, and `posted_once`. That table holds each once, by its key, and a post takes its keys in the same step that marks it as being sent. Two servers cannot both have them, and deleting posts or the channel frees nothing.
+- **Comes back late:** a first line alone, with another text, product and picture, once all others that fit were used. Planned over 540 days: first after about 290 days at one post a day and 147 at two. With faults, deletions and new signatures, at 9 AM only: after about 250. Never within 150 posts while there is another.
+- **Running out:** an email a month before first lines come back, another a month before nothing new is left. Then it stops. About 1,680 texts in each language: more than four years at one a day.
+- **Greetings:** three texts for each festival, one a year. After that the day gets an ordinary post.
+- **What may still look alike:** the same product photo with other words or in another design, the closing line and the hashtags. Short words on the picture take turns. A person can still post the same thing by hand. Posts on the account that are older than Relay's sync are not known to it.
+- Calendar posts that Relay approves by itself are held for a person when their caption or picture was on the account before.
+
 ### Decisions worth knowing
 
-- **Lines, not a model.** The claims check caught 16 of 45 unseen risky lines when the creator was built, and 3 of 50 new ones here (`npm run eval` prints both). A check that misses that many cannot stand alone, so nothing is written while it runs. The price is variety: 56 openings in each language, and moments return after some weeks. More lines are the cheapest improvement: add them to `lines.mjs`, then the owner signs again.
+- **Lines, not a model.** The claims check caught 16 of 45 unseen risky lines when the creator was built, and 3 of 50 new ones here (`npm run eval` prints both). A check that misses that many cannot stand alone, so nothing is written while it runs. The price is variety: 336 first lines in each language, 5 texts for each. More lines are the cheapest improvement: add them to `lines/<language>.txt`, one a row, then the owner signs again. The unit tests hold every rule for a line.
 - **"Superfood" on the pack.** The Moomba pack art itself says "India's Ancient Superfood". Autopilot does not write it, but the pack in the picture shows it.
 - **It does not read the news.** It would post a cheerful line on a day of national mourning. Stop now is the only answer to that.
 

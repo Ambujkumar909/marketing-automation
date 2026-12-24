@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { world, MIN, HOUR, DAY } from './autopilot-world.mjs'
 import { mail } from './helpers.mjs'
-import { captionKey, plainText, takeKeys, textKey } from '../src/modules/autopilot/once.mjs'
+import { captionKey, pictureKey, plainText, takeKeys, textKey } from '../src/modules/autopilot/once.mjs'
 let w
 const db = (...x) => w.db(...x)
 db.json = (x) => w.env.superDb.json(x)
@@ -112,6 +112,35 @@ test('a post deleted here right after it went out still counts: its first line w
   await a.run(24 * 2 + 1, { step: 60 })
   assert.equal((await a.places())[0].kind, 'person')
   assert.equal(new Set(a.ig.posts.map((p) => p.caption.split('\n')[0])).size, 3)
+})
+
+test('the same picture, made with the creator and posted by a person meanwhile: another one is drawn', async () => {
+  await w.midnight()
+  const a = await w.fresh({}, { perDay: 1, times: [9] })
+  await a.run(2)
+  const [mine] = await db`select p.id, c.concepts->c.chosen concept, c.product_id from posts p join creatives c on c.post_id = p.id where p.org_id = ${a.org} order by p.scheduled_at limit 1`
+  const theirs = await w.ins('posts', { org_id: a.org, channel_id: a.channel.id, source: 'manual', caption: 'By hand', status: 'published', scheduled_at: new Date(Date.now() - DAY), published_at: new Date(Date.now() - DAY) })
+  const c = await w.ins('creatives', { org_id: a.org, post_id: theirs.id, product_id: mine.product_id, status: 'failed', chosen: 0, concepts: db.json([mine.concept]) })
+  const concept = async () => (await db`select concepts->chosen concept from creatives where post_id = ${mine.id}`)[0].concept
+  await w.skip(MIN)
+  await w.round()
+  assert.deepEqual(await concept(), mine.concept, 'a picture that was never finished is in nobody\'s way')
+  await db`update creatives set status = 'ready' where id = ${c.id}`
+  await a.run(8)
+  assert.equal(a.ig.posts.length, 1)
+  assert.notEqual(pictureKey(await concept()), pictureKey(mine.concept))
+})
+
+test('words planned for a post that was left out are not lost', async () => {
+  await w.midnight()
+  const a = await w.fresh({}, { perDay: 1, times: [9] })
+  await only(a, { openers: 1, bodies: 2 })
+  await a.run(2)
+  assert.deepEqual((await a.places()).map((x) => x.status), ['scheduled', 'scheduled'])
+  await w.skip(3 * DAY) // the computer was off; both are too late
+  await a.run(24 * 4, { step: 60 })
+  assert.equal(a.ig.posts.length, 2)
+  nothingTwice(a.ig)
 })
 
 test('a try that failed keeps its own caption: it never went out', async () => {
