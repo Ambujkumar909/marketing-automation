@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { world, MIN, HOUR, DAY } from './autopilot-world.mjs'
 import { mail } from './helpers.mjs'
-import { captionKey, pictureKey, plainText, takeKeys, textKey } from '../src/modules/autopilot/once.mjs'
+import { captionKey, loadPast, pictureKey, plainText, takeKeys, textKey } from '../src/modules/autopilot/once.mjs'
 let w
 const db = (...x) => w.db(...x)
 db.json = (x) => w.env.superDb.json(x)
@@ -129,6 +129,30 @@ test('the same picture, made with the creator and posted by a person meanwhile: 
   await a.run(8)
   assert.equal(a.ig.posts.length, 1)
   assert.notEqual(pictureKey(await concept()), pictureKey(mine.concept))
+})
+
+test('what counts as posted: waiting posts too, newest first, and not this very post seen on the account', async () => {
+  await w.midnight()
+  const a = await w.fresh({}, { perDay: 1, times: [9] })
+  await a.run(2)
+  const past = () => w.D.tenant(w.env.sql, a.org, (tx) => loadPast(tx))
+  const [today, tomorrow] = await a.places()
+  let p = await past()
+  // Nothing went out yet: both count for each other, neither for itself.
+  for (const x of [today, tomorrow]) {
+    assert.ok(p.has(textKey(x.recipe)))
+    assert.ok(!p.has(textKey(x.recipe), { id: x.post_id, scheduled_at: x.scheduled_at }))
+  }
+  assert.ok(p.has(textKey(today.recipe), { id: tomorrow.post_id, scheduled_at: tomorrow.scheduled_at }))
+  assert.deepEqual(p.recipes, [tomorrow.recipe, today.recipe])
+  // On the account, unknown to Relay: from about this post's own time it is this post, from earlier it is another.
+  const own = (await a.posts())[0]
+  for (const [min, other] of [[-10, false], [0, false], [30, false], [-20, true], [-600, true]]) {
+    const m = await w.ins('media', { org_id: a.org, account_kind: 'channel', account_id: a.channel.id, platform: 'instagram', external_id: 'x' + min, caption: own.caption, published_at: new Date(+own.scheduled_at + min * MIN) })
+    p = await past()
+    assert.equal(p.has(captionKey(own.caption), own), other, min + ' minutes')
+    await db`delete from media where id = ${m.id}`
+  }
 })
 
 test('words planned for a post that was left out are not lost', async () => {
