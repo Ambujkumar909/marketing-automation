@@ -19,7 +19,7 @@ export async function readTokenExpiry(adapter, creds) {
   if (!adapter.tokenInfo) return { known: false }
   try {
     const info = await adapter.tokenInfo(creds)
-    return info ? { known: true, expiresAt: info.expiresAt } : { known: false }
+    return info ? { known: true, expiresAt: info.expiresAt, dataAccessUntil: info.dataAccessExpiresAt ?? null } : { known: false }
   } catch (e) {
     if (e instanceof ProviderError) return { known: false, error: e }
     throw e
@@ -117,7 +117,8 @@ const channelView = (c) => ({
   status: c.status,
   lastError: c.last_error,
   errorCode: c.error_code,
-  tokenExpiresAt: c.token_renews && adapters[c.platform]?.shortLived ? null : c.token_expires_at,
+  // Whichever ends first: the token, or Meta's 90-day limit on reading the account's data.
+  tokenExpiresAt: c.token_renews && adapters[c.platform]?.shortLived ? null : [c.token_expires_at, c.data_access_until].filter(Boolean).sort((a, b) => a - b)[0] ?? null,
   autoRenews: c.token_renews,
   tokenCheckedAt: c.token_checked_at,
   followers: c.followers,
@@ -227,12 +228,13 @@ export function routes(app, { sql }) {
         followers: info.followers ?? null,
         created_by: ctx.user.id,
         token_expires_at: (expiry.known ? expiry : renewal)?.expiresAt ?? null,
+        data_access_until: expiry.dataAccessUntil ?? null,
         token_checked_at: expiry.known || renewal ? new Date() : null,
         token_renews: !!a.renews?.(creds),
       })}
       on conflict (org_id, platform, handle) do update set credentials = excluded.credentials, status = 'active', last_error = null,
         error_code = null, token_expires_at = excluded.token_expires_at, token_checked_at = excluded.token_checked_at, token_warned_at = null,
-        token_renews = excluded.token_renews
+        token_renews = excluded.token_renews, data_access_until = excluded.data_access_until
       returning *`
       // Competitors that failed while this network had no working channel are due again right away.
       await tx`update competitors set last_synced_at = null, sync_failures = 0 where platform = ${platform} and last_error is not null`
@@ -341,7 +343,11 @@ export function routes(app, { sql }) {
   app.route('PUT', '/api/v1/assets/:id/alt', { perm: 'content.create' }, async (ctx) => {
     const id = v.uuid(ctx.params.id, 'asset')
     const alt = v.str(ctx.body, 'alt', { max: 1000, optional: true, label: 'Description' }) || ''
-    const r = await ctx.tx((tx) => tx`update assets set alt_text = ${alt} where id = ${id}`)
+    const r = await ctx.tx(async (tx) => {
+      const [auto] = await tx`select 1 from posts p where p.source = 'autopilot' and p.status <> 'published' and (p.asset_id = ${id} or exists (select 1 from post_assets x where x.post_id = p.id and x.asset_id = ${id})) limit 1`
+      if (auto) throw bad('This picture belongs to an autopilot post, which nobody reads before it goes out. Change the post first; then it is yours.')
+      return tx`update assets set alt_text = ${alt} where id = ${id}`
+    })
     if (!r.count) throw notFound('Asset')
     return { alt }
   })
@@ -457,7 +463,7 @@ export function routes(app, { sql }) {
   app.route('DELETE', '/api/v1/assets/:id', { perm: 'content.create' }, async (ctx) => {
     const id = v.uuid(ctx.params.id, 'asset')
     await ctx.tx(async (tx) => {
-      const [busy] = await tx`select 1 from posts p where p.status in ('draft','pending_approval','scheduled','publishing')
+      const [busy] = await tx`select 1 from posts p where p.status in ('draft','pending_approval','scheduled','publishing','failed','needs_review')
         and (p.asset_id = ${id} or exists (select 1 from post_assets x where x.post_id = p.id and x.asset_id = ${id})) limit 1`
       if (busy) throw bad('This media is used by a post that has not been published yet.')
       const r = await tx`delete from assets where id = ${id}`

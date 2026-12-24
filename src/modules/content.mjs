@@ -143,11 +143,13 @@ export function routes(app, { sql }) {
     return { ids: rows, status }
   })
 
+  // A person who changes an autopilot post makes it theirs: it leaves autopilot's queue and its rules.
   async function load(tx, id) {
     const [p] = await tx`select p.*, ch.platform, ch.status channel_status, ch.handle from posts p join channels ch on ch.id = p.channel_id where p.id = ${id} for update of p`
     if (!p) throw notFound('Post')
     return p
   }
+  const takeOver = (tx, p) => p.source === 'autopilot' && tx`update posts set source = 'manual' where id = ${p.id}`
 
   app.route('PUT', '/api/v1/posts/:id', { perm: 'content.create' }, async (ctx) => {
     const id = v.uuid(ctx.params.id, 'post')
@@ -170,6 +172,7 @@ export function routes(app, { sql }) {
         await validateForChannel(tx, { platform: p.platform, status: p.channel_status, handle: p.handle }, caption, assetId, id, assetIds)
       }
       // The old set of files goes with its first file; without assetIds, an unchanged first file keeps it.
+      await takeOver(tx, p)
       if (assetIds) await setFiles(tx, ctx.org.id, id, assetIds)
       else if (assetId !== p.asset_id) await setFiles(tx, ctx.org.id, id, [])
       if (Object.keys(extra).length) await tx`update posts set ${tx({ ...extra, ...(extra.audio ? { audio: tx.json(extra.audio) } : {}) })} where id = ${id}`
@@ -185,7 +188,11 @@ export function routes(app, { sql }) {
     app.route('POST', `/api/v1/posts/:id/${name}`, { perm }, async (ctx) => {
       const id = v.uuid(ctx.params.id, 'post')
       const note = ctx.body.note == null ? null : v.str(ctx.body, 'note', { max: 500, label: 'Note' })
-      await ctx.tx(async (tx) => fn(tx, await load(tx, id), ctx, note))
+      await ctx.tx(async (tx) => {
+        const p = await load(tx, id)
+        await fn(tx, p, ctx, note)
+        await takeOver(tx, p)
+      })
       await ctx.audit('post.' + name, 'post', id, note ? { note } : undefined)
       return { ok: true }
     })

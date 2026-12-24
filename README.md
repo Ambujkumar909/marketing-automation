@@ -151,6 +151,35 @@ CUTOUT=on ML_MEMORY=9g docker compose --profile ml up -d --build ml
 
 **Reels:** upload a finished MP4 or MOV of up to 200 MB in Media. Relay converts it to what Instagram accepts, warns about black or silent stretches, and offers cover pictures. In the post you can add a song from Instagram's own library. Relay does not generate video; `src/modules/creative/video.mjs` is the one place where a video service would plug in, and none is connected.
 
+### Autopilot: posting with nobody in between
+
+**Autopilot** (in the menu) plans, makes, checks and publishes image posts and carousels by itself, greets festivals and answers simple comments. One switch turns it on. It is off until an owner or admin does that, and **Stop now** ends it at once.
+
+What it needs once:
+
+1. **Instagram:** connected under Channels with access that does not run out (see below).
+2. **Photos:** at least one approved pack picture per product, best a PNG with a clear background; close-ups, bowls and people eating make the posts vary.
+3. **Names:** brand name, closing line (Settings → Brand voice), product names, company line, logo and language (Creator → Look). No claim, price or percentage may be in them.
+4. **Replies:** your answers to common comments (Settings → Automation). A topic without one is never answered.
+5. **Email:** `SMTP_URL`, so you hear about it when it stops.
+6. **The switch:** choose 1 to 4 posts a day, times (or leave them to Relay), pictures or carousels and products. Look at the photos and lines on the page, take the tick off any line you do not like, and turn it on.
+
+How it stays safe without a reviewer:
+
+- **Words:** no model writes anything. Posts are put together from a fixed list of lines (English, Hinglish or Hindi) and your names. Switching it on signs a copy of the lines, names, photos, logo and account, and a post that cannot be rebuilt from that copy letter for letter is refused. New photos or changed names are used only after you save the settings again.
+- **Pictures:** the pack always comes from your photo. Relay measures the result, and Claude takes one last look. Anything doubtful is made again with other words and photos, at most three times, and then left out.
+- **Numbers:** never more than you set on one day, three hours apart, and nothing more than two hours late, so there is no burst after the computer was off.
+- **Nothing twice:** no caption, no first line with its text and no finished picture is ever posted a second time, compared with everything posted through Relay or synced from the account. Capitals, emoji and hashtags make no new caption. Each language has 336 first lines and 5 texts for each: at one post a day a first line comes back after about nine months, at two a day after about five, always with another text. Relay tells you a month before. Deleting a post does not free its words, and when nothing new is left it stops instead of repeating. A person can still post the same thing by hand.
+- **Stops:** it pauses by itself after three failed posts in a row (6 hours), three weak posts (3 days) or a block by Instagram (2 days), and then starts again. It waits for you after three complaints on one post, the third stop for failed posts in a week, or the third block in a month.
+
+A person who changes one of its posts takes that post over. Private messages stay off; they have their own switch under Settings → Automation.
+
+**Instagram access that lasts.** A token from a normal Facebook login ends after about 60 days; with the app ID and secret Relay renews it, but Meta still ends access to the data 90 days after you last used the app. A **system user** token from Meta Business settings (Users → System users → Generate token, expiry "Never", with the Page and the app assigned) has neither end. Relay shows on the Autopilot page which kind you have.
+
+**The computer must be on.** Relay posts from the machine it runs on. After a restart it carries on by itself if Docker starts with the machine: Docker Desktop → Settings → General → Start Docker Desktop when you sign in. Posts missed while it was off are left out.
+
+**Cost:** one Haiku look per picture, about 1,050 tokens in and 30 out, $0.00012. With retries about 1.5 looks a post: under ₹1 a month at one post a day.
+
 ### Winning posts and ads
 
 Intelligence → Winning posts lists the competitor posts worth copying, each with its shot list. When Instagram keeps a video back, open the post and upload a screen recording or screenshots. Rules for a winner holds the numbers. Ads worth a look takes ads you copy from Meta's Ad Library by hand.

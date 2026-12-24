@@ -52,6 +52,9 @@ export function metaError(platform, err, status) {
   }
   if (code === 10 || (code >= 200 && code <= 299))
     return make('permission_missing', `${platform} token is missing a permission this action needs${said ? ` (Meta says: ${said})` : ''}. Create a new token with that permission granted, then reconnect ${platform} in Channels.`, { auth: true })
+  // "We restrict certain activity to protect our community": Instagram suspects spam. Also sent under code 4.
+  if (sub === 2207051)
+    return make('blocked', `Instagram has restricted this account's activity for a while. Wait before trying again and check the account's notifications.`)
   if (code === 4 || code === 17 || code === 32 || code === 613 || (code >= 80001 && code <= 80014))
     return make('rate_limited', `${platform} rate limit reached. Relay will try again later.`)
   if (code === 368)

@@ -4,11 +4,12 @@
 // policy gate and is logged in automation_runs; each sent reply or approval is also an audit event.
 import { tenant } from '../../db.mjs'
 import { audit } from '../audit.mjs'
-import { sendReply, captureLead } from '../inbox.mjs'
+import { sendMarked, captureLead } from '../inbox.mjs'
 import { channelCreds } from '../channels.mjs'
 import { ProviderError } from '../../channels/net.mjs'
 import { classify, acceptModel, intentSchema, INTENT_INSTRUCTIONS, AUTO_INTENTS } from './intent.mjs'
 import { postChecks, provenFor } from './checks.mjs'
+import { pictureKey, plainText } from '../autopilot/once.mjs'
 import { loadPolicy, gate, breakerVerdict, AUTO_SOURCES, BREAKER, ACTIONS } from './policy.mjs'
 
 const HOUR = 3600_000
@@ -20,11 +21,11 @@ async function usedToday(tx, action, now) {
   return n
 }
 const logRun = (tx, orgId, action, refId, outcome, reason, policy) =>
-  tx`insert into automation_runs ${tx({ org_id: orgId, action, ref_id: refId, outcome, reason: String(reason || '').slice(0, 500), policy_hash: policy?.policy_hash ?? null })}`
+  tx`insert into automation_runs ${tx({ org_id: orgId, action, ref_id: refId, outcome, reason: String(reason || '').slice(0, 500), policy_hash: policy?.policy_hash ?? null })} returning id`
 
 /** A comment's private reply (Instagram sends it as a DM to the commenter). At most one per comment. */
-export async function sendPrivateReply(tx, m, text) {
-  const { creds, adapter } = await channelCreds(tx, m.channel_id)
+export async function sendPrivateReply(sql, orgId, m, text) {
+  const { creds, adapter } = await tenant(sql, orgId, (tx) => channelCreds(tx, m.channel_id))
   if (!adapter.privateReply) throw new ProviderError(`${adapter.label} has no private replies.`)
   await adapter.privateReply(creds, m, text)
 }
@@ -36,16 +37,25 @@ export async function sendPrivateReply(tx, m, text) {
  */
 export async function processMessages(sql, orgId, { now = new Date(), deps = {}, limit = 100 } = {}) {
   const result = { read: 0, model: 0, replied: 0, held: 0, dms: 0, errors: 0 }
-  const [org] = await tenant(sql, orgId, (tx) => tx`select paused, timezone from orgs where id = ${orgId}`)
-  const reply = await tenant(sql, orgId, (tx) => loadPolicy(tx, 'comment_reply'))
-  const dm = await tenant(sql, orgId, (tx) => loadPolicy(tx, 'dm_intent'))
-  const fresh = await tenant(sql, orgId, (tx) => tx`select * from messages where intent is null order by received_at limit ${limit}`)
+  let [org] = await tenant(sql, orgId, (tx) => tx`select paused, timezone from orgs where id = ${orgId}`)
+  let reply = await tenant(sql, orgId, (tx) => loadPolicy(tx, 'comment_reply'))
+  // Comments that came while the computer was off are still answered the next day when nobody reads the
+  // inbox, but never ones from before the owner signed.
+  const [unattended] = await tenant(sql, orgId, (tx) => tx`select 1 from automation_policies where action = 'autopilot' and mode = 'auto'`)
+  const fresh24 = (m) => unattended && reply.signed_at && m.received_at >= reply.signed_at && now - m.received_at < DAY
+  // With autopilot on, only comments that came after the signing: also the ones just before it are older than the yes.
+  const early = (m) => unattended && reply.signed_at && m.received_at < reply.signed_at
+  const fresh = await tenant(sql, orgId, (tx) => tx`select m.*, c.handle own from messages m left join channels c on c.id = m.channel_id where m.intent is null order by m.received_at limit ${limit}`)
   for (const m0 of fresh) {
     const young = now - m0.received_at < HOUR
-    let c = classify(m0.body)
+    const answerable = (young && !early(m0)) || fresh24(m0)
+    // The account's own comments are read by nobody and answered by nobody.
+    const own = m0.kind === 'comment' && m0.own && String(m0.sender_name).toLowerCase() === m0.own.toLowerCase()
+    let c = own ? { intent: 'other', sure: true } : classify(m0.body)
     let source = 'rule'
     let usable = c.sure && AUTO_INTENTS.includes(c.intent)
-    if (!c.sure && m0.kind === 'comment' && young && reply.mode === 'auto' && deps.call) {
+    // With autopilot on, the model also reads when replies are off: three complaints have to stop it.
+    if (!c.sure && m0.kind === 'comment' && (answerable || unattended) && now - m0.received_at < DAY && (reply.mode === 'auto' || unattended) && deps.call) {
       try {
         const r = await deps.call({ task: 'comment_intent', tier: 'fast', instructions: INTENT_INSTRUCTIONS, text: String(m0.body).slice(0, 600), schema: intentSchema, maxTokens: 60, thinking: 'off' })
         const a = acceptModel(r.out ?? r)
@@ -58,9 +68,18 @@ export async function processMessages(sql, orgId, { now = new Date(), deps = {},
       }
     }
     result.read++
-    await tenant(sql, orgId, async (tx) => {
+    // Decided and written down first, sent after. A process that dies in between leaves an act marked as tried,
+    // so the worst case is a comment without an answer, never one answered twice.
+    const act = await tenant(sql, orgId, async (tx) => {
+      // One at a time per workspace, so two servers cannot both use the last of the day's cap.
+      await tx`select pg_advisory_xact_lock(hashtext(${'replies:' + orgId}))`
+      // Read again for each one, so a stop or a pause halfway through a batch holds for the rest of it.
+      ;[org] = await tx`select paused, timezone from orgs where id = ${orgId}`
+      reply = await loadPolicy(tx, 'comment_reply')
+      const dm = await loadPolicy(tx, 'dm_intent')
       const [m] = await tx`update messages set intent = ${c.intent}, intent_source = ${source}, intent_at = ${now} where id = ${m0.id} and intent is null returning *`
-      if (!m || m.kind !== 'comment' || !young || !usable || m.reply || m.reply_attempted) return
+      const out = { m, reply: null, dm: null, dmPolicy: dm }
+      if (!m || m.kind !== 'comment' || !answerable || !usable || m.reply || m.reply_attempted) return out
       // One automatic reply per person per day, whatever they write.
       const [recent] = await tx`select 1 from messages where kind = 'comment' and sender_name = ${m.sender_name} and channel_id = ${m.channel_id}
         and reply_attempted and replied_by is null and received_at > ${new Date(now - DAY)} and id <> ${m.id} limit 1`
@@ -71,37 +90,48 @@ export async function processMessages(sql, orgId, { now = new Date(), deps = {},
           if (!g.ok) {
             if (reply.mode === 'auto') (await logRun(tx, orgId, 'comment_reply', m.id, 'held', g.reason, reply), result.held++)
           } else {
-            try {
-              await sendReply(tx, m, tpl.body, null)
-              await logRun(tx, orgId, 'comment_reply', m.id, 'done', c.intent, reply)
-              result.replied++
-              await audit(sql, { orgId, action: 'message.auto_replied', targetType: 'message', targetId: m.id, meta: { intent: c.intent, read_by: source, policy: reply.policy_hash } })
-            } catch (e) {
-              await logRun(tx, orgId, 'comment_reply', m.id, 'error', e.message, reply)
-              result.errors++
-            }
+            await tx`update messages set reply_attempted = true where id = ${m.id}`
+            const [run] = await logRun(tx, orgId, 'comment_reply', m.id, 'done', c.intent, reply)
+            out.reply = { text: tpl.body, run: run.id }
           }
         }
       }
       // A private reply to a buying-intent comment, only when the owner switched it on.
-      if (BUYING.includes(c.intent) && dm.mode === 'auto') {
+      if (young && BUYING.includes(c.intent) && dm.mode === 'auto') {
         const [done] = await tx`select 1 from automation_runs where action = 'dm_intent' and ref_id = ${m.id}`
         const [tpl] = await tx`select body from reply_templates where kind = 'dm' and intent = ${c.intent} and enabled`
-        if (done || !tpl) return
+        if (done || !tpl) return out
         const g = gate(dm, { paused: org.paused, now, timeZone: org.timezone, usedToday: await usedToday(tx, 'dm_intent', now) })
-        if (!g.ok) return void (await logRun(tx, orgId, 'dm_intent', m.id, 'held', g.reason, dm))
-        try {
-          await sendPrivateReply(tx, m, tpl.body)
-          await logRun(tx, orgId, 'dm_intent', m.id, 'done', c.intent, dm)
-          await captureLead(tx, orgId, m)
-          result.dms++
-          await audit(sql, { orgId, action: 'message.auto_dm', targetType: 'message', targetId: m.id, meta: { intent: c.intent, policy: dm.policy_hash } })
-        } catch (e) {
-          await logRun(tx, orgId, 'dm_intent', m.id, 'error', e.message, dm)
-          result.errors++
+        if (!g.ok) await logRun(tx, orgId, 'dm_intent', m.id, 'held', g.reason, dm)
+        else {
+          const [run] = await logRun(tx, orgId, 'dm_intent', m.id, 'done', c.intent, dm)
+          out.dm = { text: tpl.body, run: run.id }
         }
       }
+      return out
     })
+    const failed = (run, e) => tenant(sql, orgId, (tx) => tx`update automation_runs set outcome = 'error', reason = ${String(e.message || '').slice(0, 500)} where id = ${run}`)
+    if (act.reply) {
+      try {
+        await sendMarked(sql, orgId, act.m, act.reply.text)
+        result.replied++
+        await audit(sql, { orgId, action: 'message.auto_replied', targetType: 'message', targetId: act.m.id, meta: { intent: c.intent, read_by: source, policy: reply.policy_hash } })
+      } catch (e) {
+        await failed(act.reply.run, e)
+        result.errors++
+      }
+    }
+    if (act.dm) {
+      try {
+        await sendPrivateReply(sql, orgId, act.m, act.dm.text)
+        await tenant(sql, orgId, (tx) => captureLead(tx, orgId, act.m))
+        result.dms++
+        await audit(sql, { orgId, action: 'message.auto_dm', targetType: 'message', targetId: act.m.id, meta: { intent: c.intent, policy: act.dmPolicy.policy_hash } })
+      } catch (e) {
+        await failed(act.dm.run, e)
+        result.errors++
+      }
+    }
   }
   return result
 }
@@ -129,7 +159,7 @@ export async function autoPublish(sql, orgId, { now = new Date(), limits = {} } 
     const competitors = await tx`select handle, display_name from competitors`
     const captions = (await tx`select caption from media where account_kind = 'competitor' and published_at > ${new Date(now - 90 * DAY)} and length(caption) > 40`).map((r) => r.caption)
     for (const p of posts) {
-      const [made] = await tx`select status, problems, product_id, concepts->chosen->'slots' slots from creatives where post_id = ${p.id}`
+      const [made] = await tx`select status, problems, product_id, concepts->chosen->'slots' slots, concepts->chosen concept from creatives where post_id = ${p.id}`
       if (made?.status === 'queued') continue // its picture is still being made
       // A person approves every picture Relay made, until the owner says otherwise in Settings.
       const hold = made && !creative_auto ? 'Relay made this picture, so a person approves it.' : made?.status === 'held' ? 'The last look at the picture found something: ' + made.problems.join(' ') : null
@@ -151,7 +181,14 @@ export async function autoPublish(sql, orgId, { now = new Date(), limits = {} } 
       const picture = [...Object.values(made?.slots || {}), ...alts.map((x) => x.alt_text)].filter(Boolean).join('\n')
       const proven = provenFor(claims, { productId: made?.product_id ?? null, text: p.caption })
       const r = postChecks({ caption: p.caption, picture, proven, limit, brand, competitors, competitorCaptions: captions })
-      if (!r.pass) {
+      // The same caption or picture again on one account is for a person to decide.
+      const said = plainText(p.caption)
+      const before = said && (await tx`select caption from posts where channel_id = ${p.channel_id} and id <> ${p.id} and status::text in ('scheduled', 'publishing', 'published', 'needs_review')
+        union all select caption from media where account_kind = 'channel' and account_id = ${p.channel_id} and post_id is distinct from ${p.id}`).some((x) => plainText(x.caption) === said)
+      if (before) r.problems.push('This caption was posted on this account before.')
+      const drawn = made?.concept && (await tx`select c.concepts->c.chosen concept from creatives c join posts p on p.id = c.post_id where p.channel_id = ${p.channel_id} and p.id <> ${p.id} and c.status = 'ready' and p.status::text in ('scheduled', 'publishing', 'published', 'needs_review')`).some((x) => x.concept && pictureKey(x.concept) === pictureKey(made.concept))
+      if (drawn) r.problems.push('This picture was posted on this account before.')
+      if (!r.pass || before || drawn) {
         await logRun(tx, orgId, 'calendar_publish', p.id, 'held', r.problems.join(' '), policy)
         out.held++
         continue

@@ -754,6 +754,7 @@ const plain = (x) => (x == null ? 'none' : Array.isArray(x) ? x.map(plain).join(
 const EVENTS = {
   'auth.signin': 'Signed in', 'auth.signin_failed': 'Failed sign-in', 'auth.signout': 'Signed out', 'auth.signup': 'Account created', 'auth.session_revoked': 'Device signed out',
   'auth.mfa_enabled': 'Two-factor turned on', 'auth.mfa_disabled': 'Two-factor turned off', 'auth.mfa_failed': 'Failed two-factor code', 'auth.reset_requested': 'Password reset requested',
+  'autopilot.signed': 'Autopilot turned on or changed', 'autopilot.switched_off': 'Autopilot stopped by a person', 'autopilot.lines_changed': 'Autopilot lines changed', 'autopilot.scheduled': 'Autopilot post ready', 'autopilot.left_out': 'Autopilot post left out', 'autopilot.stopped': 'Autopilot safety stop', 'autopilot.resumed': 'Automatic work started again',
   'automation.breaker_tripped': 'Automation safety stop', 'automation.policy_signed': 'Automation policy approved', 'channel.token_expiry_warned': 'Channel expiry warning', 'channel.token_refreshed': 'Channel access renewed',
   'competitor.backfilled': 'Competitor history loaded', 'intel.retention_purged': 'Old analysis data removed', 'intel.ad_added': 'Ad added', 'intel.ad_seen': 'Ad marked as still running', 'intel.ad_removed': 'Ad removed',
   'brand.look_updated': 'Brand look changed', 'claim.approved': 'Claim approved', 'claim.removed': 'Claim removed', 'creative.requested': 'Picture requested', 'creative.made': 'Picture made', 'creative.settings_updated': 'Creator settings changed',
@@ -1137,7 +1138,7 @@ async function automationTab(view, signal, nav) {
       body: table(
         [
           { label: 'When', cell: (r) => h('span', { class: 'small' }, fmt.ago(r.created_at)) },
-          { label: 'What', cell: (r) => AUTOMATIONS[r.action][0] },
+          { label: 'What', cell: (r) => (r.action === 'autopilot' ? 'Autopilot posts' : AUTOMATIONS[r.action][0]) },
           { label: 'Result', cell: (r) => h('span', { class: 'st ' + OUT[r.outcome][0] }, OUT[r.outcome][1]) },
           { label: 'Detail', hide: true, cell: (r) => h('span', { class: 'small muted' }, r.reason) },
         ],

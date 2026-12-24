@@ -16,7 +16,7 @@ export function routes(app) {
       const templates = await tx`select kind, intent, body, enabled, updated_at from reply_templates order by kind, intent`
       const runs = await tx`select r.id, r.action, r.ref_id, r.outcome, r.reason, r.policy_hash, r.created_at from automation_runs r order by r.id desc limit 50`
       const [today] = await tx`select count(*) filter (where action = 'comment_reply' and outcome = 'done')::int replies,
-          count(*) filter (where action = 'calendar_publish' and outcome = 'done')::int posts,
+          count(*) filter (where action in ('calendar_publish','autopilot') and outcome = 'done')::int posts,
           count(*) filter (where action = 'dm_intent' and outcome = 'done')::int dms,
           count(*) filter (where outcome = 'held')::int held
         from automation_runs where created_at > now() - interval '24 hours'`
