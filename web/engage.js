@@ -52,8 +52,7 @@ export async function inbox(view, { q, signal, nav, refreshCounts, onPop }) {
           'div',
           { class: 'row wrap' },
           state.session.ai &&
-            btn('Draft with AI', {
-              ic: 'wand',
+            btn('Draft a reply', {
               onclick: async (e) => {
                 try {
                   const r = await busy(e.currentTarget, () => post('/ai/reply', { messageId: m.id }))

@@ -120,33 +120,54 @@ export function differences(record, peerRecords) {
   return out
 }
 
+// The record's codes as a person would say them. Themes are named by the workspace, so their labels are passed in.
+const SAID = {
+  format: {
+    does: 'is', static: 'a photo', carousel: 'a carousel', reel: 'a reel', ugc: 'a customer video', recipe: 'a recipe', meme: 'a meme', 'before-after': 'a before and after',
+    unboxing: 'an unboxing', 'talking-head': 'someone talking to the camera', 'product-close-up': 'a product close-up',
+  },
+  hook: { does: 'opens with', question: 'a question', 'bold-claim': 'a bold claim', number: 'a number', 'visual-surprise': 'a visual surprise', trend: 'a trend', offer: 'an offer', none: 'a plain statement' },
+  theme: { does: 'is about', other: 'something else' },
+  offer: { does: 'has', none: 'no offer', discount: 'a discount', bundle: 'a bundle', 'free-shipping': 'free shipping', giveaway: 'a giveaway', launch: 'a launch' },
+  people: { does: 'shows', none: 'no people', one: 'one person', group: 'a group of people' },
+  setting: { does: 'is set', studio: 'in a studio', kitchen: 'in a kitchen', outdoor: 'outdoors', home: 'at home', store: 'in a shop', event: 'at an event', graphic: 'on a graphic', other: 'somewhere else' },
+}
+const say = (field, code, themes) => (field === 'theme' && Object.hasOwn(themes, code) ? `“${themes[code]}”` : SAID[field]?.[code] || String(code).replace(/-/g, ' '))
+const listed = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
+const sentence = (s) => (/[.!?…]["'”’)]*$/.test(s) ? s : s + '.')
+const numbers = (locale, digits = 0) => (x) => new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(x)
+
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`
 const ageText = (h) => (h < 48 ? `${Math.round(h)} hours` : `${Math.round(h / 24)} days`)
 const clip = (s, n) => (s.length <= n ? s : s.slice(0, n - 1).trimEnd() + '…')
 
-export function explainBreakout(handle, b, diffs, summary) {
+/** themes: { slug: label }, the workspace's own names. locale: the workspace's, for its thousands and decimal marks. */
+export function explainBreakout(handle, b, diffs, summary, { locale = 'en-US', themes = {} } = {}) {
+  const n = numbers(locale)
+  const times = numbers(locale, 1)(b.ratio)
+  const against = `(${n(b.value)} interactions against a median of ${n(b.median)} across ${plural(b.n, 'post')})`
   const lead =
     b.mode === 'same-age'
-      ? `@${handle}'s post is at ${b.ratio}× the account's usual engagement ${ageText(b.ageHours)} after posting (${b.value} interactions against a median of ${Math.round(b.median)} across ${plural(b.n, 'post')}).`
-      : `@${handle}'s post settled at ${b.ratio}× the account's usual engagement (${b.value} interactions against a median of ${Math.round(b.median)} across ${plural(b.n, 'post')}).`
-  const diff = diffs.length ? ' Unlike its usual posts: ' + diffs.map((d) => `${d.field} ${d.value} (usually ${d.usual})`).join(', ') + '.' : ''
-  const what = summary ? ` It shows: ${summary}` : ''
+      ? `@${handle}'s post is at ${times}× the account's usual engagement ${ageText(b.ageHours)} after posting ${against}.`
+      : `@${handle}'s post settled at ${times}× the account's usual engagement ${against}.`
+  const diff = diffs.length ? ` Unlike its usual posts, this one ${listed(diffs.map((d) => `${SAID[d.field]?.does || d.field} ${say(d.field, d.value, themes)} (usually ${say(d.field, d.usual, themes)})`))}.` : ''
+  const what = summary ? ' It shows: ' + sentence(summary) : ''
   return clip(lead + diff + what, 600)
 }
 
-export function explainCadence(handle, c) {
-  return clip(`@${handle} is posting ${c.perWeek4} times a week over the last 4 weeks, against ${c.perWeek12} a week over 12 weeks (${c.shift}×).`, 600)
+export function explainCadence(handle, c, { locale = 'en-US' } = {}) {
+  const n = numbers(locale, 1)
+  return clip(`@${handle} is posting ${n(c.perWeek4)} times a week over the last 4 weeks, against ${n(c.perWeek12)} a week over 12 weeks (${n(c.shift)}×).`, 600)
 }
 
 const norm = (s) => String(s ?? '').toLowerCase().replace(/\s+/g, ' ').trim()
-const OFFER_WORDS = { discount: 'a discount', bundle: 'a bundle', 'free-shipping': 'free shipping', giveaway: 'a giveaway', launch: 'a launch' }
 
 /** The offer text is quoted only when it appears word for word in the caption or on-screen text. */
 export function explainOffer(handle, record, caption) {
-  const kind = OFFER_WORDS[record.offer] || 'an offer'
+  const kind = SAID.offer[record.offer] || 'an offer'
   const text = String(record.offer_text || '').trim()
   const quoted = text && norm(caption + ' ' + (record.on_screen_text || '')).includes(norm(text))
-  return clip(`@${handle} posted ${kind}${quoted ? `: "${text}"` : '.'}${record.summary ? ' ' + record.summary : ''}`, 600)
+  return clip(`@${handle} posted ${quoted ? sentence(`${kind}: "${text}"`) : kind + '.'}${record.summary ? ' ' + sentence(record.summary) : ''}`, 600)
 }
 
 export const mondayOf = (t) => {
@@ -165,6 +186,8 @@ export async function scanAlerts(sql, orgId, { now = new Date(), rules = RULES }
   return tenant(sql, orgId, async (tx) => {
     const created = []
     const accounts = await tx`select id, handle from competitors`
+    const [{ locale }] = await tx`select locale from orgs where id = ${orgId}`
+    const words = { locale, themes: Object.fromEntries((await tx`select slug, label from categories where facet = 'theme'`).map((c) => [c.slug, c.label])) }
     for (const acc of accounts) {
       const posts = await tx`select m.id, m.caption, m.published_at, m.observed_at, m.engagement, u.fields
         from media m left join media_understanding u on u.media_id = m.id
@@ -200,7 +223,7 @@ export async function scanAlerts(sql, orgId, { now = new Date(), rules = RULES }
             media_id: p.id,
             score: b.ratio,
             facts: tx.json(facts),
-            explanation: explainBreakout(acc.handle, b, diffs, p.fields?.summary),
+            explanation: explainBreakout(acc.handle, b, diffs, p.fields?.summary, words),
             created_at: now,
           })} on conflict (org_id, kind, media_id) where media_id is not null do nothing returning id, kind`
           if (a) created.push(a)
@@ -235,7 +258,7 @@ export async function scanAlerts(sql, orgId, { now = new Date(), rules = RULES }
             period: mondayOf(t),
             score: c.shift,
             facts: tx.json(c),
-            explanation: explainCadence(acc.handle, c),
+            explanation: explainCadence(acc.handle, c, words),
             created_at: now,
           })} on conflict (org_id, kind, account_id, period) where period is not null do nothing returning id, kind`
           if (a) created.push(a)

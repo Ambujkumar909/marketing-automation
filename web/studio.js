@@ -118,7 +118,7 @@ export async function makePicture(postId, { onDone } = {}) {
   const dr = drawer('Make the picture', { over: true })
   if (!products.length) return dr.body.append(empty('Add a product first', 'Relay makes pictures from your own product photos.', h('a', { class: 'btn primary', href: '/create?tab=products' }, 'Add a product'), 'media'))
   dr.foot.hidden = false
-  dr.foot.append(btn('Make it', { kind: 'primary', ic: 'wand', type: 'submit', attrs: { form: 'make-form' } }))
+  dr.foot.append(btn('Make it', { kind: 'primary', type: 'submit', attrs: { form: 'make-form' } }))
   dr.body.append(onSubmit(
     h('form', { class: 'stack', id: 'make-form' },
       h('p', { class: 'small muted' }, 'Any picture already on the post is replaced. The caption stays as it is.'),

@@ -1309,7 +1309,7 @@ input.switch[type='checkbox']:checked {
 }
 
 /* ---------- Overview cards ---------- */
-/* list cards keep their own height; chart, heat grid, bars and funnel grow to meet them */
+/* list cards and charts keep their own height; heat grid, bars, funnel and more measures grow to meet them */
 .ov > .mod {
   align-self: start;
 }
@@ -1322,23 +1322,29 @@ input.switch[type='checkbox']:checked {
   flex-direction: column;
   gap: 6px;
 }
-.chartfill,
-.chartfill > *,
 .fill-card .mb > .stack {
   flex: 1;
   display: flex;
   flex-direction: column;
 }
-.chartfill > .chart-none {
-  display: grid;
+.fill-card .mb > .more {
+  flex: 1;
+  grid-auto-rows: 1fr;
+}
+.fill-card .more > .kpi {
+  justify-content: center;
+}
+.trendrow .chart-none {
   min-height: 200px;
 }
-.chart.fill {
-  flex: 1 1 auto;
-}
-.chart.fill svg {
-  position: absolute;
-  inset: 0;
+/* attention runs beside the trend and the measures under it, so neither leaves a hole */
+@media (min-width: 1100px) {
+  .trendrow {
+    grid-template-rows: auto 1fr;
+  }
+  .trendrow > .span-4 {
+    grid-row: span 2;
+  }
 }
 .fill-card .heat {
   flex: 1;
@@ -4296,11 +4302,7 @@ dialog.dlg .row.end {
     display: none;
   }
   /* charts are drawn for the screen's width, so scale them to the paper */
-  .chart.fill {
-    flex: none;
-  }
-  .chart.fill svg {
-    position: static;
+  .ov .chart svg {
     width: 100%;
     height: auto;
   }
