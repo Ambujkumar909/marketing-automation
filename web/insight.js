@@ -15,7 +15,7 @@ export async function planner(view, { signal, nav }) {
       'div',
       { class: 'pagehead' },
       h('div', { class: 'headtext' }, h('h1', null, 'Planner'), h('p', { class: 'sub' }, 'How often and when to post, set from what the stronger competitors do and what your own posts prove.')),
-      h('div', { class: 'actions' }, can('campaigns.manage') && h('a', { class: 'btn primary', href: '/campaigns?new=1' }, icon('wand'), 'Plan a campaign')),
+      h('div', { class: 'actions' }, can('campaigns.manage') && h('a', { class: 'btn primary', href: '/campaigns?new=1' }, 'Plan a campaign')),
     ),
   )
   if (!plans.length) {
@@ -271,9 +271,8 @@ export async function postDrawer(id) {
   if (state.session.ai && can('ai.use')) {
     dr.foot.hidden = false
     dr.foot.append(
-      btn('Explain with AI', {
+      btn('Explain this result', {
         kind: 'primary',
-        ic: 'wand',
         onclick: async (e) => {
           try {
             const r = await busy(e.currentTarget, () => post(`/ai/posts/${id}/analysis`))
@@ -406,7 +405,7 @@ export async function reports(view, { signal, nav }) {
       'div',
       { class: 'pagehead' },
       h('div', null, h('h1', null, 'AI briefs'), h('p', { class: 'sub' }, 'Executive briefs written from your measured data: findings with evidence, actions with owners, and experiments with decision rules.')),
-      h('div', { class: 'actions' }, canRun && btn('Write a brief now', { kind: 'primary', ic: 'wand', onclick: (e) => busy(e.currentTarget, () => post('/reports')).then(() => nav('/reports?keep=1')).catch(fail) })),
+      h('div', { class: 'actions' }, canRun && btn('Write a brief now', { kind: 'primary', onclick: (e) => busy(e.currentTarget, () => post('/reports')).then(() => nav('/reports?keep=1')).catch(fail) })),
     ),
   )
   if (!state.session.ai) view.append(h('div', { class: 'banner warn' }, icon('info', 'sm'), h('span', null, 'AI features are turned off. Contact your administrator to turn them on.')))

@@ -102,7 +102,7 @@ describe('alert scan', () => {
     assert.ok(row.score >= 5)
     assert.equal(row.facts.mode, 'same-age')
     assert.deepEqual(row.facts.differences.map((d) => d.field), ['format', 'hook', 'theme'])
-    assert.match(row.explanation, /^@rival\.one's post is at [\d.]+× .*24 hours after posting.*Unlike its usual posts: format reel \(usually static\).*Diwali reel/)
+    assert.match(row.explanation, /^@rival\.one's post is at [\d.]+× .*24 hours after posting.*Unlike its usual posts, this one is a reel \(usually a photo\).*Diwali reel/)
   })
   test('scanning again creates nothing new', async () => {
     assert.deepEqual(await A.scanAlerts(env.sql, orgA, { now: NOW }), [])

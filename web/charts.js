@@ -19,15 +19,11 @@ const shortDay = (s) => fmt.date(s + 'T12:00:00Z', { day: 'numeric', month: 'sho
 
 function observe(box, draw) {
   let w = 0
-  let hgt = 0
   const ro = new ResizeObserver(([e]) => {
     const nw = Math.round(e.contentRect.width)
-    const nh = Math.round(e.contentRect.height)
-    // height only matters to a chart that fills its card; the others set their own from the width draw
-    if (nw && (nw !== w || (box.classList.contains('fill') && nh !== hgt))) {
+    if (nw && nw !== w) {
       w = nw
-      hgt = nh
-      draw(w, nh)
+      draw(w)
     }
   })
   ro.observe(box)
@@ -48,19 +44,18 @@ export function sparkDots(values, hue, how) {
 let gradients = 0
 
 // series: [{ name, values: number[], cls: 's1'|'s2'|'s3', area? }]
-// fill: the plot grows with its card. heads: tooltip title per point. daily: {labels, series} for the table
+// heads: tooltip title per point. daily: {labels, series} for the table
 // when the plotted points are sums of several days.
-export function lineChart({ labels, series, format = fmt.compact, height = matchMedia('(max-width: 719px)').matches ? 200 : 240, label = 'Chart', onPick, fill, heads, daily }) {
+export function lineChart({ labels, series, format = fmt.compact, height = matchMedia('(max-width: 719px)').matches ? 200 : 240, label = 'Chart', onPick, heads, daily }) {
   // A flat line at zero says nothing; say so in words instead.
   if (!series.some((s) => s.values.some((v) => v))) return h('div', { class: 'chart-none' }, h('span', { class: 'small muted' }, 'Nothing recorded in this period yet.'))
-  const box = h('div', { class: fill ? 'chart fill' : 'chart', role: 'img', 'aria-label': label })
-  if (fill) box.style.minHeight = height + 'px'
+  const box = h('div', { class: 'chart', role: 'img', 'aria-label': label })
   const gradient = 'area' + ++gradients
   const legend =
     series.length > 1 &&
     h('div', { class: 'legend', 'aria-hidden': 'true' }, series.map((s) => h('span', null, h('i', { class: 'k' + s.cls.slice(1) }), s.name)))
-  observe(box, (W, boxHeight) => {
-    const H = fill ? Math.max(height, boxHeight) : height
+  observe(box, (W) => {
+    const H = height
     const pad = { l: 44, r: 12, t: 10, b: 24 }
     const iw = W - pad.l - pad.r
     const ih = H - pad.t - pad.b

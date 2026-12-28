@@ -127,17 +127,18 @@ async function benchmarks(tx, w) {
 
 export async function insights(tx, org, w, k) {
   const out = []
+  const n = (x) => new Intl.NumberFormat(org.locale, { maximumFractionDigits: 0 }).format(x)
   const add = (severity, title, detail, drill) => out.push({ severity, title, detail, drill })
   if (k.interactions.delta != null && Math.abs(k.interactions.delta) >= 15)
     add(k.interactions.delta > 0 ? 'positive' : 'warning', `Engagement ${k.interactions.delta > 0 ? 'up' : 'down'} ${Math.abs(k.interactions.delta)}%`,
-      `${k.interactions.value.toLocaleString()} interactions versus ${k.interactions.previous.toLocaleString()} in the previous ${w.days} days.`, { metric: 'interactions' })
+      `${n(k.interactions.value)} interactions versus ${n(k.interactions.previous)} in the previous ${w.days} days.`, { metric: 'interactions' })
   if (k.shareOfVoice.value != null && k.shareOfVoice.value < 20)
     add('warning', `Share of voice is ${k.shareOfVoice.value.toFixed(1)}%`, 'Competitors earn most of the visible engagement on your platforms. See the planner for a cadence that closes the gap.', { page: 'planner' })
   const fm = await tx`select format, count(*)::int n, percentile_cont(0.5) within group (order by interactions) med
     from media where account_kind = 'channel' and published_at > now() - interval '90 days' and interactions is not null group by format having count(*) >= 3 order by med desc`
   if (fm.length >= 2 && fm[1].med > 0 && fm[0].med / fm[1].med >= 1.3)
     add('opportunity', `${formatName(fm[0].format)} posts earn ${(fm[0].med / fm[1].med).toFixed(1)}× more`,
-      `Median ${Math.round(fm[0].med)} interactions (${fm[0].n} posts) versus ${Math.round(fm[1].med)} for ${formatName(fm[1].format).toLowerCase()} (${fm[1].n} posts) over 90 days.`, { metric: 'interactions' })
+      `Median ${n(fm[0].med)} interactions (${fm[0].n} posts) versus ${n(fm[1].med)} for ${formatName(fm[1].format).toLowerCase()} (${fm[1].n} posts) over 90 days.`, { metric: 'interactions' })
   const plans = await cadence(tx, org)
   for (const p of plans)
     if (p.benchmark != null && p.current < p.benchmark * 0.6)

@@ -16,7 +16,7 @@ export async function create(view, { q, signal, nav, refreshCounts }) {
   view.append(
     h('div', { class: 'pagehead' },
       h('div', null, h('h1', null, 'Creator'), h('p', { class: 'sub' }, 'Posts made from your own product photos. You approve each one, unless autopilot made it.')),
-      h('div', { class: 'actions' }, can('content.create') && can('ai.use') && btn('Suggest a post', { kind: 'primary', ic: 'wand', disabled: !!problem, onclick: () => suggest(reload) }))),
+      h('div', { class: 'actions' }, can('content.create') && can('ai.use') && btn('Suggest a post', { kind: 'primary', disabled: !!problem, onclick: () => suggest(reload) }))),
     h('div', { class: 'rangebar' }, h('div', { class: 'seg', role: 'group', 'aria-label': 'Creator sections' }, tabs.map(([t, l]) => h('button', { type: 'button', 'aria-pressed': String(t === tab), onclick: () => nav('/create?tab=' + t) }, l, t === 'photos' && setup.waiting > 0 && h('span', { class: 'count' }, String(setup.waiting)))))),
   )
   if (problem) view.append(h('div', { class: 'banner warn' }, icon('alert', 'sm'), h('span', null, problem)))

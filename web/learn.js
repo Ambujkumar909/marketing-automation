@@ -57,7 +57,7 @@ export function suggestForm({ onDone } = {}) {
     !off && h('p', { class: 'small muted' }, 'Without product photos you get a brief for the picture instead. ', h('a', { href: '/create' }, 'See what is set up')),
     off
       ? h('p', { class: 'small muted' }, off)
-      : h('div', { class: 'row wrap ends' }, field('Day', day), productField, btn('Suggest a post', { kind: 'primary', ic: 'wand', onclick: (e) => run(e.currentTarget).catch(fail) })),
+      : h('div', { class: 'row wrap ends' }, field('Day', day), productField, btn('Suggest a post', { kind: 'primary', onclick: (e) => run(e.currentTarget).catch(fail) })),
   )
 }
 export const suggestModule = () => mod('Suggest a post', { body: suggestForm() })

@@ -12,7 +12,7 @@ const { gapMap } = await import('../src/modules/intel/gaps.mjs')
 const D = await import('../src/modules/intel/discover.mjs')
 const { scoreAlerts, alertCase, THRESHOLDS } = await import('../src/modules/intel/evals.mjs')
 const { textTokens } = await import('../src/modules/intel/images.mjs')
-const { STARTER_THEMES } = await import('../src/modules/intel/understand.mjs')
+const { STARTER_THEMES, recordSchema } = await import('../src/modules/intel/understand.mjs')
 
 const H = 3600_000
 const DAY = 24 * H
@@ -160,12 +160,34 @@ describe('explanations', () => {
   })
   test('breakout text gives the ratio, age, sample and capped length', () => {
     const t = A.explainBreakout('rival', { mode: 'same-age', ratio: 3.4, ageHours: 18, value: 300, median: 88, n: 24 }, [{ field: 'format', value: 'reel', usual: 'static' }], 'x'.repeat(900))
-    assert.match(t, /^@rival's post is at 3.4× .* 18 hours after posting \(300 interactions against a median of 88 across 24 posts\)\. Unlike its usual posts: format reel \(usually static\)\./)
+    assert.match(t, /^@rival's post is at 3.4× .* 18 hours after posting \(300 interactions against a median of 88 across 24 posts\)\. Unlike its usual posts, this one is a reel \(usually a photo\)\./)
     assert.ok(t.length <= 600)
+  })
+  test('breakout text reads as sentences: rounded, grouped, and no internal codes', () => {
+    const b = { mode: 'settled', ratio: 4.775, ageHours: 200, value: 123398, median: 711.5, n: 24 }
+    const all = ['format', 'hook', 'theme', 'offer', 'people', 'setting']
+    const codes = [['talking-head', 'static'], ['bold-claim', 'question'], ['festival', 'other'], ['free-shipping', 'none'], ['one', 'none'], ['kitchen', 'studio']]
+    const diffs = all.map((field, i) => ({ field, value: codes[i][0], usual: codes[i][1] }))
+    assert.equal(
+      A.explainBreakout('rival', b, diffs, 'A crunch test', { locale: 'en-IN', themes: { festival: 'Festivals and occasions' } }),
+      "@rival's post settled at 4.8× the account's usual engagement (1,23,398 interactions against a median of 712 across 24 posts). Unlike its usual posts, this one is someone talking to the camera (usually a photo), opens with a bold claim (usually a question), is about “Festivals and occasions” (usually something else), has free shipping (usually no offer), shows one person (usually no people) and is set in a kitchen (usually in a studio). It shows: A crunch test.",
+    )
+    assert.match(A.explainBreakout('rival', b, [], 'Already ends.'), /It shows: Already ends\.$/)
+  })
+  test('every code a record can hold has words', () => {
+    const { format_detail, hook_type, offer, people, setting } = recordSchema([]).properties
+    for (const [field, { enum: codes }] of Object.entries({ format: format_detail, hook: hook_type, offer, people, setting }))
+      for (const value of codes) {
+        const said = A.explainBreakout('r', { mode: 'settled', ratio: 2, value: 1, median: 1, n: 5 }, [{ field, value, usual: value }], '').match(/this one (.+) \(usually (.+)\)\.$/)
+        assert.ok(said[1].endsWith(said[2]) && (said[2] !== value.replace(/-/g, ' ') || value === 'free-shipping'), `${field} ${value}: ${said[2]}`)
+      }
+  })
+  test('a rate rise is rounded', () => {
+    assert.equal(A.explainCadence('rival', { perWeek4: 6.25, perWeek12: 2.08, shift: 3 }), '@rival is posting 6.3 times a week over the last 4 weeks, against 2.1 a week over 12 weeks (3×).')
   })
   test('offer text is quoted only when it is in the post', () => {
     const r = { offer: 'discount', offer_text: '20% off', on_screen_text: '', summary: 'Diwali box' }
-    assert.match(A.explainOffer('rival', r, 'Get 20%  OFF this Diwali'), /a discount: "20% off"/)
+    assert.equal(A.explainOffer('rival', r, 'Get 20%  OFF this Diwali'), '@rival posted a discount: "20% off". Diwali box.')
     assert.doesNotMatch(A.explainOffer('rival', { ...r, offer_text: '50% off' }, 'Get 20% off'), /50%/)
   })
   test('mondayOf gives the UTC week start', () => {

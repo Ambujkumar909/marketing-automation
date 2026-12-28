@@ -289,7 +289,7 @@ export async function postDrawer(id, { channels, plats, onDone } = {}) {
   const editable = ['draft', 'pending_approval', 'failed'].includes(p.status) || (p.status === 'scheduled' && approver)
   if (editable && author) acts.push(btn('Edit', { ic: 'pencil', onclick: () => (dr.close(true), composer({ channels, plats, post: p, onDone })) }))
   if (p.creative && ['draft', 'pending_approval', 'failed'].includes(p.status)) acts.push(btn('Picture', { ic: 'image', onclick: () => openStudio(p.creative.id, { onDone }).catch(fail) }))
-  else if (['draft', 'pending_approval', 'failed'].includes(p.status) && author && state.session.ai && (plats[p.platform]?.formats || []).includes('image')) acts.push(btn('Make the picture', { ic: 'wand', onclick: () => makePicture(p.id, { onDone }).catch(fail) }))
+  else if (['draft', 'pending_approval', 'failed'].includes(p.status) && author && state.session.ai && (plats[p.platform]?.formats || []).includes('image')) acts.push(btn('Make the picture', { ic: 'image', onclick: () => makePicture(p.id, { onDone }).catch(fail) }))
   if (['draft', 'failed'].includes(p.status) && author) acts.push(btn('Delete', { kind: 'danger', ic: 'trash', onclick: async ({ currentTarget }) => (await confirmBox({ title: 'Delete this post?', text: 'This cannot be undone.', ok: 'Delete', danger: true })) && run(() => del('/posts/' + p.id), 'Post deleted.')({ currentTarget }) }))
   if (p.status === 'draft' && !approver && author) acts.push(btn('Submit for approval', { kind: 'primary', ic: 'send', onclick: run(() => post(`/posts/${p.id}/submit`), 'Submitted for approval.') }))
   if (['draft', 'pending_approval'].includes(p.status) && approver) {
@@ -472,13 +472,12 @@ export async function composer({ channels, plats, post: existing, campaignId, on
     const goal = input({ 'aria-label': 'Goal for the AI draft', placeholder: 'Goal, for example: launch peri-peri flavour, drive orders', maxlength: 300 })
     const out = h('div')
     aiBox.append(
-      h('span', { class: 'label' }, 'Write with AI'),
+      h('span', { class: 'label' }, 'Write the caption'),
       h(
         'div',
         { class: 'row' },
         goal,
         btn('Draft', {
-          ic: 'wand',
           onclick: async (e) => {
             const ch = channels.find((c) => chosen.has(c.id))
             if (!ch) return toast('Choose a channel first.', { bad: true })
@@ -716,7 +715,7 @@ async function campaignDrawer(c, done) {
       group('Channels', chips, 'channelIds'),
       h('div', { class: 'grid2' }, field('Number of posts', input({ name: 'count', type: 'number', min: 1, max: 30, value: 6, required: true })), field('Writer', select({ name: 'writer', value: state.session.ai ? 'ai' : 'template' }, [...(state.session.ai ? [['ai', 'AI, reviewed against brand facts']] : []), ['template', 'Templates from campaign fields']]))),
       group('Media to rotate', assetChips, 'assetIds'),
-      btn('Generate drafts', { kind: 'primary', ic: 'wand', type: 'submit' }),
+      btn('Generate drafts', { kind: 'primary', type: 'submit' }),
     )
     onSubmit(form, async (v) => {
       const r = await post(`/campaigns/${c.id}/generate`, { count: Number(v.count), writer: v.writer, channelIds: [...chosen], assetIds: [...chosenAssets] })

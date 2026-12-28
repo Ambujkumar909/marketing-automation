@@ -48,7 +48,7 @@ export async function overview(view, { signal, nav }) {
   const brief =
     state.session.ai && can('ai.use')
       ? btn('Write executive brief', {
-          ic: 'wand',
+          ic: 'report',
           onclick: (e) =>
             busy(e.currentTarget, async () => {
               await post('/reports')
@@ -138,7 +138,7 @@ export async function overview(view, { signal, nav }) {
   // Long ranges are unreadable day by day, so plot weeks; the table keeps every day.
   const full = d > 14 ? weeks(S.labels.length) : []
   const dayName = (day) => fmt.date(day + 'T12:00:00Z', { day: 'numeric', month: 'short', timeZone: 'UTC' })
-  const chartBox = h('div', { class: 'chartfill' })
+  const chartBox = h('div')
   const note = h('p', { class: 'tiny faint' })
   const modeSeg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Trend metric' })
   const drawTrend = (m) => {
@@ -155,7 +155,6 @@ export async function overview(view, { signal, nav }) {
         daily: spans && { labels: S.labels, series },
         label: spans ? 'Trend over time, by week' : 'Trend over time',
         format: fmt.compact,
-        fill: true,
       }),
     )
   }
@@ -185,10 +184,10 @@ export async function overview(view, { signal, nav }) {
     h(
       'div',
       { class: 'sheet cols-12 ov trendrow' },
-      mod('Trend', { cls: 'span-8 fill-card', tools: modeSeg, body: [chartBox, note] }),
+      mod('Trend', { cls: 'span-8', tools: modeSeg, body: [chartBox, note] }),
       mod('What needs attention', { cls: 'span-4', meta: data.insights.length ? String(data.insights.length) : null, body: insights }),
+      mod('More measures', { cls: 'span-8 fill-card', flush: true, body: more }),
     ),
-    h('div', { class: 'sheet' }, mod('More measures', { flush: true, body: more })),
   )
 
   // Timing + competition

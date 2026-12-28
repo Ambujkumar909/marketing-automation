@@ -316,8 +316,8 @@ Short viewports scroll; nothing is clipped at 375×600.
 DOM order and layout:
 1. Page header (greeting), range seg.
 2. **Headline KPIs:** Audience, Engagement, Reach. 3 columns ≥720; 1 column at 375. Appended straight to `view`, not wrapped in `.sheet > .mod`.
-3. Trend (span 8) + What needs attention (span 4, nested tiles with severity icon and word). ≤1099 full width; ≤719 attention first (`order:-1`).
-4. "More measures" card: the other eight KPIs as compact tiles, 4×2 (≥720), 2×4 (375). If fewer exist, the last stretches.
+3. Trend (span 8) + What needs attention (span 4, nested tiles with severity icon and word, two rows tall). The plot keeps the 240 of 4.14; it never stretches to match the tiles. ≤1099 full width; ≤719 attention first (`order:-1`).
+4. "More measures" card (span 8, under the trend, in the same grid): the other eight KPIs as compact tiles, 4×2 (≥720), 2×4 (375). If fewer exist, the last stretches.
 5. When posts perform (5) + Competitive position (7). ≤1099 both full width.
 6. Format performance, Lead funnel, Coming up (4 each; 768: two halves then full). Coming up uses tiles; date `white-space:nowrap`; status chip not underlined.
 7. Top posts + Campaign return (≤1099 full width).

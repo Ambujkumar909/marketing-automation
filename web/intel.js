@@ -189,7 +189,7 @@ function movesModule(alerts, reload) {
         'div',
         { class: 'row wrap' },
         a.permalink && h('a', { class: 'btn sm ghost', href: a.permalink, target: '_blank', rel: 'noopener noreferrer' }, icon('external'), 'Open post'),
-        can('ai.use') && state.session.ai && a.kind !== 'cadence' && btn('Draft a counter-post', { sm: true, ic: 'wand', onclick: (e) => draft(a, e.currentTarget).catch(fail) }),
+        can('ai.use') && state.session.ai && a.kind !== 'cadence' && btn('Draft a counter-post', { sm: true, onclick: (e) => draft(a, e.currentTarget).catch(fail) }),
         can('competitors.manage') && btn('Dismiss', { sm: true, kind: 'ghost', onclick: (e) => dismiss(a, e.currentTarget).catch(fail) }),
       ),
     )
